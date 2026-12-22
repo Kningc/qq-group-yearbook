@@ -3,6 +3,7 @@ import type { components } from "../../generated/api-types";
 export type GroupDto = components["schemas"]["GroupDto"];
 export type ImportRecordDto = components["schemas"]["ImportRecordDto"];
 export type ImportProbeResponse = components["schemas"]["ImportProbeResponse"];
+export type SourceBrowseResponse = components["schemas"]["SourceBrowseResponse"];
 export type ImportCreateResponse = components["schemas"]["ImportCreateResponse"];
 export type DatasetDto = components["schemas"]["DatasetDto"];
 export type JobDto = components["schemas"]["JobDto"];
@@ -181,6 +182,10 @@ export const api = {
     requestJson<DatasetDto[]>(`/api/groups/${encodeURIComponent(groupId)}/datasets`),
   listMembers: (groupId: string) =>
     requestJson<MemberDto[]>(`/api/groups/${encodeURIComponent(groupId)}/members`),
+  browseSources: (path?: string) =>
+    requestJson<SourceBrowseResponse>(
+      `/api/imports/browse${path ? `?path=${encodeURIComponent(path)}` : ""}`,
+    ),
   probeImport: (sourcePath: string) =>
     requestJson<ImportProbeResponse>("/api/imports/probe", {
       method: "POST",

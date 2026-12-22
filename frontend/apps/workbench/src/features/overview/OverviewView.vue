@@ -60,6 +60,12 @@ const life = computed(() => store.metrics["life.activity"]);
 const social = computed(() => store.metrics["social.interactions"]);
 
 const ovData = computed(() => (overview.value?.data ?? null) as Record<string, unknown> | null);
+const isDateFiltered = computed(() => Boolean(store.filters.startDate || store.filters.endDate));
+/** Group message numbers count up from the start, so a high first one means missing history. */
+const earlierSeq = computed(() => {
+  const qa = store.metrics["qa.diagnostics"]?.data as { seq_min?: number } | null | undefined;
+  return !isDateFiltered.value && (qa?.seq_min ?? 0) > 1_000 ? qa!.seq_min! : null;
+});
 const funnel = computed(() => (ovData.value?.funnel ?? {}) as Record<string, number>);
 const dailyData = computed(() => (daily.value?.data ?? null) as Record<string, unknown> | null);
 const rhythmData = computed(() => (rhythm.value?.data ?? null) as Record<string, unknown> | null);
@@ -138,7 +144,7 @@ const dailyTrendOption = computed<ChartOption>(() => {
         name: "活跃人数",
         type: "line",
         yAxisIndex: 1,
-        smooth: true,
+        showSymbol: false,
         data: rows.map((r) => r.active_speakers),
         itemStyle: { color: "#f59e0b" },
       },
@@ -212,6 +218,14 @@ const silenceGaps = computed(
 <template>
   <div v-if="!store.activeDatasetId" class="empty-box">请先在“导入与数据集”中导入并选择数据集。</div>
   <div v-else class="view-stack">
+    <p v-if="ovData?.first_date" class="coverage">
+      {{ isDateFiltered ? "筛选后" : "导出文件里" }}的记录从 {{ ovData.first_date }} 到
+      {{ ovData.last_date }}，共 {{ ovData.span_calendar_days }} 天。
+      <template v-if="earlierSeq">
+        第一条消息的群内序号是 {{ earlierSeq.toLocaleString() }}，通常说明更早还有消息，只是这份文件没有包含。
+      </template>
+    </p>
+
     <section class="kpi-grid">
       <div class="kpi-card">
         <span class="kpi-label">有效发言</span>
@@ -367,6 +381,11 @@ const silenceGaps = computed(
 </template>
 
 <style scoped>
+.coverage {
+  margin: 0;
+  font-size: 13px;
+  color: #475569;
+}
 .view-stack {
   display: grid;
   gap: 16px;

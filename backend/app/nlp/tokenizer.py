@@ -18,11 +18,11 @@ import jieba
 import regex
 
 from app.nlp.lexicon_rules import (
-    CHINESE_STOPWORDS,
     EMPTY_LEXICON,
     CompiledLexicon,
     strip_urls,
 )
+from app.nlp.stopwords import is_stopword
 
 jieba.setLogLevel(logging.WARNING)
 
@@ -212,7 +212,7 @@ def tokenize_for_analysis(
                     continue
             elif len(term) < min_cjk_len:
                 continue
-            if remove_stopwords and term in CHINESE_STOPWORDS:
+            if remove_stopwords and is_stopword(term):
                 continue
         result.append(term)
 

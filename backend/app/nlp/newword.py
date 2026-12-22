@@ -15,7 +15,8 @@ from dataclasses import dataclass
 
 import regex
 
-from app.nlp.lexicon_rules import CHINESE_STOPWORDS, CompiledLexicon, strip_urls
+from app.nlp.lexicon_rules import CompiledLexicon, strip_urls
+from app.nlp.stopwords import is_stopword
 from app.nlp.tokenizer import normalize_for_search
 
 _CJK_SPAN_RE = regex.compile(r"[\u3400-\u4dbf\u4e00-\u9fff]+")
@@ -188,7 +189,7 @@ def discover_new_words(
             continue
         if tf < min_tf:
             continue
-        if term in excluded or term in already_merged or term in CHINESE_STOPWORDS:
+        if term in excluded or term in already_merged or is_stopword(term):
             continue
         # Skip single repeated character runs like "哈哈哈" / "啊啊啊"
         if len(set(term)) == 1:

@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.domain.enums import (
     ComputeStatus,
@@ -42,6 +42,28 @@ class ImportProbeResponse(BaseModel):
     export_time: ExportTimeDto
     declared_total_messages: int | None = None
     chunk_count: int
+
+
+class SourceBrowseEntryDto(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    name: str
+    path: str
+    kind: Literal["export", "folder", "json"]
+
+
+class SourceShortcutDto(BaseModel):
+    label: str
+    path: str
+
+
+class SourceBrowseResponse(BaseModel):
+    path: str
+    parent: str | None = None
+    is_export: bool
+    entries: list[SourceBrowseEntryDto]
+    truncated: bool = False
+    shortcuts: list[SourceShortcutDto]
 
 
 class ImportCreateRequest(BaseModel):

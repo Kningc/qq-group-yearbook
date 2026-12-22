@@ -20,6 +20,7 @@ from app.measure.context import FactMeasureContext
 from app.measure.registry import register_metric
 
 _ALG_VER = "2.3.0"
+_LEXICON_ALG_VER = "2.4.0"  # for the two metrics that count words
 CARD_MIN_SPEAKERS = 5
 CARD_MIN_MEMBER_MSGS = 30
 TWIN_MIN_MEMBER_MSGS = 15
@@ -73,7 +74,7 @@ def _cosine_vec(a: list[float], b: list[float]) -> float:
     min_sample=30,
     evidence_tier=EvidenceTier.ALGORITHMIC_INFERENCE,
     supports_personal=True,
-    algorithm_version=_ALG_VER,
+    algorithm_version=_LEXICON_ALG_VER,
 )
 def compute_play_behavior_card(ctx: FactMeasureContext) -> MetricResult[dict[str, Any]]:
     """De-psychometric 4-letter group chat behavior card with explicit thresholds & tie flags."""
@@ -232,7 +233,7 @@ def compute_play_behavior_card(ctx: FactMeasureContext) -> MetricResult[dict[str
     depends_on_lexicon=True,
     min_sample=15,
     evidence_tier=EvidenceTier.ALGORITHMIC_INFERENCE,
-    algorithm_version=_ALG_VER,
+    algorithm_version=_LEXICON_ALG_VER,
 )
 def compute_person_twin(ctx: FactMeasureContext) -> MetricResult[dict[str, Any]]:
     """Find behaviorally similar member pairs across rhythm, length, vocabulary, media, & social."""

@@ -150,6 +150,10 @@ function onDateChange(): void {
   background: #fff;
   color: #0f172a;
 }
+.filter-item select {
+  max-width: 280px;
+  text-overflow: ellipsis;
+}
 .btn-reset {
   height: 32px;
   padding: 0 12px;

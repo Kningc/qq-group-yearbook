@@ -51,7 +51,7 @@ cd backend && .venv/bin/python -m app.main
 npm --prefix frontend run dev
 ```
 
-打开 <http://127.0.0.1:5173>，在“导入与数据集”里填入导出目录或文件的路径。
+打开 <http://127.0.0.1:5173>，在“导入与数据集”里点“浏览”，选中导出目录或文件。
 
 ## 数据与隐私
 

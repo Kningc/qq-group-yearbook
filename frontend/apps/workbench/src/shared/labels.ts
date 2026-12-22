@@ -15,6 +15,19 @@ export const CONFIDENCE_LABELS: Record<string, string> = {
   unknown: "未知",
 };
 
+export const JOB_TYPE_LABELS: Record<string, string> = {
+  import: "导入",
+};
+
+export const JOB_STATUS_LABELS: Record<string, string> = {
+  PENDING: "等待中",
+  RUNNING: "进行中",
+  PAUSED: "等待确认",
+  SUCCEEDED: "已完成",
+  FAILED: "失败",
+  CANCELLED: "已取消",
+};
+
 export const FIELD_LABELS: Record<string, string> = {
   group_card: "群名片",
   nickname: "昵称",

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { networkLayout, nodeSize } from "../../shared/charts/network";
 import {
   PosterPreviewCard,
   type PersonalSceneBundle,
@@ -193,6 +194,10 @@ async function handleExportNetworkPng(): Promise<void> {
       (net.view_edges ?? []) as { source: string; target: string; weight: number }[]
     ).filter((e) => !hiddenKeys.has(e.source) && !hiddenKeys.has(e.target));
 
+    const volume = (n: (typeof nodes)[number]) =>
+      (n.weighted_in_degree ?? 0) + (n.weighted_out_degree ?? 0);
+    const maxVolume = Math.max(1, ...nodes.map(volume));
+
     const host = document.createElement("div");
     host.style.cssText = "position:fixed;left:-9999px;top:0;width:1200px;height:900px;";
     document.body.appendChild(host);
@@ -207,10 +212,7 @@ async function handleExportNetworkPng(): Promise<void> {
                 ? `成员#${String(i + 1).padStart(2, "0")}`
                 : (netMembers[n.member_key]?.display_name ??
                   `成员#${String(i + 1).padStart(2, "0")}`),
-              size: Math.max(
-                24,
-                Math.min(54, 20 + Math.sqrt((n.weighted_in_degree ?? 0) + (n.weighted_out_degree ?? 0)) * 5),
-              ),
+              size: nodeSize(volume(n), maxVolume),
             },
           })),
           ...edges.map((e, i) => ({
@@ -242,7 +244,7 @@ async function handleExportNetworkPng(): Promise<void> {
             },
           },
         ],
-        layout: { name: "cose", animate: false },
+        layout: networkLayout("cose"),
       });
       const dataUrl = cy.png({ full: true, scale: 3, bg: "#ffffff" });
       cy.destroy();

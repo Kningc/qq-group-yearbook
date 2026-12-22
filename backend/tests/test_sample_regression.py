@@ -294,7 +294,13 @@ def test_external_real_sample_readonly_baseline(tmp_path: Path) -> None:
     assert evo.evolution.granularity == "monthly"
     assert len(evo.evolution.touched_months) == 4  # 100-day sample touches 4 calendar months
     assert len(evo.evolution.complete_months) == 2  # 2 complete calendar months compared
-    assert len(evo.evolution.periods) == 2
+    # All four months are shown; the first and last say how many days they cover.
+    assert [(p["covered_days"], p["is_complete"]) for p in evo.evolution.periods] == [
+        (18, False),
+        (31, True),
+        (30, True),
+        (21, False),
+    ]
 
     # events, timelines, highlights, segmentation, behavior 4-letter card, real sticker thumb
     events_rep = container.events_media_service.get_events(ds_id)

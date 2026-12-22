@@ -1,6 +1,6 @@
 # ADR-003 · 接话、事件、传播线、名场面、节奏分段与行为卡
 
-适用：`nlp/relay.py`、`composite/`、`measure/domains/` 的 `play_behavior`、`life_trajectory`、`storage/thumbnail_cache.py`。算法版本 `2.3.0`。
+适用：`nlp/relay.py`、`composite/`、`measure/domains/` 的 `play_behavior`、`life_trajectory`、`storage/thumbnail_cache.py`。算法版本 `2.3.0`，其中行为卡和相似成员为 `2.4.0`。
 
 ## 1. 目标
 

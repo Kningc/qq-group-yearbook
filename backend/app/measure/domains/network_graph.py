@@ -461,7 +461,7 @@ def filter_edges_by_scope(
     depends_on_lexicon=True,
     min_sample=2,
     evidence_tier=EvidenceTier.ALGORITHMIC_INFERENCE,
-    algorithm_version="2.2.0",
+    algorithm_version="2.4.0",
 )
 def compute_social_lexical_sim(ctx: FactMeasureContext) -> MetricResult[dict[str, Any]]:
     """Independent lexicon-dependent word-similarity edge layer decoupled from social.network."""

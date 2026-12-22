@@ -32,6 +32,7 @@ from app.services.import_service import ImportService
 from app.services.lexicon_memory_service import LexiconMemoryService
 from app.services.network_service import NetworkEvolutionService
 from app.services.quote_provenance import QuoteProvenanceAuditor
+from app.services.source_browser_service import SourceBrowserService
 from app.services.studio_ai_service import StudioAiService
 from app.services.studio_service import StudioService
 from app.services.vlm_service import VlmService
@@ -86,6 +87,7 @@ class AppContainer:
     search_engine: SqliteSearchEngine
     measure_engine: MeasureEngine
     import_service: ImportService
+    source_browser: SourceBrowserService
     workbench_service: WorkbenchService
     lexicon_memory_service: LexiconMemoryService
     network_service: NetworkEvolutionService
@@ -302,6 +304,7 @@ def build_container(
         search_engine=search_engine,
         measure_engine=measure_engine,
         import_service=import_service,
+        source_browser=SourceBrowserService(allowed_roots=config.allowed_import_roots),
         workbench_service=workbench_service,
         lexicon_memory_service=lexicon_memory_service,
         network_service=network_service,

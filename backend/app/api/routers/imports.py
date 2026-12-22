@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 
-from app.api.deps import get_import_service
+from app.api.deps import get_import_service, get_source_browser
 from app.api.schemas.dto import (
     DatasetDto,
     DeleteImportResponse,
@@ -19,11 +19,32 @@ from app.api.schemas.dto import (
     ImportProbeResponse,
     ImportRecordDto,
     JobDto,
+    SourceBrowseEntryDto,
+    SourceBrowseResponse,
+    SourceShortcutDto,
 )
 from app.domain.ids import ImportId
 from app.services.import_service import ImportService
+from app.services.source_browser_service import SourceBrowserService
 
 router = APIRouter(prefix="/api/imports", tags=["imports"])
+
+
+@router.get("/browse", response_model=SourceBrowseResponse)
+def browse_sources(
+    browser: Annotated[SourceBrowserService, Depends(get_source_browser)],
+    path: Annotated[str | None, Query(max_length=4096)] = None,
+) -> SourceBrowseResponse:
+    """Folder and `.json` names under one local folder, for picking an export."""
+    res = browser.browse(path)
+    return SourceBrowseResponse(
+        path=res.path,
+        parent=res.parent,
+        is_export=res.is_export,
+        entries=[SourceBrowseEntryDto.model_validate(e) for e in res.entries],
+        truncated=res.truncated,
+        shortcuts=[SourceShortcutDto(label=label, path=p) for label, p in res.shortcuts],
+    )
 
 
 @router.post("/probe", response_model=ImportProbeResponse)

@@ -433,10 +433,12 @@ function formatTs(ts: number | null | undefined): string {
     </div>
 
     <div v-if="localError" class="err-banner">{{ localError }}</div>
-    <div v-if="loading" class="loading-tip">正在计算 L2 中文 NLP 与热词统计…</div>
+    <div v-if="loading" class="loading-tip">正在统计热词，消息多时第一次需要几秒…</div>
 
     <!-- 1. Trends & Memes -->
-    <template v-if="subTab === 'trends'">
+    <!-- Until the first result arrives, "nothing found" messages would be wrong. -->
+    <template v-if="subTab === 'trends' && loading && !topicData" />
+    <template v-else-if="subTab === 'trends'">
       <section class="panel">
         <div class="row-between">
           <h3>热词每千条提及率兴衰（基数：可分析文本消息）</h3>
@@ -481,7 +483,7 @@ function formatTs(ts: number | null | undefined): string {
                 <td>{{ item.curr_doc_freq }} / {{ item.prev_doc_freq }}</td>
                 <td>
                   +{{ item.delta_rate }}‰
-                  <small v-if="item.growth_pct !== null">({{ item.growth_pct }}%)</small>
+                  <small v-if="item.growth_pct !== null">({{ Math.round(Number(item.growth_pct)) }}%)</small>
                   <small v-else>（新入榜）</small>
                 </td>
                 <td>

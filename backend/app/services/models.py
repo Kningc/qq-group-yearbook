@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Literal
 
 from app.domain.entities import Dataset, Group, ImportCounts, ImportRecord, JobRecord
 from app.domain.ids import MemberKey, SafeDisplayName
@@ -54,3 +55,22 @@ class DatasetSummary:
     counts: ImportCounts
     interaction_counts: dict[str, int]
     members: list[PresentedMember]
+
+
+@dataclass(frozen=True)
+class SourceBrowseEntry:
+    name: str
+    path: str
+    kind: Literal["export", "folder", "json"]
+
+
+@dataclass(frozen=True)
+class SourceBrowseResult:
+    """One local folder as the export picker shows it; names only, never contents."""
+
+    path: str
+    parent: str | None
+    is_export: bool
+    entries: list[SourceBrowseEntry]
+    truncated: bool
+    shortcuts: list[tuple[str, str]]

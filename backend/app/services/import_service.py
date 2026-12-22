@@ -38,6 +38,7 @@ from app.services.member_aggregator import (
     MemberAccumulator,
     accumulate_member,
     build_member_records,
+    default_dataset_name,
 )
 from app.services.models import (
     DatasetSummary,
@@ -309,11 +310,12 @@ class ImportService:
             )
             if self._metric_cache is not None:
                 self._metric_cache.invalidate_for_group_import_change(group.group_id)
+            taken_names = {d.name for d in self._dataset_repo.list_datasets(group.group_id)}
             dataset = self._dataset_repo.create_dataset(
                 Dataset(
                     dataset_id=DatasetId(f"ds_{uuid.uuid4().hex[:12]}"),
                     group_id=group.group_id,
-                    name=dataset_name or probe.source_label,
+                    name=dataset_name or default_dataset_name(group, member_acc, taken_names),
                     import_ids=(import_id,),
                     created_at_ms=_now_ms(),
                 )

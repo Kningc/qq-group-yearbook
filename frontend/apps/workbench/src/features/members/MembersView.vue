@@ -228,7 +228,7 @@ function drillMember(mk: string): void {
           <h4>个人词汇指纹（Log-Odds · 门槛 ≥30 条文本）</h4>
           <div v-if="selectedHabit?.eligible && selectedHabit.terms.length" class="fp-tags">
             <span v-for="t in selectedHabit.terms" :key="t.term" class="fp-tag">
-              {{ t.term }} <small>z={{ t.z_score }} · {{ t.member_tf }}次</small>
+              {{ t.term }} <small :title="`统计强度 z=${t.z_score}`">{{ t.member_tf }} 次</small>
             </span>
           </div>
           <p v-else class="disclaimer">

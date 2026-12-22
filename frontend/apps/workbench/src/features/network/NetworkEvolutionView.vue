@@ -10,8 +10,10 @@ import {
 import AiReadButton from "../../shared/ai/AiReadButton.vue";
 import AvailabilityState from "../../shared/components/AvailabilityState.vue";
 import type { ChartOption } from "../../shared/charts/echarts";
+import { networkLayout, nodeSize } from "../../shared/charts/network";
 import EChartBox from "../../shared/components/EChartBox.vue";
 import MemberName from "../../shared/components/MemberName.vue";
+import { formatNumber, formatPercent } from "../../shared/labels";
 import { useWorkbenchStore } from "../../stores/workbench";
 
 interface GraphNodeRow {
@@ -105,19 +107,21 @@ function renderCytoscape(): void {
   destroyCy();
 
   const elements: cytoscape.ElementDefinition[] = [];
+  const volume = (n: GraphNodeRow) => n.weighted_in_degree + n.weighted_out_degree;
+  const maxVolume = Math.max(1, ...graphNodes.value.map(volume));
+  const maxWeight = Math.max(2, ...viewEdges.value.map((e) => e.weight));
   for (const nd of graphNodes.value) {
     const cid = nd.community_id;
     const color =
       cid === null || cid === undefined
         ? "#94a3b8"
         : COMMUNITY_COLORS[cid % COMMUNITY_COLORS.length];
-    const deg = nd.weighted_in_degree + nd.weighted_out_degree;
     elements.push({
       data: {
         id: nd.member_key,
         label: safeName(nd.member_key),
         color,
-        size: Math.max(22, Math.min(54, 20 + Math.sqrt(deg) * 5)),
+        size: nodeSize(volume(nd), maxVolume),
       },
     });
   }
@@ -129,7 +133,8 @@ function renderCytoscape(): void {
         source: e.source,
         target: e.target,
         weight: e.weight,
-        label: String(e.weight),
+        // Numbers on every edge would bury the names, so only the strongest carry one.
+        label: e.weight >= maxWeight / 4 ? String(e.weight) : "",
         directed: e.directed !== false ? "triangle" : "none",
       },
     });
@@ -156,8 +161,9 @@ function renderCytoscape(): void {
         {
           selector: "edge",
           style: {
-            width: "mapData(weight, 1, 20, 1.5, 6)",
+            width: `mapData(weight, 1, ${maxWeight}, 0.8, 7)`,
             "line-color": "#94a3b8",
+            "line-opacity": 0.55,
             "target-arrow-color": "#64748b",
             "target-arrow-shape": "data(directed)" as "triangle" | "none",
             "curve-style": "bezier",
@@ -167,7 +173,7 @@ function renderCytoscape(): void {
           },
         },
       ],
-      layout: { name: layoutName.value, animate: false } as cytoscape.LayoutOptions,
+      layout: networkLayout(layoutName.value),
     });
     cyInstance.on("tap", "edge", (evt) => {
       const src = String(evt.target.data("source"));
@@ -373,24 +379,28 @@ const activeEvoTopPairs = computed(
     }[]),
 );
 
+/** Period name, with the covered days when the records do not span the whole month. */
+function periodLabel(p: Record<string, unknown>): string {
+  return p.is_complete === false ? `${p.period}（仅 ${p.covered_days} 天）` : String(p.period);
+}
+
 const evoChartOption = computed<ChartOption | null>(() => {
   const trajs = (evoData.value?.pair_trajectories ?? []) as {
     member_a: string;
     member_b: string;
-    points: { period: string; weight: number }[];
+    points: { period: string; weight: number; per_day: number }[];
   }[];
   if (!trajs.length || !evoPeriods.value.length) return null;
   return {
-    tooltip: { trigger: "axis" },
+    tooltip: { trigger: "axis", valueFormatter: (v) => `日均 ${formatNumber(Number(v))} 次` },
     legend: { top: 0, type: "scroll" },
-    grid: { left: 45, right: 20, top: 36, bottom: 32 },
-    xAxis: { type: "category", data: evoPeriods.value.map((p) => String(p.period)) },
-    yAxis: { type: "value", name: "双向互动次" },
+    grid: { left: 45, right: 20, top: 62, bottom: 32 },
+    xAxis: { type: "category", data: evoPeriods.value.map(periodLabel) },
+    yAxis: { type: "value", name: "日均互动次数" },
     series: trajs.slice(0, 6).map((t) => ({
       name: `${safeName(t.member_a)} ↔ ${safeName(t.member_b)}`,
       type: "line",
-      smooth: true,
-      data: t.points.map((pt) => pt.weight),
+      data: t.points.map((pt) => pt.per_day),
     })),
   };
 });
@@ -470,10 +480,10 @@ function formatMs(ms: number | null | undefined): string {
         <div class="kpi-strip">
           <div class="kpi"><span>发言节点（含 0 度）</span><strong>{{ summary.node_count ?? 0 }}</strong></div>
           <div class="kpi"><span>孤立节点</span><strong>{{ summary.isolated_node_count ?? 0 }}</strong></div>
-          <div class="kpi"><span>全图密度</span><strong>{{ summary.density ?? 0 }}</strong></div>
-          <div class="kpi"><span>平均聚类系数</span><strong>{{ summary.avg_clustering ?? 0 }}</strong></div>
+          <div class="kpi"><span>全图密度</span><strong>{{ formatNumber(summary.density ?? 0, 3) }}</strong></div>
+          <div class="kpi"><span>平均聚类系数</span><strong>{{ formatNumber(summary.avg_clustering ?? 0, 3) }}</strong></div>
           <div class="kpi"><span>闭合三角</span><strong>{{ summary.closed_triangles ?? 0 }}</strong></div>
-          <div class="kpi"><span>双向互惠率</span><strong>{{ summary.reciprocity ?? 0 }}</strong></div>
+          <div class="kpi"><span>双向互惠率</span><strong>{{ formatPercent(summary.reciprocity ?? 0) }}</strong></div>
           <div class="kpi"><span>Louvain 社群</span><strong>{{ summary.community_count ?? 0 }}</strong></div>
         </div>
 
@@ -548,17 +558,17 @@ function formatMs(ms: number | null | undefined): string {
     <!-- 2. Evolution -->
     <template v-else-if="subTab === 'evolution' && evoData">
       <section class="panel">
-        <h3>群聊关系演化（粒度：{{ evoData.granularity === "monthly" ? "完整自然月" : "等长滑窗" }}）</h3>
+        <h3>群聊关系演化（{{ evoData.granularity === "monthly" ? "按月" : "按等长时间段" }}）</h3>
         <p v-if="(evoData.touched_months ?? []).length" class="muted">
-          触及月份：{{ (evoData.touched_months ?? []).join("、") }} ｜
-          完整自然月：{{
-            (evoData.complete_months ?? []).length
-              ? (evoData.complete_months ?? []).join("、")
-              : "不足 2 个（按等长完整滑窗对比）"
-          }}
-          <template v-if="evoData.window_days">
-            ｜ 每窗 {{ evoData.window_days }} 天<template v-if="evoData.excluded_partial_days">
-              （未满窗尾段 {{ evoData.excluded_partial_days }} 天不计入趋势对比）
+          数据涉及 {{ (evoData.touched_months ?? []).join("、") }}。
+          <template v-if="evoData.granularity === 'monthly'">
+            曲线按日均次数比较，没有覆盖整月的月份会注明实际天数。
+          </template>
+          <template v-else-if="evoData.window_days">
+            完整的月份不足 2 个，改为每 {{ evoData.window_days }} 天一段。<template
+              v-if="evoData.excluded_partial_days"
+            >
+              最后 {{ evoData.excluded_partial_days }} 天不满一段，没有计入。
             </template>
           </template>
         </p>
@@ -577,7 +587,7 @@ function formatMs(ms: number | null | undefined): string {
               :class="{ active: idx === selectedEvoPeriodIdx }"
               @click="selectedEvoPeriodIdx = idx"
             >
-              {{ p.period }}（{{ p.edge_count }}边 · {{ p.community_count }}社群）
+              {{ periodLabel(p) }} · {{ p.total_weight }} 次互动 · {{ p.community_count }} 个社群
             </button>
           </div>
           <div v-if="activeEvoPeriod" class="grid-2">
@@ -778,7 +788,7 @@ function formatMs(ms: number | null | undefined): string {
 }
 .cy-canvas {
   width: 100%;
-  height: 400px;
+  height: 560px;
   border: 1px solid #e2e8f0;
   border-radius: 10px;
   background: #fcfcfd;

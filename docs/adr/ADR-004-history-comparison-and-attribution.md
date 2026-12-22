@@ -1,6 +1,6 @@
 # ADR-004 · 多份导入、两时段对比与变化解释
 
-适用：`storage/repos/reconcile.py`、`services/history_service.py`、`services/compare_service.py`、`composite/attribution.py`、`composite/comparability.py`。算法版本 `4.0.0`。
+适用：`storage/repos/reconcile.py`、`services/history_service.py`、`services/compare_service.py`、`composite/attribution.py`、`composite/comparability.py`。对比的算法版本 `4.1.0`，历史与审计为 `4.0.0`。
 
 ## 1. 目标
 

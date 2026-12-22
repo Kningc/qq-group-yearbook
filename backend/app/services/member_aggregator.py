@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 from app.domain.entities import (
+    Group,
     MemberObservation,
     MemberProfile,
     ParsedRecord,
@@ -16,6 +20,27 @@ from app.domain.enums import (
 )
 from app.domain.ids import GroupId, ImportId, MemberKey
 from app.governance.bot_detector import detect_bot_candidate
+
+
+def default_dataset_name(
+    group: Group, accumulators: Mapping[MemberKey, MemberAccumulator], taken: Collection[str]
+) -> str:
+    """Group name plus covered dates, numbered when another dataset already has that name."""
+    base = f"{group.group_name}{_covered_dates(accumulators, group.timezone)}"
+    name, n = base, 2
+    while name in taken:
+        name, n = f"{base} ({n})", n + 1
+    return name
+
+
+def _covered_dates(accumulators: Mapping[MemberKey, MemberAccumulator], timezone: str) -> str:
+    if not accumulators:
+        return ""
+    tz = ZoneInfo(timezone)
+    first = min(a.first_ts_ms for a in accumulators.values())
+    last = max(a.last_ts_ms for a in accumulators.values())
+    start, end = (datetime.fromtimestamp(ts / 1000, tz=tz).date() for ts in (first, last))
+    return f" {start} ~ {end}"
 
 
 @dataclass

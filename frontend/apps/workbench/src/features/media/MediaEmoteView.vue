@@ -197,7 +197,8 @@ function pct(val: number | undefined): string {
             {{ em.cluster }} <strong>{{ em.count }}</strong>
           </span>
         </div>
-        <h4>商城专辑 (tabName)</h4>
+        <h4>商城表情专辑</h4>
+        <p v-if="!((marketBlock.top_albums ?? []) as unknown[]).length" class="muted">没有可识别的专辑。</p>
         <ol class="rank-list">
           <li
             v-for="alb in ((marketBlock.top_albums ?? []) as Record<string, unknown>[]).slice(0, 6)"

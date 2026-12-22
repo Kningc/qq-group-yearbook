@@ -111,8 +111,8 @@ describe("NetworkEvolutionView", () => {
           member_a: "uid:u1",
           member_b: "uid:u2",
           points: [
-            { period: "2026-01", weight: 3 },
-            { period: "2026-02", weight: 4 },
+            { period: "2026-01", weight: 3, per_day: 0.0968 },
+            { period: "2026-02", weight: 4, per_day: 0.1429 },
           ],
         },
       ],
@@ -152,7 +152,7 @@ describe("NetworkEvolutionView", () => {
     const wrapper = mount(NetworkEvolutionView);
     await flushPromises();
 
-    expect(wrapper.text()).toContain("0.3333");
+    expect(wrapper.text()).toContain("0.333");
     expect(wrapper.text()).toContain("核心甲");
     expect(wrapper.text()).toContain("视图筛边与换布局绝不改变下方全图指标");
 

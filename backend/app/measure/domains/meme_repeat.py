@@ -19,11 +19,12 @@ from app.measure.registry import register_metric
 from app.nlp.lexicon_rules import strip_urls
 from app.nlp.tokenizer import normalize_for_search
 
-_ALG_VER = "2.1.0"
+_ALG_VER = "2.4.1"
 REPEAT_MAX_GAP_MS = 600_000  # 10 minutes
 REPEAT_MAX_INTERJECTIONS = 2
 REPEAT_MIN_COUNT = 3
 REPEAT_MIN_USERS = 2
+NUMERIC_MIN_BARE_RATE = 0.2  # below this a number is mostly a quantity inside a sentence
 
 _WS_COLLAPSE_RE = regex.compile(r"\s+")
 _PURE_PUNCT_RE = regex.compile(r"^[\p{P}\p{S}\s]+$")
@@ -299,7 +300,7 @@ def compute_meme_overview(ctx: FactMeasureContext) -> MetricResult[dict[str, Any
         )
     ranked_short = rank_candidates(short_cands, top_n=30)
 
-    # Numeric memes passing tf >= 3, unique_users >= 2, active_days >= 2
+    # Numeric memes: tf >= 3, unique_users >= 2, active_days >= 2, and often sent alone
     num_cands: list[RankCandidate[dict[str, Any]]] = []
     for num, num_rows in numeric_hits.items():
         if len(num_rows) < 3:
@@ -314,6 +315,11 @@ def compute_meme_overview(ctx: FactMeasureContext) -> MetricResult[dict[str, Any
             numeric_filtered["single_day_only"] += 1
             continue
         bare_cnt = sum(1 for r in num_rows if r[4])
+        # 666 is a meme anywhere; 100 is one only when people send it on its own.
+        is_known = (len(num) >= 3 and len(set(num)) == 1) or num in _KNOWN_LONG_MEME_NUMS
+        if not is_known and bare_cnt < NUMERIC_MIN_BARE_RATE * len(num_rows):
+            numeric_filtered["mostly_inside_sentences"] += 1
+            continue
         num_cands.append(
             RankCandidate(
                 canonical_key=num,

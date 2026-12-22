@@ -8,6 +8,19 @@ test.beforeAll(async () => {
 });
 test.afterAll(() => server?.stop());
 
+test("an export is found by browsing and imported", async ({ page }) => {
+  const traffic = await openWorkbench(page, server, /REMARK_CANARY/);
+  await page.getByRole("button", { name: /导入与数据集/ }).click();
+  await page.getByLabel("导出位置").fill(server.workDir);
+  await page.getByRole("button", { name: "浏览…" }).click();
+  const picker = page.getByRole("dialog", { name: "选择导出文件" });
+  await picker.getByRole("button", { name: /export_20251221_120000/ }).click();
+  await page.getByText("探测通过").waitFor();
+  check("the picked path is filled in", (await page.getByLabel("导出位置").inputValue()).endsWith("export_20251221_120000"));
+  check("probing worked", (await page.locator(".probe-box").innerText()).includes("另一个合成群"));
+  check(`no page errors ${traffic.problems.join("; ")}`, traffic.problems.length === 0);
+});
+
 test("history, comparison, and deletion", async ({ page }) => {
   const btn = (name: string, scope: Page | Locator = page) => scope.getByRole("button", { name, exact: true });
   const shot = (name: string) =>

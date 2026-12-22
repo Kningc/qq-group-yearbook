@@ -466,7 +466,7 @@ watch(
     <!-- Empty state -->
     <div v-if="!loading && !activePlan" class="empty-box">
       <h3>尚未创建回顾计划</h3>
-      <p>点击上方「新建回顾计划」，系统将自动识别当前数据集自然日跨度（如 100 天自动切换阶段/季度回顾并隐藏无效跨年模块）。</p>
+      <p>新建后会按数据的实际天数选择形式：满 300 天是年度回顾，75 天以上是阶段回顾，25 天以上是月度回顾，更短的是精华回顾。</p>
       <button type="button" class="btn-primary" :disabled="busy || !store.activeDatasetId" @click="handleCreatePlan">
         立即生成首个回顾计划
       </button>

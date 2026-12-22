@@ -29,7 +29,7 @@ from app.domain.recap_models import (
     StoredSnapshotRecord,
 )
 
-RECAP_ALGORITHM_VERSION = "5.0.0"
+RECAP_ALGORITHM_VERSION = "5.1.0"
 
 # Class-A fact metrics persisted inside AnalysisSnapshot (strictly excludes `qa.*` diagnostics)
 SNAPSHOT_METRIC_IDS: tuple[str, ...] = (

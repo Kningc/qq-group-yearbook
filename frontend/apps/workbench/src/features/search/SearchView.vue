@@ -95,10 +95,9 @@ function formatTs(tsMs: number): string {
   <div v-if="!store.activeDatasetId" class="empty">请先选择数据集。</div>
   <div v-else class="view-stack">
     <section class="panel">
-      <h2>Per-Term 三层中文与 Emoji 组合检索</h2>
+      <h2>全文检索</h2>
       <p class="hint">
-        自动按词项路由至 L1 分词 FTS5 / L2 Trigram / L3 原文精确匹配并取结果交集，默认转义 FTS5
-        操作符，支持 1–2 字中文、组合 Emoji（如 👨‍👩‍👧‍👦）、标点与大小写/全半角规整。
+        多个词用空格隔开，会找同时包含它们的消息。单个字、Emoji（如 👨‍👩‍👧‍👦）和标点都可以搜，不区分大小写和全半角。
       </p>
 
       <form class="search-form" @submit.prevent="runSearch(true)">

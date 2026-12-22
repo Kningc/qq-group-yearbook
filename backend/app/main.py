@@ -5,6 +5,7 @@ from __future__ import annotations
 import httpx
 import uvicorn
 from fastapi import FastAPI
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app.api.error_handlers import register_error_handlers
 from app.api.routers import (
@@ -26,12 +27,15 @@ from app.api.schemas.dto import HealthResponse
 from app.config import AppConfig
 from app.container import build_container
 
+LOCAL_HOSTS = {"127.0.0.1", "localhost", "[::1]", "testserver"}
+
 
 def create_app(
     config: AppConfig | None = None, *, ai_transport: httpx.AsyncBaseTransport | None = None
 ) -> FastAPI:
     """Create a fully wired FastAPI application without global mutable state."""
     effective_config = config or AppConfig()
+    config_host = effective_config.host
     container = build_container(effective_config, ai_transport=ai_transport)
 
     app = FastAPI(
@@ -41,6 +45,8 @@ def create_app(
     )
     app.state.container = container
     register_error_handlers(app)
+    # A web page can point its own domain at 127.0.0.1 and then read local data as same-origin.
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=sorted(LOCAL_HOSTS | {config_host}))
 
     @app.get("/api/health", response_model=HealthResponse, tags=["system"])
     def health() -> HealthResponse:

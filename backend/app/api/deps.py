@@ -21,6 +21,7 @@ from app.services.history_service import HistoryService
 from app.services.import_service import ImportService
 from app.services.lexicon_memory_service import LexiconMemoryService
 from app.services.network_service import NetworkEvolutionService
+from app.services.source_browser_service import SourceBrowserService
 from app.services.studio_ai_service import StudioAiService
 from app.services.studio_service import StudioService
 from app.services.vlm_service import VlmService
@@ -81,6 +82,9 @@ class ServiceProvider(Protocol):
     def import_service(self) -> ImportService: ...
 
     @property
+    def source_browser(self) -> SourceBrowserService: ...
+
+    @property
     def workbench_service(self) -> WorkbenchService: ...
 
     @property
@@ -114,6 +118,11 @@ class ServiceProvider(Protocol):
 def get_import_service(request: Request) -> ImportService:
     provider: ServiceProvider = request.app.state.container
     return provider.import_service
+
+
+def get_source_browser(request: Request) -> SourceBrowserService:
+    provider: ServiceProvider = request.app.state.container
+    return provider.source_browser
 
 
 def get_workbench_service(request: Request) -> WorkbenchService:

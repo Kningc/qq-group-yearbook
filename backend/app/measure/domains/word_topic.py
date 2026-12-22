@@ -31,8 +31,8 @@ __all__ = [
     "compute_word_overview",
 ]
 
-_ALG_VER = "2.1.0"
-_HABIT_ALG_VER = "2.1.1"
+_ALG_VER = "2.4.0"
+_HABIT_ALG_VER = "2.4.0"
 _HABIT_GATE_REASON = "不满足个人词汇指纹最低样本门槛（需全群发言人 >= 3 且成员有效文本 >= 30）"
 
 

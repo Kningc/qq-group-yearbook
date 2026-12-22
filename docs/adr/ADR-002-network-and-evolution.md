@@ -1,6 +1,6 @@
 # ADR-002 · 互动网络、社群与关系演化
 
-适用：`measure/domains/network_graph.py`、`measure/domains/social_network.py`、`composite/evolution.py`。算法版本 `2.2.0`。
+适用：`measure/domains/network_graph.py`、`measure/domains/social_network.py`、`composite/evolution.py`。算法版本 `2.2.0`，用词相似为 `2.4.0`。
 
 ## 1. 目标
 
@@ -48,6 +48,8 @@ Louvain，在无向投影上计算，`resolution = 1.0`，`seed = 42`。两人�
 ### 2.5 演化与搭档
 
 - 有效互动边少于 3 条时不给图指标。
-- 优先比较完整自然月。完整月不足两个、跨度 ≥ 14 天时，改用 2–6 个等长窗口，余下的天数单独说明，不参与比较。
+- 有两个以上完整自然月时按月展示。首尾不完整的月份只要覆盖满 7 天也一起展示，并注明实际天数。
+- 各月长短不同，趋势用日均次数（`per_day`）比较，不用总次数。
+- 完整月不足两个、跨度 ≥ 14 天时，改用 2–6 个等长窗口，余下的天数单独说明，不参与比较。
 - 跨度不足 14 天不给演化。
 - 两人对比给出双向次数、均衡度、24 小时内的回复时延、共同话题词和代表原文。

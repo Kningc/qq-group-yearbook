@@ -1181,6 +1181,23 @@ export interface components {
     SectionKind: "microcopy" | "closing" | "keyword" | "atmosphere" | "stage" | "chronicle" | "meme" | "role" | "highlight" | "insight" | "award" | "theatre";
     SectionStatus: "passed" | "blocked" | "unknown";
     SnapshotStatus: "editing" | "frozen";
+    SourceBrowseEntryDto: {
+      kind: "export" | "folder" | "json";
+      name: string;
+      path: string;
+    };
+    SourceBrowseResponse: {
+      entries: components["schemas"]["SourceBrowseEntryDto"][];
+      is_export: boolean;
+      parent?: string | null;
+      path: string;
+      shortcuts: components["schemas"]["SourceShortcutDto"][];
+      truncated?: boolean;
+    };
+    SourceShortcutDto: {
+      label: string;
+      path: string;
+    };
     SourceType: "chunked_jsonl" | "single_json";
     StudioMemberOptionDto: {
       behavior_code?: string | null;

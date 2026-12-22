@@ -9,7 +9,13 @@ import {
   type ImportRecordDto,
 } from "../../shared/api/client";
 import ExportTimeBadge from "../../shared/components/ExportTimeBadge.vue";
-import { CONFIDENCE_LABELS, errorText, EXPORT_SOURCE_LABELS } from "../../shared/labels";
+import {
+  CONFIDENCE_LABELS,
+  errorText,
+  EXPORT_SOURCE_LABELS,
+  JOB_STATUS_LABELS,
+  JOB_TYPE_LABELS,
+} from "../../shared/labels";
 import { formatTs } from "../../shared/time";
 import { useWorkbenchStore } from "../../stores/workbench";
 import ConflictAuditDrawer from "./ConflictAuditDrawer.vue";
@@ -17,10 +23,12 @@ import DeleteGroupDialog from "./DeleteGroupDialog.vue";
 import DeleteImportDialog from "./DeleteImportDialog.vue";
 import ExportTimeDialog from "./ExportTimeDialog.vue";
 import MergeDatasetBuilder from "./MergeDatasetBuilder.vue";
+import SourcePicker from "./SourcePicker.vue";
 
 const store = useWorkbenchStore();
 
 const sourcePath = ref("");
+const picking = ref(false);
 const datasetName = ref("");
 const allowDuplicate = ref(false);
 const probeResult = ref<ImportProbeResponse | null>(null);
@@ -36,6 +44,12 @@ const groupTarget = ref<GroupDto | null>(null);
 const activeGroup = computed(() =>
   store.groups.find((g) => g.group_id === store.activeGroupId),
 );
+
+async function onPicked(path: string): Promise<void> {
+  picking.value = false;
+  sourcePath.value = path;
+  await handleProbe();
+}
 
 async function handleProbe(): Promise<void> {
   if (!sourcePath.value.trim()) return;
@@ -168,13 +182,21 @@ async function handleCancelJob(jobId: string): Promise<void> {
       </p>
 
       <div class="import-form">
+        <div class="path-row">
+          <input
+            v-model="sourcePath"
+            type="text"
+            class="input-wide"
+            aria-label="导出位置"
+            placeholder="点“浏览”选择，或粘贴导出目录（含 manifest.json）或 .json 文件的路径"
+          >
+          <button type="button" :disabled="busy" @click="picking = true">浏览…</button>
+        </div>
         <input
-          v-model="sourcePath"
+          v-model="datasetName"
           type="text"
-          class="input-wide"
-          placeholder="输入本地分片目录路径（含 manifest.json）或单文件 .json 路径"
+          placeholder="数据集名称（可留空，默认用群名和起止日期）"
         >
-        <input v-model="datasetName" type="text" placeholder="可选：自定义数据集名称">
         <label class="chk">
           <input v-model="allowDuplicate" type="checkbox"> 允许重复清单导入
         </label>
@@ -307,8 +329,8 @@ async function handleCancelJob(jobId: string): Promise<void> {
         <tbody>
           <tr v-for="job in store.jobs" :key="job.job_id">
             <td><code>{{ job.job_id }}</code></td>
-            <td>{{ job.job_type }}</td>
-            <td><span class="status-tag" :data-status="job.status">{{ job.status }}</span></td>
+            <td>{{ JOB_TYPE_LABELS[job.job_type] ?? job.job_type }}</td>
+            <td><span class="status-tag" :data-status="job.status">{{ JOB_STATUS_LABELS[job.status] ?? job.status }}</span></td>
             <td>{{ Math.round(job.progress * 100) }}%</td>
             <td>{{ job.error_detail ?? "-" }}</td>
             <td>
@@ -333,6 +355,12 @@ async function handleCancelJob(jobId: string): Promise<void> {
       <p v-else class="empty">暂无任务记录。</p>
     </section>
 
+    <SourcePicker
+      v-if="picking"
+      :initial-path="sourcePath.trim()"
+      @close="picking = false"
+      @pick="onPicked"
+    />
     <ExportTimeDialog
       v-if="timeTarget"
       :key="timeTarget.import_id"
@@ -363,6 +391,18 @@ async function handleCancelJob(jobId: string): Promise<void> {
 
 <style scoped src="./imports.css"></style>
 <style scoped>
+.path-row {
+  display: flex;
+  gap: 8px;
+}
+.path-row .input-wide {
+  flex: 1;
+  min-width: 0;
+}
+.path-row button {
+  height: 36px;
+  white-space: nowrap;
+}
 .view-stack {
   display: grid;
   gap: 18px;

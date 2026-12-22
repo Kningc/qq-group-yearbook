@@ -2,7 +2,7 @@
 
 适用：`ai/`、`services/ai_*`、`services/vlm_service.py`、`recap/ai_sections.py`。
 
-当前版本：`AI_TASK_VERSION = "5.0.6"`，`RECAP_ALGORITHM_VERSION = "5.0.0"`。前者变化会使未发送的预览失效；统计指标的版本与二者无关。
+当前版本：`AI_TASK_VERSION = "5.0.6"`，`RECAP_ALGORITHM_VERSION = "5.1.0"`。前者变化会使未发送的预览失效；统计指标的版本与二者无关。
 
 ## 1. 开关、模型与密钥
 

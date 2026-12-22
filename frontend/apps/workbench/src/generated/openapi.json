@@ -7375,6 +7375,102 @@
         "title": "SnapshotStatus",
         "type": "string"
       },
+      "SourceBrowseEntryDto": {
+        "properties": {
+          "kind": {
+            "enum": [
+              "export",
+              "folder",
+              "json"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "path",
+          "kind"
+        ],
+        "title": "SourceBrowseEntryDto",
+        "type": "object"
+      },
+      "SourceBrowseResponse": {
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/SourceBrowseEntryDto"
+            },
+            "title": "Entries",
+            "type": "array"
+          },
+          "is_export": {
+            "title": "Is Export",
+            "type": "boolean"
+          },
+          "parent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "shortcuts": {
+            "items": {
+              "$ref": "#/components/schemas/SourceShortcutDto"
+            },
+            "title": "Shortcuts",
+            "type": "array"
+          },
+          "truncated": {
+            "default": false,
+            "title": "Truncated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "path",
+          "is_export",
+          "entries",
+          "shortcuts"
+        ],
+        "title": "SourceBrowseResponse",
+        "type": "object"
+      },
+      "SourceShortcutDto": {
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "path"
+        ],
+        "title": "SourceShortcutDto",
+        "type": "object"
+      },
       "SourceType": {
         "description": "Supported QCE container types.",
         "enum": [
@@ -12671,6 +12767,57 @@
           }
         },
         "summary": "Create Import",
+        "tags": [
+          "imports"
+        ]
+      }
+    },
+    "/api/imports/browse": {
+      "get": {
+        "description": "Folder and `.json` names under one local folder, for picking an export.",
+        "operationId": "browse_sources_api_imports_browse_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "path",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 4096,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Path"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceBrowseResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Browse Sources",
         "tags": [
           "imports"
         ]

@@ -157,7 +157,8 @@ body {
 .nav-btn:hover {
   background: rgba(255, 255, 255, 0.06);
 }
-.nav-btn--active {
+.nav-btn--active,
+.nav-btn--active:hover {
   background: #0f766e;
   color: #ffffff;
 }

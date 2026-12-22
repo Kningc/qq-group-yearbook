@@ -24,6 +24,7 @@ from app.measure.registry import register_metric
     domain="emote",
     layer=MetricLayer.L1,
     metric_class=MetricClass.FACT,
+    algorithm_version="1.1.0",  # more face names
     min_sample=1,
     evidence_tier=EvidenceTier.RECORDED_FACT,
 )

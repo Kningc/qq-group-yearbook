@@ -15,6 +15,8 @@ from app.domain.enums import AvailabilityStatus
 from app.measure.context import resolve_timezone
 from app.measure.domains.network_graph import compute_full_graph_metrics
 
+# A month the records only partly cover is shown from this many days on, marked as partial.
+MIN_PARTIAL_MONTH_DAYS = 7
 _MAX_LATENCY_MS = 86_400_000  # 24 hours (ADR / spec unified cap)
 
 
@@ -50,6 +52,14 @@ def _find_complete_calendar_months(
         if first_date <= m_start and last_date >= m_end:
             complete.append(ym)
     return complete
+
+
+def _month_coverage(ym: str, first_date: date, last_date: date) -> tuple[int, int]:
+    """Return `(days inside the records, days in the month)`."""
+    y, m = (int(part) for part in ym.split("-"))
+    size = calendar.monthrange(y, m)[1]
+    start, end = max(first_date, date(y, m, 1)), min(last_date, date(y, m, size))
+    return max(0, (end - start).days + 1), size
 
 
 def _bucket_period_key(
@@ -118,7 +128,11 @@ def compute_relationship_evolution(
         )
 
     use_months = len(complete_months) >= 2
-    complete_month_set = set(complete_months)
+    shown_months = {
+        ym
+        for ym in months_present
+        if _month_coverage(ym, first_date, last_date)[0] >= MIN_PARTIAL_MONTH_DAYS
+    }
     granularity = "monthly" if use_months else "sliding_window"
     num_windows = min(6, max(2, span_calendar_days // 7))
     # Floor division ensures every sliding window has EXACTLY `window_days` calendar days;
@@ -146,7 +160,7 @@ def compute_relationship_evolution(
                 window_days=window_days,
                 tz=tz,
             )
-            if pk is None or (as_months and pk not in complete_month_set):
+            if pk is None or (as_months and pk not in shown_months):
                 continue
             spks[pk].add(mk)
         for e in edges:
@@ -161,7 +175,7 @@ def compute_relationship_evolution(
                 window_days=window_days,
                 tz=tz,
             )
-            if pk is None or (as_months and pk not in complete_month_set):
+            if pk is None or (as_months and pk not in shown_months):
                 continue
             pedges[pk].append(e)
         return spks, pedges
@@ -197,7 +211,13 @@ def compute_relationship_evolution(
     pair_total_weight: Counter[tuple[str, str]] = Counter()
     pair_period_weights: dict[tuple[str, str], dict[str, int]] = defaultdict(dict)
 
+    period_days: dict[str, int] = {}
+
     for pk in ordered_periods:
+        covered, size = (
+            _month_coverage(pk, first_date, last_date) if use_months else (window_days, window_days)
+        )
+        period_days[pk] = covered
         spks = sorted(period_speakers[pk])
         p_edges = period_edges.get(pk, [])
         gm = compute_full_graph_metrics(spks, p_edges)
@@ -243,6 +263,8 @@ def compute_relationship_evolution(
         period_snapshots.append(
             {
                 "period": pk,
+                "covered_days": covered,
+                "is_complete": covered == size,
                 "node_count": summary["node_count"],
                 "edge_count": summary["directed_edge_count"],
                 "total_weight": summary["total_interaction_weight"],
@@ -282,7 +304,12 @@ def compute_relationship_evolution(
             "member_b": b,
             "total_weight": pair_total_weight[(a, b)],
             "points": [
-                {"period": pk, "weight": pair_period_weights[(a, b)].get(pk, 0)}
+                {
+                    "period": pk,
+                    "weight": pair_period_weights[(a, b)].get(pk, 0),
+                    # Months differ in length, so trends compare a daily rate.
+                    "per_day": round(pair_period_weights[(a, b)].get(pk, 0) / period_days[pk], 4),
+                }
                 for pk in ordered_periods
             ],
         }

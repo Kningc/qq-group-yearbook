@@ -340,10 +340,12 @@ const versionPinEntries = computed(() => {
               class="recap-bar-col"
               :title="`${pt.label}: ${pt.value}`"
             >
-              <div
-                class="recap-bar-fill"
-                :style="{ height: `${Math.max(4, Math.round((pt.value / seriesMax(card.series)) * 100))}%` }"
-              />
+              <div class="recap-bar-track">
+                <div
+                  class="recap-bar-fill"
+                  :style="{ height: `${Math.max(4, Math.round((pt.value / seriesMax(card.series)) * 100))}%` }"
+                />
+              </div>
               <span class="recap-bar-label">{{ pt.label.replace("时", "") }}</span>
             </div>
           </div>
@@ -763,6 +765,14 @@ const versionPinEntries = computed(() => {
   justify-content: flex-end;
   align-items: center;
   gap: 4px;
+}
+/* Holds the bar apart from its label, which would otherwise squash the tallest bars. */
+.recap-bar-track {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  align-items: flex-end;
 }
 .recap-bar-fill {
   width: 100%;

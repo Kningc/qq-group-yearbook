@@ -15,7 +15,7 @@ from app.composite.period_profile import ScopeProfile
 from app.domain.enums import AvailabilityStatus
 from app.measure.ranking import RankCandidate, rank_candidates
 
-COMPARE_ALGORITHM_VERSION = "4.0.0"
+COMPARE_ALGORITHM_VERSION = "4.1.0"
 ATTRIBUTION_DISCLAIMER = "统计贡献分解（记录事实），不作因果断言。"
 MIN_VALID_PER_PERIOD = 20
 MIN_ANALYZABLE_PER_PERIOD = 20

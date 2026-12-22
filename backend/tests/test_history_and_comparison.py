@@ -646,7 +646,7 @@ def test_period_comparison_explanation_and_evidence(tmp_path: Path) -> None:
         assert "adjacent_months" not in options["available_presets"]
 
         body = compare()
-        assert body["algorithm_version"] == "4.0.0"
+        assert body["algorithm_version"] == "4.1.0"
         assert body["period_a"]["calendar_days"] == body["period_b"]["calendar_days"] == 10
         assert _check_level(body, "PERIOD_LENGTH") == "ok"
         assert (_metric(body, "valid_message_count")["value_a"]) == 50
