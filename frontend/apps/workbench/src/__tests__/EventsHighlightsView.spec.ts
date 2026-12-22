@@ -5,7 +5,7 @@ import EventsHighlightsView from "../features/events/EventsHighlightsView.vue";
 import { api } from "../shared/api/client";
 import { useWorkbenchStore } from "../stores/workbench";
 
-describe("M2.3 EventsHighlightsView", () => {
+describe("EventsHighlightsView", () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });

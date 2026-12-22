@@ -1,4 +1,4 @@
-"""M2.1 L2 topic trends, PMI new-word discovery, suspected Q&A, and link classification."""
+"""L2 topic trends, PMI new-word discovery, suspected Q&A, and link classification."""
 
 from __future__ import annotations
 

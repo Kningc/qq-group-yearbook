@@ -1,5 +1,5 @@
 -- 0014_m4_pin_scope_evidence.sql
--- M4 (ADR-004 §2.5): a pin remembers which imports its dataset selected when the pin was made.
+-- ADR-004 §2.5: a pin remembers which imports its dataset selected when the pin was made.
 -- The value stays only while that selection has never changed, so a non-NULL value proves that
 -- every excerpt made from the pin came from these imports. Existing pins have no such proof.
 

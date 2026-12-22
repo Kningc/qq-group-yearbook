@@ -1,5 +1,5 @@
 -- 0015_m5_ai_and_vlm.sql
--- M5 (ADR-005): optional AI layer. Nothing here is read by any metric. API keys are NOT stored in
+-- ADR-005: optional AI layer. Nothing here is read by any metric. API keys are NOT stored in
 -- SQLite; `ai_configs` only holds the endpoint and limits.
 
 CREATE TABLE IF NOT EXISTS ai_settings (

@@ -1,4 +1,4 @@
-"""Application service orchestrating M3 Recap Studio: Plan CRUD, sync, freeze, & 4 exports."""
+"""Application service orchestrating Recap Studio: Plan CRUD, sync, freeze, & 4 exports."""
 
 from __future__ import annotations
 
@@ -63,7 +63,7 @@ def _now_ms() -> int:
 
 
 class StudioService:
-    """Protocol-agnostic M3 Recap Studio orchestration service."""
+    """Protocol-agnostic Recap Studio orchestration service."""
 
     def __init__(
         self,

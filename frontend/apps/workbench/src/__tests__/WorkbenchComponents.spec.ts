@@ -7,7 +7,7 @@ import AvailabilityState from "../shared/components/AvailabilityState.vue";
 import GlobalFilterBar from "../shared/components/GlobalFilterBar.vue";
 import { useWorkbenchStore } from "../stores/workbench";
 
-describe("Workbench M1 shared components", () => {
+describe("Workbench shared components", () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });

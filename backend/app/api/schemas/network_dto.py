@@ -1,4 +1,4 @@
-"""Pydantic DTOs for M2.2 three-scope networks, relationship evolution, and pair comparison."""
+"""Pydantic DTOs for three-scope networks, relationship evolution, and pair comparison."""
 
 from __future__ import annotations
 

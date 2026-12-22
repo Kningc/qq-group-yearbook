@@ -1,4 +1,4 @@
-"""M2.3 Group Rhythm Segmentation via deterministic L2 binary segmentation (ADR-003 §2.5).
+"""Group Rhythm Segmentation via deterministic L2 binary segmentation (ADR-003 §2.5).
 
 Gates: span_calendar_days >= 30 AND active_days >= 15 (otherwise INSUFFICIENT_SAMPLE).
 Classifies segments into burst / steady / quiet / revival.

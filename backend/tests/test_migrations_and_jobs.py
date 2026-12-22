@@ -1,4 +1,4 @@
-"""SQLite migrations, JobRunner state machine/retry/recovery, and M0 contract guardrails."""
+"""SQLite migrations, JobRunner state machine/retry/recovery, and contract guardrails."""
 
 from __future__ import annotations
 
@@ -374,7 +374,7 @@ def test_keyboard_interrupt_and_startup_staging_recovery(tmp_path: Path) -> None
 
 
 def test_metric_dag_validator_and_preview_binder_contracts() -> None:
-    """Verify M0 DAG acyclicity, Class-A isolation, and PreviewBinder hash enforcement."""
+    """Verify DAG acyclicity, Class-A isolation, and PreviewBinder hash enforcement."""
     s1 = MetricSpec(
         metric_id="msg.count",
         domain="msg",

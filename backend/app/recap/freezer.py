@@ -98,7 +98,7 @@ def build_version_pins(
     plan_version: int,
     ai_artifact_version: str = "none",
 ) -> RecapVersionPins:
-    """Construct the exact 9-item version fingerprint required by the M3 architecture contract."""
+    """Construct the exact 9-item version fingerprint stored with every report snapshot."""
     scope_hash = compute_dataset_scope_hash(dataset, timezone=timezone, filter_preset=filter_preset)
     return RecapVersionPins(
         dataset_scope_hash=scope_hash,

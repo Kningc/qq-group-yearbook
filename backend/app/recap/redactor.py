@@ -1,4 +1,4 @@
-"""ShareRedactor: single privacy redaction gate for M1 preview & M3 Recap Studio bundles."""
+"""ShareRedactor: single privacy redaction gate for quick previews and Recap Studio bundles."""
 
 from __future__ import annotations
 
@@ -13,7 +13,6 @@ from app.domain.privacy import PrivacyPolicy
 from app.domain.recap_models import RecapPlan, StoredSnapshotRecord
 from app.recap.ai_sections import attach_personal_ai, poster_ai_lines, redact_ai_sections
 from app.recap.group_cards import build_group_card
-from app.recap.m1_preview import build_m1_preview_bundle as _build_m1_preview
 from app.recap.media_embedder import embed_controlled_stickers
 from app.recap.personal_builder import build_personal_bundles
 from app.recap.planner import classify_period_adaptation
@@ -26,12 +25,13 @@ from app.recap.privacy_guard import (
     sanitize_share_text,
     scan_manual_copy_privacy,
 )
+from app.recap.quick_preview import build_quick_preview_bundle as _build_quick_preview
 
 
 class ShareRedactorImpl:
     """Whitelisted ShareSafeBundle builder applying live privacy overrides."""
 
-    def build_m1_preview_bundle(
+    def build_quick_preview_bundle(
         self,
         *,
         group_name: str,
@@ -40,8 +40,8 @@ class ShareRedactorImpl:
         theme_id: str = "yearbook",
         frozen: bool = False,
     ) -> ShareSafeBundle:
-        """Build a privacy-safe M1 preview SceneBundle from evaluated L1 metrics."""
-        return _build_m1_preview(
+        """Build a privacy-safe quick preview SceneBundle from evaluated L1 metrics."""
+        return _build_quick_preview(
             group_name=group_name,
             members=members,
             metrics=metrics,
@@ -60,7 +60,7 @@ class ShareRedactorImpl:
         theme_id_override: str | None = None,
         source_imports_removed: bool = False,
     ) -> tuple[ShareSafeBundle, dict[str, str]]:
-        """Build a full M3 dual-perspective ShareSafeBundle with live privacy priority override."""
+        """Build a full dual-perspective ShareSafeBundle with live privacy priority override."""
         payload = snapshot.payload
         metrics = payload.get("metrics") or {}
         priv_opts = plan.privacy_options
@@ -388,7 +388,7 @@ class ShareRedactorImpl:
         snapshot: AnalysisSnapshot,
         live_privacy_policy: PrivacyPolicy,
     ) -> ShareSafeBundle:
-        """Protocol implementation for M0/M3 compatibility."""
+        """`ShareRedactor` protocol implementation."""
         _ = (snapshot, live_privacy_policy)
         return ShareSafeBundle(
             schema_version="2.0.0",

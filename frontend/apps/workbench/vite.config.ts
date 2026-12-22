@@ -15,7 +15,9 @@ export default defineConfig({
       output: {
         manualChunks(id) {
           if (id.includes("node_modules")) {
-            if (id.includes("echarts") || id.includes("zrender")) return "vendor-echarts";
+            // tslib belongs with zrender, or the two chunks would import each other.
+            if (id.includes("zrender") || id.includes("tslib")) return "vendor-zrender";
+            if (id.includes("echarts")) return "vendor-echarts";
             if (id.includes("cytoscape")) return "vendor-cytoscape";
             if (id.includes("vue-draggable-plus") || id.includes("sortablejs")) {
               return "vendor-draggable";

@@ -6,6 +6,8 @@
 - **回顾工坊**：选主题、排模块、预览、冻结，导出单文件 HTML、静态站 ZIP、PNG 海报和关系网 PNG。
 - **可选 AI**：默认关闭。开启后，每次发送前都能看到脱敏后的实际请求，确认后才会发出。
 
+![回顾工坊，图中为合成数据](docs/images/studio.png)
+
 所有数据保存在本机。不接入 QQ 客户端，不采集消息，只读取你已经导出的文件。
 
 ## 支持的输入
@@ -19,7 +21,7 @@
 
 ## 快速开始
 
-需要 Python 3.11 以上、Node.js 和 pnpm。
+需要 Python 3.11 以上、Node.js 22 以上和 [pnpm](https://pnpm.io/zh/installation)。
 
 ```bash
 python3 -m venv backend/.venv
@@ -46,10 +48,18 @@ cd backend && .venv/bin/python -m app.main
 ```
 
 ```bash
-npm --prefix frontend/apps/workbench run dev
+npm --prefix frontend run dev
 ```
 
 打开 <http://127.0.0.1:5173>，在“导入与数据集”里填入导出目录或文件的路径。
+
+## 数据与隐私
+
+- 后端只监听 `127.0.0.1`，数据保存在启动目录下的 `data/`。
+- 解析时就丢弃好友备注，不写入数据库。
+- 分享文件不含账号和内部编号，隐藏的成员会改为匿名代号。
+
+导出的报告仍可能含有群友的昵称和原话，分享前请自己通读一遍，并征得对方同意。
 
 ## 文档
 
@@ -61,3 +71,19 @@ npm --prefix frontend/apps/workbench run dev
 | [隐私与安全](docs/隐私与安全.md) | 哪些数据会保存、会分享、会发送 |
 | [开发指南](docs/开发指南.md) | 目录、分层规则、测试、质检、提交要求 |
 | [决策记录](docs/adr/) | 算法参数与关键设计的依据 |
+
+## 开发
+
+```bash
+backend/.venv/bin/python scripts/check.py
+```
+
+一条命令跑完静态检查、测试和构建。浏览器测试、分层规则和常见改动见[开发指南](docs/开发指南.md)。
+
+## 声明
+
+本项目是非官方工具，与腾讯、QQ 和 qq-chat-exporter 没有隶属关系。
+
+## 许可证
+
+[MIT](LICENSE)

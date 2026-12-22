@@ -1,6 +1,6 @@
-"""Seed a temporary database with synthetic groups and serve the API for the M4 browser test.
+"""Seed a temporary database with synthetic groups and serve the API for the browser tests.
 
-Usage: python scripts/e2e_m4_seed.py <work_dir> <port>
+Usage: python frontend/e2e/seeds/compare_seed.py <work_dir> <port>
 """
 
 from __future__ import annotations
@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "backend"))
 
 import uvicorn  # noqa: E402

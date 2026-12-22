@@ -1,4 +1,4 @@
-"""M4 HTTP routes: merged datasets, conflict audit, export-time confirmation, observations."""
+"""HTTP routes: merged datasets, conflict audit, export-time confirmation, observations."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, Query
 from app.api.deps import get_conflict_audit_service, get_history_service
 from app.api.routers.lexicon_memory import _member_dto
 from app.api.schemas.dto import DatasetDto, ImportCountsDto, ImportRecordDto
-from app.api.schemas.m4_history_dto import (
+from app.api.schemas.history_dto import (
     ConflictAuditResponse,
     ConflictCategory,
     DatasetHistoryResponse,
@@ -32,7 +32,7 @@ from app.services.conflict_audit_service import ConflictAuditService
 from app.services.history_models import DatasetHistory
 from app.services.history_service import HistoryService
 
-router = APIRouter(tags=["m4_history"])
+router = APIRouter(tags=["history"])
 
 HistoryDep = Annotated[HistoryService, Depends(get_history_service)]
 

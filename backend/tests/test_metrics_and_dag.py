@@ -1,4 +1,4 @@
-"""Tests for M1 L1 metrics, DAG isolation, 6-state availability, 4-way interactions, & HTML."""
+"""Tests for L1 metrics, DAG isolation, 6-state availability, 4-way interactions, & HTML."""
 
 from __future__ import annotations
 

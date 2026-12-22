@@ -1,4 +1,4 @@
-"""M2.2 L2 social network, relationship dynamics, and cross.bot_human metrics (ADR-002)."""
+"""L2 social network, relationship dynamics, and cross.bot_human metrics (ADR-002)."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""Pure unit tests for the M5 packer, pseudonymizer, verifier helpers, and upgrade path."""
+"""Pure unit tests for the packer, pseudonymizer, verifier helpers, and upgrade path."""
 
 from __future__ import annotations
 
@@ -547,7 +547,7 @@ def test_quote_comparison_is_lenient_on_form_and_strict_on_content() -> None:
 def test_upgrade_from_0014_keeps_existing_reports(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A database written by M4 opens with empty AI content and an unchanged plan."""
+    """A database from before the AI layer opens with empty AI content and an unchanged plan."""
     from app.storage.repos.recap import SqliteRecapRepository
 
     db = SqliteDatabase(tmp_path / "old.db")

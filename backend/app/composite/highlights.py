@@ -1,4 +1,4 @@
-"""M2.3 Highlight Candidate Pool scoring engine (ADR-003 §2.4).
+"""Highlight Candidate Pool scoring engine (ADR-003 §2.4).
 
 Scores candidate burst windows using min-max normalized weighted combination of:
 - msg_density (0.25)

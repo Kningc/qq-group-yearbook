@@ -1,4 +1,4 @@
-"""M2.3 Topic Relay engine: hard reply trees + TF-IDF & time-decay soft candidate edges (ADR-003).
+"""Topic Relay engine: hard reply trees + TF-IDF & time-decay soft candidate edges (ADR-003).
 
 Pure `nlp/` layer: zero SQLite/IO/API imports.
 """

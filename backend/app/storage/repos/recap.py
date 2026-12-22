@@ -1,4 +1,4 @@
-"""SQLite repository for M3 Recap Plans and Zstd-compressed Analysis Snapshots."""
+"""SQLite repository for Recap Plans and Zstd-compressed Analysis Snapshots."""
 
 from __future__ import annotations
 

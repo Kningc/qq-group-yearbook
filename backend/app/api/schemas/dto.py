@@ -1,4 +1,4 @@
-"""Pydantic request/response DTOs for M0 API endpoints (single OpenAPI contract source)."""
+"""Pydantic request/response DTOs for the core API endpoints (single OpenAPI contract source)."""
 
 from __future__ import annotations
 

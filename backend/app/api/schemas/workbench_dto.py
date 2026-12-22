@@ -1,4 +1,4 @@
-"""Pydantic DTOs for M1 workbench metrics, search, context, bot confirmation, and HTML preview."""
+"""Pydantic DTOs for workbench metrics, search, context, bot confirmation, and HTML preview."""
 
 from __future__ import annotations
 

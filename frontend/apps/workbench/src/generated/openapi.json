@@ -8781,7 +8781,7 @@
         },
         "summary": "Clear Thumbnail Cache",
         "tags": [
-          "m2_events_media"
+          "events_media"
         ]
       }
     },
@@ -8823,7 +8823,7 @@
         },
         "summary": "Compare Datasets",
         "tags": [
-          "m4_compare"
+          "compare"
         ]
       }
     },
@@ -8865,7 +8865,7 @@
         },
         "summary": "List Compare Evidence",
         "tags": [
-          "m4_compare"
+          "compare"
         ]
       }
     },
@@ -8906,7 +8906,7 @@
         },
         "summary": "Compare Periods",
         "tags": [
-          "m4_compare"
+          "compare"
         ]
       }
     },
@@ -8964,7 +8964,7 @@
         },
         "summary": "Get Period Options",
         "tags": [
-          "m4_compare"
+          "compare"
         ]
       }
     },
@@ -9057,7 +9057,7 @@
         },
         "summary": "Patch Dataset",
         "tags": [
-          "m4_history"
+          "history"
         ]
       }
     },
@@ -9361,7 +9361,7 @@
         },
         "summary": "Get Dataset Events",
         "tags": [
-          "m2_events_media"
+          "events_media"
         ]
       }
     },
@@ -9479,7 +9479,7 @@
         },
         "summary": "Apply Dataset Event Override",
         "tags": [
-          "m2_events_media"
+          "events_media"
         ]
       }
     },
@@ -9587,7 +9587,7 @@
         },
         "summary": "Get Highlight Candidates",
         "tags": [
-          "m2_events_media"
+          "events_media"
         ]
       }
     },
@@ -9629,7 +9629,7 @@
         },
         "summary": "Get Dataset History",
         "tags": [
-          "m4_history"
+          "history"
         ]
       }
     },
@@ -9710,7 +9710,7 @@
         },
         "summary": "Get Conflict Audit",
         "tags": [
-          "m4_history"
+          "history"
         ]
       }
     },
@@ -9762,7 +9762,7 @@
         },
         "summary": "Get Observation History",
         "tags": [
-          "m4_history"
+          "history"
         ]
       }
     },
@@ -9880,7 +9880,7 @@
         },
         "summary": "Search Dataset Memory",
         "tags": [
-          "m2_lexicon_memory"
+          "lexicon_memory"
         ]
       }
     },
@@ -10323,7 +10323,7 @@
         },
         "summary": "Get Dataset Network",
         "tags": [
-          "m2_network"
+          "network"
         ]
       }
     },
@@ -10431,7 +10431,7 @@
         },
         "summary": "Get Dataset Network Evolution",
         "tags": [
-          "m2_network"
+          "network"
         ]
       }
     },
@@ -10569,7 +10569,7 @@
         },
         "summary": "Get Pair Comparison",
         "tags": [
-          "m2_network"
+          "network"
         ]
       }
     },
@@ -10615,7 +10615,7 @@
         },
         "summary": "List Dataset Pins",
         "tags": [
-          "m2_lexicon_memory"
+          "lexicon_memory"
         ]
       },
       "post": {
@@ -10665,7 +10665,7 @@
         },
         "summary": "Create Dataset Pin",
         "tags": [
-          "m2_lexicon_memory"
+          "lexicon_memory"
         ]
       }
     },
@@ -10720,7 +10720,7 @@
         },
         "summary": "Delete Dataset Pin",
         "tags": [
-          "m2_lexicon_memory"
+          "lexicon_memory"
         ]
       }
     },
@@ -11683,7 +11683,7 @@
         },
         "summary": "Get Dataset Timelines",
         "tags": [
-          "m2_events_media"
+          "events_media"
         ]
       }
     },
@@ -11822,7 +11822,7 @@
         },
         "summary": "Get Group Asset Thumbnail",
         "tags": [
-          "m2_events_media"
+          "events_media"
         ]
       }
     },
@@ -12008,7 +12008,7 @@
         },
         "summary": "Get Group Lexicon",
         "tags": [
-          "m2_lexicon_memory"
+          "lexicon_memory"
         ]
       },
       "post": {
@@ -12058,7 +12058,7 @@
         },
         "summary": "Add Group Lexicon Rule",
         "tags": [
-          "m2_lexicon_memory"
+          "lexicon_memory"
         ]
       }
     },
@@ -12100,7 +12100,7 @@
         },
         "summary": "Undo Group Lexicon",
         "tags": [
-          "m2_lexicon_memory"
+          "lexicon_memory"
         ]
       }
     },
@@ -12151,7 +12151,7 @@
         },
         "summary": "Delete Group Lexicon Rule",
         "tags": [
-          "m2_lexicon_memory"
+          "lexicon_memory"
         ]
       }
     },
@@ -12320,7 +12320,7 @@
         },
         "summary": "Preview Merge",
         "tags": [
-          "m4_history"
+          "history"
         ]
       }
     },
@@ -12808,7 +12808,7 @@
         },
         "summary": "Get Delete Impact",
         "tags": [
-          "m4_history"
+          "history"
         ]
       }
     },
@@ -12860,7 +12860,7 @@
         },
         "summary": "Patch Export Time",
         "tags": [
-          "m4_history"
+          "history"
         ]
       }
     },

@@ -161,7 +161,7 @@ const button = (w: VueWrapper, text: string) => {
   return found;
 };
 
-describe("M5 AI workbench", () => {
+describe("AI workbench", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     setActivePinia(createPinia());

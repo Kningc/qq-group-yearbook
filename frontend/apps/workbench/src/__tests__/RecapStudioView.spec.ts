@@ -215,7 +215,7 @@ function makePreview(status: "editing" | "frozen" = "editing"): StudioPreviewRes
   };
 }
 
-describe("M3 RecapStudioView", () => {
+describe("RecapStudioView", () => {
   beforeEach(() => {
     setActivePinia(createPinia());
     vi.restoreAllMocks();

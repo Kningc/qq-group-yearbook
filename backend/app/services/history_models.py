@@ -1,4 +1,4 @@
-"""Service-layer presentation models for multi-import history and conflict audits (M4)."""
+"""Service-layer presentation models for multi-import history and conflict audits."""
 
 from __future__ import annotations
 

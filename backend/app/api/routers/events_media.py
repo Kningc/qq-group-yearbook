@@ -1,4 +1,4 @@
-"""M2.3 HTTP routes: event replay, propagation timelines, highlight pool, & safe local assets."""
+"""HTTP routes: event replay, propagation timelines, highlight pool, & safe local assets."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from fastapi.responses import JSONResponse, Response
 
 from app.api.deps import get_events_media_service
 from app.api.routers.lexicon_memory import _member_dto, _msg_dto
-from app.api.schemas.m2_events_dto import (
+from app.api.schemas.events_media_dto import (
     EventDto,
     EventOverrideRequest,
     EventReplayResponse,
@@ -22,7 +22,7 @@ from app.domain.enums import DisplayMode, InteractionScope
 from app.domain.ids import DatasetId, GroupId
 from app.services.events_media_service import EventsMediaService, PresentedEventReplay
 
-router = APIRouter(tags=["m2_events_media"])
+router = APIRouter(tags=["events_media"])
 
 
 def _replay_to_dto(res: PresentedEventReplay) -> EventReplayResponse:

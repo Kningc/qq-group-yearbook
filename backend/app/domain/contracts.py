@@ -1,4 +1,4 @@
-"""M0 port contracts: MeasureContext, Metric DAG validator, ShareRedactor, PreviewBinder."""
+"""Port contracts: MeasureContext, Metric DAG validator, ShareRedactor, PreviewBinder."""
 
 from __future__ import annotations
 

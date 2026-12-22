@@ -1,4 +1,4 @@
-"""M2.2 composite engines: monthly/window relationship evolution & two-member pair comparison."""
+"""Composite engines: monthly/window relationship evolution & two-member pair comparison."""
 
 from __future__ import annotations
 

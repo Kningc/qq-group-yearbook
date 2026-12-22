@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import type { EChartsCoreOption } from "echarts";
 import { computed, ref, watch } from "vue";
 import {
   api,
@@ -9,6 +8,7 @@ import {
 } from "../../shared/api/client";
 import AiReadButton from "../../shared/ai/AiReadButton.vue";
 import AvailabilityState from "../../shared/components/AvailabilityState.vue";
+import type { ChartOption } from "../../shared/charts/echarts";
 import EChartBox from "../../shared/components/EChartBox.vue";
 import MemberName from "../../shared/components/MemberName.vue";
 import { useWorkbenchStore } from "../../stores/workbench";
@@ -146,7 +146,7 @@ const selectedTimelineItem = computed<TimelineEntry | null>(() => {
   return items.find((i) => i.item_key === selectedTimelineKey.value) ?? items[0];
 });
 
-const timelineChartOption = computed<EChartsCoreOption | null>(() => {
+const timelineChartOption = computed<ChartOption | null>(() => {
   const item = selectedTimelineItem.value;
   const pts = item?.daily_points ?? [];
   if (!item || !pts.length) return null;
@@ -529,7 +529,7 @@ function formatTs(ts: number): string {
     <!-- 3. Highlight Candidate Pool -->
     <template v-else-if="subTab === 'highlights'">
       <section class="panel">
-        <h3>年度 / 阶段名场面候选池（直供 M3 回顾工坊与 M5 AI）</h3>
+        <h3>年度 / 阶段名场面候选池（可用于回顾工坊与 AI）</h3>
         <AvailabilityState
           v-if="highlightsRes && highlightsRes.availability !== 'OK'"
           :status="highlightsRes.availability"

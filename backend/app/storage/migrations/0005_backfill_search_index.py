@@ -1,4 +1,4 @@
-"""0005_backfill_search_index.py — Backfill search_variant_docs for pre-M1 databases."""
+"""0005_backfill_search_index.py — Backfill search_variant_docs for older databases."""
 
 from __future__ import annotations
 

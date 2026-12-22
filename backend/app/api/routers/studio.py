@@ -1,4 +1,4 @@
-"""M3 Recap Studio, Theme Registry, Freeze/Sync, and Offline Export thin HTTP router."""
+"""Recap Studio, Theme Registry, Freeze/Sync, and Offline Export thin HTTP router."""
 
 from __future__ import annotations
 

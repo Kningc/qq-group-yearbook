@@ -2,6 +2,7 @@
 import { computed, ref, watch } from "vue";
 import { api, type MetricEnvelopeDto } from "../../shared/api/client";
 import AvailabilityState from "../../shared/components/AvailabilityState.vue";
+import type { ChartOption } from "../../shared/charts/echarts";
 import EChartBox from "../../shared/components/EChartBox.vue";
 import MemberName from "../../shared/components/MemberName.vue";
 import { useWorkbenchStore } from "../../stores/workbench";
@@ -82,7 +83,7 @@ const calendarRows = computed(
     }[]),
 );
 
-const heatmapOption = computed(() => {
+const heatmapOption = computed<ChartOption>(() => {
   const mat = (rhythmData.value?.heatmap_24x7 ?? []) as number[][];
   const points: [number, number, number][] = [];
   let maxVal = 1;
@@ -116,7 +117,7 @@ const heatmapOption = computed(() => {
   };
 });
 
-const dailyTrendOption = computed(() => {
+const dailyTrendOption = computed<ChartOption>(() => {
   const rows = calendarRows.value;
   return {
     tooltip: { trigger: "axis" },

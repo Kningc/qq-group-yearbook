@@ -1,4 +1,4 @@
-"""M5 acceptance tests (ADR-005). Everything runs in process: no request leaves the machine."""
+"""Acceptance tests (ADR-005). Everything runs in process: no request leaves the machine."""
 
 from __future__ import annotations
 

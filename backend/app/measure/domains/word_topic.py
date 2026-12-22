@@ -1,4 +1,4 @@
-"""M2.1 L2 word domain metrics: word cloud, density, collocations, kaomoji, punct style, habit.
+"""L2 word domain metrics: word cloud, density, collocations, kaomoji, punct style, habit.
 
 Also re-exports `topic_trends` metrics so importing `word_topic` registers both `word` & `topic`.
 """

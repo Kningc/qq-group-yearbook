@@ -1,4 +1,4 @@
-"""DTOs for multi-import history, conflict audits, and export-time confirmation (M4)."""
+"""DTOs for multi-import history, conflict audits, and export-time confirmation."""
 
 from __future__ import annotations
 

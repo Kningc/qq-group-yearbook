@@ -1,1 +1,1 @@
-"""M2 composite analytical engines (memory, evolution, events, timelines, highlights)."""
+"""Composite analytical engines (memory, evolution, events, timelines, highlights)."""

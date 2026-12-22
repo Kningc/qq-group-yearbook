@@ -1,6 +1,6 @@
-"""Serve the API over a synthetic chat plus a local OpenAI-compatible stub for the M5 browser test.
+"""Serve the API over a synthetic chat plus a local OpenAI-compatible stub for the browser tests.
 
-Usage: python scripts/e2e_m5_seed.py <work_dir> <api_port> <llm_port>
+Usage: python frontend/e2e/seeds/ai_seed.py <work_dir> <api_port> <llm_port>
 """
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "backend"))
 
 import httpx  # noqa: E402

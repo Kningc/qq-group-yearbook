@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=69.0"]
+requires = ["setuptools>=77.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,6 +7,8 @@ name = "qq-chat-report-backend"
 version = "0.1.0"
 description = "Local-first QQ group chat analytics backend (QCE JSON only)"
 requires-python = ">=3.11"
+license = "MIT"
+authors = [{ name = "kningc" }]
 dependencies = [
     "fastapi>=0.115.0",
     "uvicorn>=0.32.0",
@@ -23,6 +25,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = [
+    "httpx2>=2.0.0", # Starlette's TestClient; the app itself uses httpx
     "pytest>=8.3.0",
     "ruff>=0.7.0",
     "mypy>=1.13.0",

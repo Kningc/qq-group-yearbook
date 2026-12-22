@@ -1,5 +1,5 @@
 -- 0009_m3_recap_studio.sql
--- M3: Recap Studio plans, frozen snapshots surviving source import deletion, and 9-pin provenance.
+-- Recap Studio plans, frozen snapshots surviving source import deletion, and 9-pin provenance.
 
 DROP TABLE IF EXISTS analysis_snapshots;
 

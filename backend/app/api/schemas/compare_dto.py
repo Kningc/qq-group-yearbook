@@ -1,4 +1,4 @@
-"""DTOs for two-period change explanation and cross-dataset comparison (M4)."""
+"""DTOs for two-period change explanation and cross-dataset comparison."""
 
 from __future__ import annotations
 

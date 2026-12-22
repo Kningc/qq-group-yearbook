@@ -1,4 +1,4 @@
-"""M2.3 Meme / Topic / Sticker Propagation Timelines engine (ADR-003 §2.3).
+"""Meme / Topic / Sticker Propagation Timelines engine (ADR-003 §2.3).
 
 Strictly distinguishes multi-person adoption from single-user spam, and NEVER calls the
 first observed user the 'creator/originator'.

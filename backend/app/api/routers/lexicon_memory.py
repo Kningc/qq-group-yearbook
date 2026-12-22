@@ -1,4 +1,4 @@
-"""M2.1 HTTP routes: group lexicon governance, memory archaeology, and pinned highlights."""
+"""HTTP routes: group lexicon governance, memory archaeology, and pinned highlights."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, Query
 
 from app.api.deps import get_lexicon_memory_service
 from app.api.schemas.dto import MemberDto, PresentedMessageDto
-from app.api.schemas.m2_dto import (
+from app.api.schemas.lexicon_memory_dto import (
     LexiconHistoryDto,
     LexiconMutationResponse,
     LexiconRuleCreateRequest,
@@ -25,7 +25,7 @@ from app.domain.ids import DatasetId, GroupId
 from app.services.lexicon_memory_service import LexiconApplyResult, LexiconMemoryService
 from app.services.models import PresentedMember, PresentedMessage
 
-router = APIRouter(tags=["m2_lexicon_memory"])
+router = APIRouter(tags=["lexicon_memory"])
 
 
 def _rule_dto(r: LexiconRule) -> LexiconRuleDto:

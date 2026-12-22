@@ -1,4 +1,4 @@
-"""Value objects for multi-import history, conflict audits, and export-time governance (M4)."""
+"""Value objects for multi-import history, conflict audits, and export-time governance."""
 
 from __future__ import annotations
 

@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import * as echarts from "echarts";
 import { onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { init, type ChartOption, type ECharts } from "../charts/echarts";
 
 const props = withDefaults(
   defineProps<{
-    option: echarts.EChartsCoreOption;
+    option: ChartOption;
     height?: string;
   }>(),
   { height: "280px" },
@@ -15,7 +15,7 @@ const emit = defineEmits<{
 }>();
 
 const elRef = ref<HTMLDivElement | null>(null);
-let instance: echarts.ECharts | null = null;
+let instance: ECharts | null = null;
 let ro: ResizeObserver | null = null;
 
 function hasCanvas2D(): boolean {
@@ -29,7 +29,7 @@ function hasCanvas2D(): boolean {
 
 function initChart(): void {
   if (!elRef.value || !hasCanvas2D()) return;
-  instance = echarts.init(elRef.value);
+  instance = init(elRef.value);
   instance.setOption(props.option, true);
   instance.on("click", (params) => emit("chartClick", params));
   if (typeof ResizeObserver !== "undefined") {

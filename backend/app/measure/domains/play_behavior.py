@@ -1,4 +1,4 @@
-"""M2.3 L2 de-psychometric behavior 4-letter card, behavioral twins, & cross crowd metrics."""
+"""L2 de-psychometric behavior 4-letter card, behavioral twins, & cross crowd metrics."""
 
 from __future__ import annotations
 

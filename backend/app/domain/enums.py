@@ -41,7 +41,7 @@ class EvidenceTier(StrEnum):
 
     RECORDED_FACT = "recorded_fact"
     ALGORITHMIC_INFERENCE = "algorithmic_inference"
-    AI_GENERATION = "ai_generation"  # M0–M4 records only
+    AI_GENERATION = "ai_generation"  # older records only
     AI_INTERPRETATION = "ai_interpretation"
     AI_CREATIVE = "ai_creative"
 

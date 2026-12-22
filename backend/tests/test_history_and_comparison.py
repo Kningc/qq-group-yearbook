@@ -1,4 +1,4 @@
-"""M4: multi-import history, export-time trust, change attribution, cross-group isolation."""
+"""Multi-import history, export-time trust, change attribution, cross-group isolation."""
 
 from __future__ import annotations
 
@@ -200,7 +200,7 @@ def _dump_storage(c: AppContainer) -> dict[str, list[tuple[Any, ...]]]:
 # ---- 1. merge, four difference categories, isolation, and lossless rollback -------------------
 
 
-def test_m4_same_group_merge_isolation_and_lossless_delete(tmp_path: Path) -> None:
+def test_same_group_merge_isolation_and_lossless_delete(tmp_path: Path) -> None:
     dir_a, dir_b = _write_pair(tmp_path)
     alone_a = build_container(AppConfig(data_dir=tmp_path / "alone_a"))
     ra0 = alone_a.import_service.import_source(str(dir_a))
@@ -292,7 +292,7 @@ def test_m4_same_group_merge_isolation_and_lossless_delete(tmp_path: Path) -> No
         assert (orphan, fts, cache.fetchone()[0]) == (0, 0, 0)
 
 
-def test_m4_deleting_first_import_leaves_second_identical(tmp_path: Path) -> None:
+def test_deleting_first_import_leaves_second_identical(tmp_path: Path) -> None:
     dir_a, dir_b = _write_pair(tmp_path)
     alone = build_container(AppConfig(data_dir=tmp_path / "alone"))
     r0 = alone.import_service.import_source(str(dir_b))
@@ -303,7 +303,7 @@ def test_m4_deleting_first_import_leaves_second_identical(tmp_path: Path) -> Non
     assert _snapshot(c, rb.dataset.dataset_id) == _snapshot(alone, r0.dataset.dataset_id)
 
 
-def test_m4_conflict_audit_separates_four_categories(tmp_path: Path) -> None:
+def test_conflict_audit_separates_four_categories(tmp_path: Path) -> None:
     dir_a, dir_b = _write_pair(tmp_path)
     app = create_app(AppConfig(data_dir=tmp_path / "db"))
     with TestClient(app) as client:
@@ -360,7 +360,7 @@ def test_m4_conflict_audit_separates_four_categories(tmp_path: Path) -> None:
             assert set(solo.json()["totals"].values()) == {0}
 
 
-def test_m4_media_backfill_and_rollback(tmp_path: Path) -> None:
+def test_media_backfill_and_rollback(tmp_path: Path) -> None:
     """The file exists only in B: A borrows it (marked), then falls back once B is deleted."""
     dir_a, dir_b = _write_pair(tmp_path)
     (dir_a / "resources" / "a" / "x.jpg").unlink()
@@ -381,7 +381,7 @@ def test_m4_media_backfill_and_rollback(tmp_path: Path) -> None:
     assert c.asset_repo.resolve_local_path(gid, MD5_SHARED) is None
 
 
-def test_m4_cross_group_merge_rejected_everywhere(tmp_path: Path) -> None:
+def test_cross_group_merge_rejected_everywhere(tmp_path: Path) -> None:
     app = create_app(AppConfig(data_dir=tmp_path / "db"))
     with TestClient(app) as client:
         res = []
@@ -405,7 +405,7 @@ def test_m4_cross_group_merge_rejected_everywhere(tmp_path: Path) -> None:
         assert len(client.get(f"/api/groups/{gid}/datasets").json()) == 1
 
 
-def test_m4_dataset_edit(tmp_path: Path) -> None:
+def test_dataset_edit(tmp_path: Path) -> None:
     dir_a, dir_b = _write_pair(tmp_path)
     c = build_container(AppConfig(data_dir=tmp_path / "db"))
     ra = c.import_service.import_source(str(dir_a))
@@ -431,7 +431,7 @@ def test_m4_dataset_edit(tmp_path: Path) -> None:
 # ---- 2. export-time trust and card/title observations ----------------------------------------
 
 
-def test_m4_export_time_gate_confirmation_and_revert(tmp_path: Path) -> None:
+def test_export_time_gate_confirmation_and_revert(tmp_path: Path) -> None:
     dir_a, dir_b = _write_pair(tmp_path, declared=False)
     app = create_app(AppConfig(data_dir=tmp_path / "db"))
     container: AppContainer = app.state.container
@@ -525,7 +525,7 @@ def test_m4_export_time_gate_confirmation_and_revert(tmp_path: Path) -> None:
         assert observations()["mode"] == "unordered_snapshots"
 
 
-def test_m4_declared_time_requires_explicit_override(tmp_path: Path) -> None:
+def test_declared_time_requires_explicit_override(tmp_path: Path) -> None:
     dir_a, _ = _write_pair(tmp_path)
     app = create_app(AppConfig(data_dir=tmp_path / "db"))
     with TestClient(app) as client:
@@ -547,7 +547,7 @@ def test_m4_declared_time_requires_explicit_override(tmp_path: Path) -> None:
 # ---- 3. exact decomposition and period comparison --------------------------------------------
 
 
-def test_m4_decomposition_is_exact_for_random_populations() -> None:
+def test_decomposition_is_exact_for_random_populations() -> None:
     rng = random.Random(20261222)
     for case in range(300):
         size = rng.randint(1, 60)
@@ -573,7 +573,7 @@ def test_m4_decomposition_is_exact_for_random_populations() -> None:
                 assert g.member_count == len(g.top_members) + g.others_count
 
 
-def test_m4_decomposition_matches_hand_calculation() -> None:
+def test_decomposition_matches_hand_calculation() -> None:
     total, per = decompose_member_change({"s": 10, "l": 2}, {"s": 6, "n": 3})
     assert [g.contribution for g in total.groups] == [-4, -2, 3]
     # mean 6 -> 4.5: continuing -4; lost -(2-10)/2 = +4; new (3-6)/2 = -1.5
@@ -623,7 +623,7 @@ def _check_level(body: dict[str, Any], code: str) -> str | None:
     return next((c["level"] for c in body["checks"] if c["code"] == code), None)
 
 
-def test_m4_period_comparison_explanation_and_evidence(tmp_path: Path) -> None:
+def test_period_comparison_explanation_and_evidence(tmp_path: Path) -> None:
     export = write_chunked_export(tmp_path / "exp", _period_messages())
     app = create_app(AppConfig(data_dir=tmp_path / "db"))
     with TestClient(app) as client:
@@ -778,7 +778,7 @@ def _all_keys(node: Any) -> set[str]:
     return set()
 
 
-def test_m4_cross_group_comparison_never_links_members(tmp_path: Path) -> None:
+def test_cross_group_comparison_never_links_members(tmp_path: Path) -> None:
     """Both groups share member names, uids, and one sticker MD5; nothing may be matched."""
     app = create_app(AppConfig(data_dir=tmp_path / "db"))
     with TestClient(app) as client:
@@ -814,7 +814,7 @@ def test_m4_cross_group_comparison_never_links_members(tmp_path: Path) -> None:
         assert same.status_code == 422
 
 
-def test_m4_same_group_datasets_report_relation_and_overlap(tmp_path: Path) -> None:
+def test_same_group_datasets_report_relation_and_overlap(tmp_path: Path) -> None:
     dir_a, dir_b = _write_pair(tmp_path)
     app = create_app(AppConfig(data_dir=tmp_path / "db"))
     with TestClient(app) as client:
@@ -838,7 +838,7 @@ def test_m4_same_group_datasets_report_relation_and_overlap(tmp_path: Path) -> N
 # ---- 5. small pure pieces --------------------------------------------------------------------
 
 
-def test_m4_variant_diff_ignores_expiring_media_urls(tmp_path: Path) -> None:
+def test_variant_diff_ignores_expiring_media_urls(tmp_path: Path) -> None:
     c = build_container(AppConfig(data_dir=tmp_path / "db"))
     variants = []
     for n, url in enumerate(("https://x.invalid/1?rkey=a", "https://x.invalid/1?rkey=b")):
@@ -853,7 +853,7 @@ def test_m4_variant_diff_ignores_expiring_media_urls(tmp_path: Path) -> None:
     assert categorize(diff.contradicting_fields, diff.completing_fields).value == "media_path"
 
 
-def test_m4_local_clock_matches_calendar() -> None:
+def test_local_clock_matches_calendar() -> None:
     clock = LocalClock(resolve_timezone("Asia/Shanghai"))
     day, weekday, hour = clock.parts(BASE)
     assert (day.isoformat(), weekday, hour) == ("2025-10-10", 4, 0)

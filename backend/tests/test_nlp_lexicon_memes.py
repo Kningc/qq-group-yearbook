@@ -1,4 +1,4 @@
-"""M2.1 tests: PMI newwords, lexicon governance + L1 zero-recompute, Log-Odds, memes, memory."""
+"""Tests: PMI newwords, lexicon governance + L1 zero-recompute, Log-Odds, memes, memory."""
 
 from __future__ import annotations
 

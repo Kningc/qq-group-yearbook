@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import type { EChartsCoreOption } from "echarts";
 import { computed } from "vue";
 import type { BucketAttributionDto } from "../../shared/api/client";
+import type { ChartOption } from "../../shared/charts/echarts";
 import EChartBox from "../../shared/components/EChartBox.vue";
 import { formatNumber, formatPercent, formatSigned, WEEKDAY_LABELS } from "../../shared/labels";
 import EvidenceCount from "./EvidenceCount.vue";
@@ -58,10 +58,10 @@ const summary = computed(() => {
   return parts.length ? `${parts.join("，")}。` : "各时段没有增减。";
 });
 
-const option = computed<EChartsCoreOption>(() => {
+const option = computed<ChartOption>(() => {
   const series = (side: Side, label: string, color: string) => ({
     name: label,
-    type: "bar",
+    type: "bar" as const,
     data: props.data.buckets.map((b) => value(b, side)),
     itemStyle: { color, borderRadius: [4, 4, 0, 0] },
     barMaxWidth: 16,

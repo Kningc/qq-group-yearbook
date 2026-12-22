@@ -1,4 +1,4 @@
-"""Application service for M2.3 event replay, propagation timelines, highlights, & safe assets."""
+"""Application service for event replay, propagation timelines, highlights, & safe assets."""
 
 from __future__ import annotations
 
@@ -61,7 +61,7 @@ class PresentedHighlightPool:
 
 @dataclass(frozen=True)
 class ReplayMaterial:
-    """One tokenization pass shared by event replay, highlights, and the M5 packer."""
+    """One tokenization pass shared by event replay, highlights, and the packer."""
 
     messages: list[CanonicalMessage]
     events: list[DetectedEvent]
@@ -70,7 +70,7 @@ class ReplayMaterial:
 
 
 class EventsMediaService:
-    """Orchestrates M2.3 composite insights and safe local thumbnail delivery (Class-C)."""
+    """Orchestrates composite insights and safe local thumbnail delivery (Class-C)."""
 
     def __init__(
         self,

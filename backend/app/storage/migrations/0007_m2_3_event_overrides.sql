@@ -1,5 +1,5 @@
 -- 0007_m2_3_event_overrides.sql
--- Persisted user overrides for M2.3 Event Replay (rename / split / merge / exclude_relay).
+-- Persisted user overrides for Event Replay (rename / split / merge / exclude_relay).
 
 CREATE TABLE IF NOT EXISTS event_overrides (
     override_id TEXT PRIMARY KEY,

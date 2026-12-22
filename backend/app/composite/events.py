@@ -1,4 +1,4 @@
-"""M2.3 Event Replay & Parallel Topics engine (ADR-003 §2.2).
+"""Event Replay & Parallel Topics engine (ADR-003 §2.2).
 
 Detects 15-minute message-density Z-score + active-speaker peaks, merges adjacent bursts,
 runs `build_topic_relay` for parallel thread decomposition, and applies persisted user

@@ -18,6 +18,23 @@ export default [
     },
   },
   {
+    files: ["apps/workbench/src/**"],
+    ignores: ["apps/workbench/src/shared/charts/echarts.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              regex: "^echarts(/|$)",
+              message: "Import from shared/charts/echarts, which registers only the charts in use.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     rules: {
       "vue/multi-word-component-names": "off",
       "vue/max-attributes-per-line": "off",

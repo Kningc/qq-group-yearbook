@@ -141,7 +141,7 @@ function makeBundle(overrides: Partial<SceneBundle> = {}): SceneBundle {
   };
 }
 
-describe("SceneRenderer M3", () => {
+describe("SceneRenderer", () => {
   it("renders group header, frozen badge, heatmap, sticker wall, and availability-aware cards", () => {
     const wrapper = mount(SceneRenderer, { props: { bundle: makeBundle() } });
     expect(wrapper.text()).toContain("合成测试群");

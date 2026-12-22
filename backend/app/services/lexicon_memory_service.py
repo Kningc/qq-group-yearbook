@@ -1,4 +1,4 @@
-"""Application service for M2.1 group lexicon governance, memory archaeology, and pins."""
+"""Application service for group lexicon governance, memory archaeology, and pins."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""Contact and account masking shared by share redaction (M3) and AI pseudonymization (M5)."""
+"""Contact and account masking shared by share redaction and AI pseudonymization."""
 
 from __future__ import annotations
 

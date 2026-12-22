@@ -1,4 +1,4 @@
-"""M2.1 L2 meme & repeat-chain metrics implementing ADR-001 §2.5.
+"""L2 meme & repeat-chain metrics implementing ADR-001 §2.5.
 
 Strictly separates multi-person repeat chains (`total_count >= 3` and `unique_users >= 2`,
 gap <= 10 min, max_interjections <= 2) from single-user spam (`unique_users == 1`).

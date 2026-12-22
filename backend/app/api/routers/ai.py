@@ -1,4 +1,4 @@
-"""M5 AI configuration, previews, runs, and copy review: a thin transport over the services."""
+"""AI configuration, previews, runs, and copy review: a thin transport over the services."""
 
 from __future__ import annotations
 

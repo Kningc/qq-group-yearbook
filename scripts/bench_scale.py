@@ -2,7 +2,7 @@
 """Synthetic scale, peak RSS, L1 metrics, and three-tier search benchmark.
 
 Usage:
-    backend/.venv/bin/python scripts/bench_scale.py --counts 20000 --check-m1-sla
+    backend/.venv/bin/python scripts/bench_scale.py --counts 20000 --check-sla
     backend/.venv/bin/python scripts/bench_scale.py --counts 20000 100000 500000 1000000
 """
 
@@ -48,8 +48,8 @@ def run_single_tier(
     workdir: Path,
     max_mib: float,
     *,
-    check_m1_sla: bool = False,
-    bench_m2: bool = False,
+    check_sla: bool = False,
+    bench_analytics: bool = False,
 ) -> None:
     """Benchmark streaming import + FTS5 index, full L1 metrics, and three-tier search."""
     json_path = workdir / f"scale_{count}.json"
@@ -140,15 +140,15 @@ def run_single_tier(
         flush=True,
     )
 
-    if check_m1_sla and count == 20_000:
-        assert import_s <= 3.0, f"M1 SLA failed: import+fts {import_s:.2f}s > 3.0s"
-        assert l1_s is not None and l1_s <= 2.0, f"M1 SLA failed: L1 {l1_s:.2f}s > 2.0s"
+    if check_sla and count == 20_000:
+        assert import_s <= 3.0, f"SLA failed: import+fts {import_s:.2f}s > 3.0s"
+        assert l1_s is not None and l1_s <= 2.0, f"SLA failed: L1 {l1_s:.2f}s > 2.0s"
         assert search_ms_max is not None and search_ms_max <= 100.0, (
-            f"M1 SLA failed: search {search_ms_max:.1f}ms > 100ms"
+            f"SLA failed: search {search_ms_max:.1f}ms > 100ms"
         )
-        print("[M1 SLA PASSED] 20k import+fts <= 3s, L1 <= 2s, search <= 100ms", flush=True)
+        print("[SLA PASSED] 20k import+fts <= 3s, L1 <= 2s, search <= 100ms", flush=True)
 
-    if bench_m2 and count == 20_000:
+    if bench_analytics and count == 20_000:
         t_nlp = time.perf_counter()
         container.workbench_service.evaluate_metrics(
             res.dataset.dataset_id, domain="word", use_cache=False
@@ -159,22 +159,22 @@ def run_single_tier(
         container.workbench_service.evaluate_metrics(
             res.dataset.dataset_id, domain="meme", use_cache=False
         )
-        m21_s = time.perf_counter() - t_nlp
+        nlp_s = time.perf_counter() - t_nlp
 
         t_net = time.perf_counter()
         container.network_service.get_network(
             res.dataset.dataset_id, interaction_scope=InteractionScope.ALL
         )
-        m22_s = time.perf_counter() - t_net
+        network_s = time.perf_counter() - t_net
 
         t_evt = time.perf_counter()
         container.events_media_service.get_events(res.dataset.dataset_id)
         container.events_media_service.get_highlight_candidates(res.dataset.dataset_id)
-        m23_s = time.perf_counter() - t_evt
+        events_s = time.perf_counter() - t_evt
 
         print(
-            f"[M2 BENCH] n={count:,}  m2.1_nlp={m21_s:5.2f}s  m2.2_net={m22_s:5.2f}s  "
-            f"m2.3_events+hl={m23_s:5.2f}s  peak_rss={_rss_mib():6.1f} MiB",
+            f"[ANALYTICS] n={count:,}  nlp={nlp_s:5.2f}s  network={network_s:5.2f}s  "
+            f"events={events_s:5.2f}s  peak_rss={_rss_mib():6.1f} MiB",
             flush=True,
         )
 
@@ -190,14 +190,14 @@ def main() -> int:
     )
     parser.add_argument("--max-mib", type=float, default=1024.0, help="RSS ceiling in MiB.")
     parser.add_argument(
-        "--check-m1-sla",
+        "--check-sla",
         action="store_true",
-        help="Assert M1 SLA thresholds on 20,000-message tier.",
+        help="Assert SLA thresholds on 20,000-message tier.",
     )
     parser.add_argument(
-        "--bench-m2",
+        "--bench-analytics",
         action="store_true",
-        help="Also benchmark M2.1/M2.2/M2.3 analytics on 20,000-message tier.",
+        help="Also benchmark text, network, and event analytics on 20,000-message tier.",
     )
     parser.add_argument("--worker-count", type=int, default=None, help=argparse.SUPPRESS)
     parser.add_argument("--worker-dir", type=str, default=None, help=argparse.SUPPRESS)
@@ -208,8 +208,8 @@ def main() -> int:
             args.worker_count,
             Path(args.worker_dir),
             args.max_mib,
-            check_m1_sla=args.check_m1_sla,
-            bench_m2=args.bench_m2,
+            check_sla=args.check_sla,
+            bench_analytics=args.bench_analytics,
         )
         return 0
 
@@ -226,10 +226,10 @@ def main() -> int:
                 "--max-mib",
                 str(args.max_mib),
             ]
-            if args.check_m1_sla:
-                cmd.append("--check-m1-sla")
-            if args.bench_m2:
-                cmd.append("--bench-m2")
+            if args.check_sla:
+                cmd.append("--check-sla")
+            if args.bench_analytics:
+                cmd.append("--bench-analytics")
             code = subprocess.call(cmd)
             if code != 0:
                 failed = True

@@ -1,0 +1,3 @@
+* text=auto eol=lf
+frontend/apps/workbench/src/generated/** linguist-generated
+frontend/pnpm-lock.yaml linguist-generated

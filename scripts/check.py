@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import argparse
 import subprocess
 from pathlib import Path
 
@@ -25,6 +26,9 @@ def _run(label: str, cmd: list[str], *, cwd: Path = ROOT) -> None:
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--e2e", action="store_true", help="Also run the browser tests.")
+    args = parser.parse_args()
     python_bin = _tool("python")
     ruff_bin = _tool("ruff")
     mypy_bin = _tool("mypy")
@@ -40,6 +44,7 @@ def main() -> int:
             "backend/app",
             "backend/tests",
             "scripts",
+            "frontend/e2e",
         ],
     )
     _run(
@@ -53,6 +58,7 @@ def main() -> int:
             "backend/app",
             "backend/tests",
             "scripts",
+            "frontend/e2e",
         ],
     )
     _run(
@@ -71,6 +77,9 @@ def main() -> int:
         "Frontend Production Build (workbench + offline singlefile)",
         ["npm", "--prefix", "frontend", "run", "build"],
     )
+
+    if args.e2e:
+        _run("Browser Tests", ["npm", "--prefix", "frontend", "run", "test:e2e"])
 
     print("\n[ALL CHECKS PASSED]")
     return 0

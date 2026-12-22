@@ -1,4 +1,4 @@
-"""M2.3 tests: parallel topics, event edits, timelines, highlights, segments, cards, LRU cache."""
+"""Tests: parallel topics, event edits, timelines, highlights, segments, cards, LRU cache."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""M1 lightweight preview SceneBundle builder (kept cleanly decoupled from M3 studio redactor)."""
+"""Lightweight preview SceneBundle builder, separate from the studio redactor."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from app.domain.metrics import MetricResult
 from app.governance.identity import IdentityPresenter
 
 
-def build_m1_preview_bundle(
+def build_quick_preview_bundle(
     *,
     group_name: str,
     members: Sequence[MemberProfile],
@@ -21,7 +21,7 @@ def build_m1_preview_bundle(
     theme_id: str = "yearbook",
     frozen: bool = False,
 ) -> ShareSafeBundle:
-    """Build a privacy-safe M1 preview SceneBundle from evaluated L1 metrics."""
+    """Build a privacy-safe quick preview SceneBundle from evaluated L1 metrics."""
     presenter = IdentityPresenter(members)
 
     def safe_name(mk: str) -> str:

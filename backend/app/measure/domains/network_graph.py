@@ -1,4 +1,4 @@
-"""Pure graph analytics helpers for M2.2 three-scope social networks (ADR-002).
+"""Pure graph analytics helpers for three-scope social networks (ADR-002).
 
 Strictly in `measure/` layer: allowed `domain/`, `nlp/`, `networkx`; zero SQLite/IO/API.
 """

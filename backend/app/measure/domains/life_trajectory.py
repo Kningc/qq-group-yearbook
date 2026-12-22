@@ -1,4 +1,4 @@
-"""M2.3 L2 member participation trajectory swimlanes & group rhythm segmentation metrics."""
+"""L2 member participation trajectory swimlanes & group rhythm segmentation metrics."""
 
 from __future__ import annotations
 

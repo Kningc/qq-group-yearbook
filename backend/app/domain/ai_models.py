@@ -1,4 +1,4 @@
-"""Value objects for the optional M5 AI layer (ADR-005)."""
+"""Value objects for the optional AI layer (ADR-005)."""
 
 from __future__ import annotations
 

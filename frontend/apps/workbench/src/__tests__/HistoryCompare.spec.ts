@@ -207,7 +207,7 @@ function comparison(over: Partial<ComparePeriodsResponse> = {}): ComparePeriodsR
   };
 }
 
-describe("M4 history and comparison", () => {
+describe("History and comparison", () => {
   beforeEach(() => {
     setActivePinia(createPinia());
     const store = useWorkbenchStore();

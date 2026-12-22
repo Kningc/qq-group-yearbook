@@ -57,7 +57,7 @@ def clamp_dataset_window(dataset: Dataset, filters: MeasureFilter) -> Dataset:
 
 
 class WorkbenchService:
-    """Protocol-agnostic orchestration for M1 metrics, search, governance, and offline preview."""
+    """Protocol-agnostic orchestration for metrics, search, governance, and offline preview."""
 
     def __init__(
         self,
@@ -308,7 +308,7 @@ class WorkbenchService:
         timezone: str | None = None,
         theme_id: str = "yearbook",
     ) -> ShareSafeBundle:
-        """Build a privacy-redacted M1 preview SceneBundle (Class-A JSON metrics only)."""
+        """Build a privacy-redacted quick preview SceneBundle (Class-A JSON metrics only)."""
         ds = self._dataset_repo.get_dataset(dataset_id)
         if ds is None:
             raise NotFoundError(f"Dataset not found: {dataset_id}")
@@ -336,7 +336,7 @@ class WorkbenchService:
             for mid, ev in evaluated.items()
             if ev.compute_status == ComputeStatus.SUCCEEDED
         }
-        return self._redactor.build_m1_preview_bundle(
+        return self._redactor.build_quick_preview_bundle(
             group_name=group.group_name,
             members=view.list_members(),
             metrics=metric_results,

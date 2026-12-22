@@ -1,5 +1,5 @@
 -- 0006_m2_lexicon_and_pins.sql
--- M2.1: Group-scoped lexicon governance rules/history, pinned highlights,
+-- Group-scoped lexicon governance rules/history, pinned highlights,
 -- and split FTS5 UPDATE triggers so lexicon changes rebuild ONLY messages_fts_tokens.
 
 DROP TRIGGER IF EXISTS trg_search_variant_docs_au;

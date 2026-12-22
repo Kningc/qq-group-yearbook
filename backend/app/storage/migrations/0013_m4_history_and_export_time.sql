@@ -1,5 +1,5 @@
 -- 0013_m4_history_and_export_time.sql
--- M4 (ADR-004): per-import observed group name + original export-time provenance so a
+-- ADR-004: per-import observed group name + original export-time provenance so a
 -- user-confirmed export time can be audited and reverted, and deleting an import restores
 -- the surviving group name.
 

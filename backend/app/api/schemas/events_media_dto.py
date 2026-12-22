@@ -1,4 +1,4 @@
-"""Pydantic DTOs for M2.3 event replay, propagation timelines, highlight pool, & asset cache."""
+"""Pydantic DTOs for event replay, propagation timelines, highlight pool, & asset cache."""
 
 from __future__ import annotations
 

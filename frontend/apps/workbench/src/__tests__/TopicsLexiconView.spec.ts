@@ -5,7 +5,7 @@ import TopicsLexiconView from "../features/topics/TopicsLexiconView.vue";
 import { api, type DatasetMetricsResponse } from "../shared/api/client";
 import { useWorkbenchStore } from "../stores/workbench";
 
-describe("M2.1 TopicsLexiconView", () => {
+describe("TopicsLexiconView", () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });

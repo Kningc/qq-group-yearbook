@@ -1,4 +1,4 @@
-"""Regressions from the first M4 acceptance: provenance, isolation, scope, and thread safety."""
+"""Regressions in multi-import history: provenance, isolation, scope, and thread safety."""
 
 from __future__ import annotations
 
@@ -332,7 +332,7 @@ def test_an_import_added_after_the_report_is_never_its_proven_source(
     api.call("POST", f"/datasets/{ds}/plans/{plan}/freeze")
     pins = api.container.pin_repo.list_pins(DatasetId(ds))
     api.container.group_repo.delete_import(b)  # type: ignore[arg-type]
-    if keep_pin:  # versions before M4 left such pins behind
+    if keep_pin:  # earlier versions left such pins behind
         api.container.pin_repo.add_pin(pins[0])
     c, dc = api.add(_msg(mid, day=day, text="下周见"))
     sure = _frozen(api, dc, "确实引用丙", mid, legacy=False, day=day)

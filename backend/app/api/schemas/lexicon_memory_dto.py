@@ -1,4 +1,4 @@
-"""Pydantic DTOs for M2.1 lexicon governance, memory archaeology, and pinned highlights."""
+"""Pydantic DTOs for lexicon governance, memory archaeology, and pinned highlights."""
 
 from __future__ import annotations
 

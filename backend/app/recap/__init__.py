@@ -1,1 +1,1 @@
-"""Recap Studio redaction and offline export layer (M1 preview -> M3 full studio)."""
+"""Recap Studio redaction and offline export layer (quick preview and full studio)."""

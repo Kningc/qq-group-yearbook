@@ -1,4 +1,4 @@
-"""Domain value objects for M3 Recap Studio (Plan, 9-item Version Pins, Theme Manifest)."""
+"""Domain value objects for Recap Studio (Plan, 9-item Version Pins, Theme Manifest)."""
 
 from __future__ import annotations
 

@@ -2,6 +2,7 @@
 import { computed, ref, watch } from "vue";
 import { api } from "../../shared/api/client";
 import AvailabilityState from "../../shared/components/AvailabilityState.vue";
+import type { ChartOption } from "../../shared/charts/echarts";
 import EChartBox from "../../shared/components/EChartBox.vue";
 import { useWorkbenchStore } from "../../stores/workbench";
 
@@ -32,7 +33,7 @@ const localAssets = computed(
   () => (store.metrics["qa.local_assets"]?.data ?? null) as Record<string, unknown> | null,
 );
 
-const emotePieOption = computed(() => {
+const emotePieOption = computed<ChartOption>(() => {
   const e = emoteData.value;
   if (!e) return {};
   return {

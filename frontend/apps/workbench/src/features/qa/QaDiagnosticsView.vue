@@ -168,7 +168,7 @@ watch(
     <section class="panel">
       <div class="preview-head">
         <div>
-          <h3>M1 离线 HTML 报告预览（同源 recap-renderer + ShareRedactor 隐私脱敏）</h3>
+          <h3>离线 HTML 报告预览（同源 recap-renderer + ShareRedactor 隐私脱敏）</h3>
           <p class="hint">
             自动屏蔽隐藏成员、零 remark、零账号、零未选原文，导出的单文件 HTML 断网双击即可打开。
           </p>

@@ -52,7 +52,7 @@ class AiServiceProvider(Protocol):
 
 @dataclass(frozen=True)
 class AiServices:
-    """The M5 services one AI route may need."""
+    """The services one AI route may need."""
 
     config: AiConfigService
     previews: AiPreviewService

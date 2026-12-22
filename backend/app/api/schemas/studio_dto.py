@@ -1,4 +1,4 @@
-"""Pydantic request/response DTOs for M3 Recap Studio & Themes REST API."""
+"""Pydantic request/response DTOs for Recap Studio & Themes REST API."""
 
 from __future__ import annotations
 

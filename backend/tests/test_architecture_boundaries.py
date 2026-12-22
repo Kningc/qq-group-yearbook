@@ -177,7 +177,16 @@ def test_layer_import_boundaries() -> None:
 
 # The AI layer is an allowlist, not only a denylist: new packages stay out until reviewed.
 AI_ALLOWED_APP_IMPORTS = ("app.ai", "app.domain", "app.governance", "app.composite")
-NETWORK_MODULES = {"httpx", "requests", "urllib.request", "http", "socket", "aiohttp", "ssl"}
+NETWORK_MODULES = {
+    "httpx",
+    "httpx2",
+    "requests",
+    "urllib.request",
+    "http",
+    "socket",
+    "aiohttp",
+    "ssl",
+}
 # container/main only pass a test transport through; gateway is the only caller.
 NETWORK_ALLOWED = {"ai/gateway.py", "container.py", "main.py"}
 

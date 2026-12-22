@@ -1,4 +1,4 @@
-"""M4 HTTP routes: two-period change explanation, evidence drilldown, dataset comparison."""
+"""HTTP routes: two-period change explanation, evidence drilldown, dataset comparison."""
 
 from __future__ import annotations
 
@@ -8,8 +8,7 @@ from fastapi import APIRouter, Depends, Query
 
 from app.api.deps import get_compare_service
 from app.api.routers.lexicon_memory import _member_dto, _msg_dto
-from app.api.schemas.dto import MemberDto
-from app.api.schemas.m4_compare_dto import (
+from app.api.schemas.compare_dto import (
     BucketAttributionDto,
     ChangeExplanationDto,
     ComparabilityCheckDto,
@@ -24,11 +23,12 @@ from app.api.schemas.m4_compare_dto import (
     PeriodOptionsResponse,
     PeriodSideDto,
 )
+from app.api.schemas.dto import MemberDto
 from app.domain.enums import InteractionScope
 from app.domain.ids import DatasetId
 from app.services.compare_service import CompareService, EvidenceSelector
 
-router = APIRouter(prefix="/api/compare", tags=["m4_compare"])
+router = APIRouter(prefix="/api/compare", tags=["compare"])
 
 CompareDep = Annotated[CompareService, Depends(get_compare_service)]
 

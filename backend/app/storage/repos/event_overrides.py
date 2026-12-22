@@ -1,4 +1,4 @@
-"""SQLite repository for persisted M2.3 event replay edits (rename/split/merge/exclude_relay)."""
+"""SQLite repository for persisted event replay edits (rename/split/merge/exclude_relay)."""
 
 from __future__ import annotations
 

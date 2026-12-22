@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import type { EChartsCoreOption } from "echarts";
 import { computed, ref, watch } from "vue";
 import {
   api,
@@ -11,6 +10,7 @@ import {
   type PinHighlightDto,
 } from "../../shared/api/client";
 import AvailabilityState from "../../shared/components/AvailabilityState.vue";
+import type { ChartOption } from "../../shared/charts/echarts";
 import EChartBox from "../../shared/components/EChartBox.vue";
 import MemberName from "../../shared/components/MemberName.vue";
 import { useWorkbenchStore } from "../../stores/workbench";
@@ -185,7 +185,7 @@ const activeGranBlock = computed(() => {
   } | null;
 });
 
-const trendChartOption = computed<EChartsCoreOption | null>(() => {
+const trendChartOption = computed<ChartOption | null>(() => {
   const blk = activeGranBlock.value;
   if (!blk || !blk.periods.length || !blk.series.length) return null;
   return {
@@ -203,7 +203,7 @@ const trendChartOption = computed<EChartsCoreOption | null>(() => {
   };
 });
 
-const memoryChartOption = computed<EChartsCoreOption | null>(() => {
+const memoryChartOption = computed<ChartOption | null>(() => {
   const mem = memoryResult.value;
   const curve = mem?.daily_curve ?? [];
   if (!mem || !curve.length) return null;

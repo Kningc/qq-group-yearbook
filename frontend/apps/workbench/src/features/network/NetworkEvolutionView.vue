@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import cytoscape, { type Core } from "cytoscape";
-import type { EChartsCoreOption } from "echarts";
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import {
   api,
@@ -10,6 +9,7 @@ import {
 } from "../../shared/api/client";
 import AiReadButton from "../../shared/ai/AiReadButton.vue";
 import AvailabilityState from "../../shared/components/AvailabilityState.vue";
+import type { ChartOption } from "../../shared/charts/echarts";
 import EChartBox from "../../shared/components/EChartBox.vue";
 import MemberName from "../../shared/components/MemberName.vue";
 import { useWorkbenchStore } from "../../stores/workbench";
@@ -373,7 +373,7 @@ const activeEvoTopPairs = computed(
     }[]),
 );
 
-const evoChartOption = computed<EChartsCoreOption | null>(() => {
+const evoChartOption = computed<ChartOption | null>(() => {
   const trajs = (evoData.value?.pair_trajectories ?? []) as {
     member_a: string;
     member_b: string;

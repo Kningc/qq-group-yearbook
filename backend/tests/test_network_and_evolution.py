@@ -1,4 +1,4 @@
-"""M2.2 tests: Star/Triangle/Disconnected exact metrics, Louvain seed=42, bot scope, evolution."""
+"""Tests: Star/Triangle/Disconnected exact metrics, Louvain seed=42, bot scope, evolution."""
 
 from __future__ import annotations
 

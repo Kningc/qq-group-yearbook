@@ -1,4 +1,4 @@
-"""M2.2 HTTP routes: three-scope network graph, monthly evolution, and two-member pair compare."""
+"""HTTP routes: three-scope network graph, monthly evolution, and two-member pair compare."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, Query
 
 from app.api.deps import get_network_service
 from app.api.routers.lexicon_memory import _member_dto, _msg_dto
-from app.api.schemas.m2_network_dto import (
+from app.api.schemas.network_dto import (
     NetworkEvolutionResponse,
     NetworkViewResponse,
     PairComparisonResponse,
@@ -17,7 +17,7 @@ from app.domain.enums import DisplayMode, InteractionScope
 from app.domain.ids import DatasetId, MemberKey
 from app.services.network_service import NetworkEvolutionService
 
-router = APIRouter(prefix="/api/datasets", tags=["m2_network"])
+router = APIRouter(prefix="/api/datasets", tags=["network"])
 
 
 @router.get("/{dataset_id}/network", response_model=NetworkViewResponse)

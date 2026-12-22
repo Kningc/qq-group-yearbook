@@ -1,4 +1,4 @@
-"""Offline stand-ins for M5 tests: a synthetic chat and an in-process OpenAI-compatible server."""
+"""Offline stand-ins for tests: a synthetic chat and an in-process OpenAI-compatible server."""
 
 from __future__ import annotations
 

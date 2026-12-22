@@ -54,7 +54,7 @@ def test_external_real_sample_readonly_baseline(tmp_path: Path) -> None:
     ds_id = res.dataset.dataset_id
     counts = res.counts
 
-    # 1. Exact M0/M1 six-layer count baseline
+    # 1. Exact six-layer count baseline
     assert counts.input_record_count == 20_109
     assert counts.parsed_record_count == 20_109
     assert counts.malformed_record_count == 0
@@ -65,7 +65,7 @@ def test_external_real_sample_readonly_baseline(tmp_path: Path) -> None:
     assert counts.markdown_elem_message_count == 53
     assert counts.analyzable_text_message_count == 16_834
 
-    # 2. Full M1 L1 metrics before confirming bot candidate
+    # 2. Full L1 metrics before confirming bot candidate
     ev_before, _ = container.workbench_service.evaluate_metrics(
         ds_id,
         filters=MeasureFilter(
@@ -236,11 +236,11 @@ def test_external_real_sample_readonly_baseline(tmp_path: Path) -> None:
     for rem in remark_only:
         assert rem not in html_preview
 
-    # 7. M2.1 + M2.2 + M2.3 full real-sample verification (restoring original resource_root first)
+    # 7. Full real-sample verification (restoring original resource_root first)
     with container.db.transaction() as conn:
         conn.execute("UPDATE imports SET resource_root = ?", (probe.resource_root,))
 
-    # M2.1: word/topic/meme + lexicon mutation keeps L1 100% cache hit & 0 change
+    # word/topic/meme + lexicon mutation keeps L1 100% cache hit & 0 change
     ev_l1_warm, _ = container.workbench_service.evaluate_metrics(
         ds_id,
         filters=MeasureFilter(interaction_scope=InteractionScope.HUMAN_ONLY),
@@ -276,7 +276,7 @@ def test_external_real_sample_readonly_baseline(tmp_path: Path) -> None:
     assert ev_l1_after_lex["social.interactions"].cache_hit is True
     container.lexicon_memory_service.undo_last(res.group.group_id)
 
-    # M2.2: three-scope network (reconciliation + 22 speakers / 21 human speakers) & evolution
+    # three-scope network (reconciliation + 22 speakers / 21 human speakers) & evolution
     net_all = container.network_service.get_network(ds_id, interaction_scope=InteractionScope.ALL)
     net_human = container.network_service.get_network(
         ds_id, interaction_scope=InteractionScope.HUMAN_ONLY
@@ -296,7 +296,7 @@ def test_external_real_sample_readonly_baseline(tmp_path: Path) -> None:
     assert len(evo.evolution.complete_months) == 2  # 2 complete calendar months compared
     assert len(evo.evolution.periods) == 2
 
-    # M2.3: events, timelines, highlights, segmentation, behavior 4-letter card, real sticker thumb
+    # events, timelines, highlights, segmentation, behavior 4-letter card, real sticker thumb
     events_rep = container.events_media_service.get_events(ds_id)
     assert events_rep.availability == AvailabilityStatus.OK
     assert len(events_rep.events) >= 1
@@ -327,8 +327,8 @@ def test_external_real_sample_readonly_baseline(tmp_path: Path) -> None:
             rendered_thumbs += 1
     assert rendered_thumbs == 10
 
-    # Zero remark leakage across M2 presented outputs (network, events, highlights, timelines)
-    m2_serialized = json.dumps(
+    # Zero remark leakage across presented outputs (network, events, highlights, timelines)
+    serialized = json.dumps(
         {
             "net_members": {k: str(v.display_name) for k, v in net_all.members.items()},
             "ev_msgs": {k: v.rendered_text for k, v in events_rep.core_messages_by_id.items()},
@@ -337,9 +337,9 @@ def test_external_real_sample_readonly_baseline(tmp_path: Path) -> None:
         ensure_ascii=False,
     )
     for rem in remark_only:
-        assert rem not in m2_serialized
+        assert rem not in serialized
 
-    # 8. M3 Recap Studio real-sample regression (100-day stage adaptation, Top-10 sticker embed,
+    # 8. Recap Studio real-sample regression (100-day stage adaptation, Top-10 sticker embed,
     #    freeze 9-pin immutability, 4-format offline exports, and 0 remark leakage)
     plan_off = container.studio_service.create_plan(
         ds_id,
@@ -400,15 +400,15 @@ def test_external_real_sample_readonly_baseline(tmp_path: Path) -> None:
     )
     assert real_personal_png[:8] == b"\x89PNG\r\n\x1a\n"
 
-    # Full-pipeline zero remark leakage across M3 HTML and ZIP bundle
+    # Full-pipeline zero remark leakage across the HTML and ZIP bundle
     for rem in remark_only:
         assert rem not in real_html
         assert rem not in real_bundle_json
 
 
 @pytest.mark.skipif(not SAMPLE_DIR, reason="QCE_REAL_SAMPLE_DIR not set")
-def test_external_real_sample_m4_period_explanation(tmp_path: Path) -> None:
-    """M4: exact closure, count-exact drilldown, and zero remark on the real sample."""
+def test_external_real_sample_period_explanation(tmp_path: Path) -> None:
+    """Exact closure, count-exact drilldown, and zero remark on the real sample."""
     assert SAMPLE_DIR is not None
     app = create_app(AppConfig(data_dir=tmp_path / "readonly_m4_db"))
     remarks: set[str] = set()
@@ -503,7 +503,7 @@ def test_external_real_sample_m4_period_explanation(tmp_path: Path) -> None:
                 peak = body["hours"]["top_decrease"][0]
                 assert total("a", hour=peak) == body["hours"]["buckets"][peak]["count_a"]
 
-        # Both halves cover every day, so scoped interactions add up to the M1 baseline.
+        # Both halves cover every day, so scoped interactions add up to the baseline.
         halves = {s: interactions[("halves", s)] for s in ("all", "human_only", "bot_human")}
         assert halves == {"all": 1419, "human_only": 1355, "bot_human": 64}
 
@@ -531,8 +531,8 @@ def test_external_real_sample_m4_period_explanation(tmp_path: Path) -> None:
 
 
 @pytest.mark.skipif(not SAMPLE_DIR, reason="QCE_REAL_SAMPLE_DIR not set")
-def test_external_real_sample_m5_preview_stays_local(tmp_path: Path) -> None:
-    """M5: build real previews, scan them for identity leaks, and prove nothing is ever sent."""
+def test_external_real_sample_preview_stays_local(tmp_path: Path) -> None:
+    """Build real previews, scan them for identity leaks, and prove nothing is ever sent."""
     assert SAMPLE_DIR is not None
     sample = Path(SAMPLE_DIR)
     remarks: set[str] = set()

@@ -1,1 +1,1 @@
-"""Offline report exporters (M1 single-file HTML preview; M3 ZIP & PNG posters)."""
+"""Offline report exporters (single-file HTML, static ZIP site, and PNG posters)."""

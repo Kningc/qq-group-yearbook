@@ -1,4 +1,4 @@
-"""Request/response DTOs for the M5 AI layer. No response model has a field for an API key."""
+"""Request/response DTOs for the AI layer. No response model has a field for an API key."""
 
 from __future__ import annotations
 

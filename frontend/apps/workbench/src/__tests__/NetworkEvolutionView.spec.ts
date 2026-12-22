@@ -5,7 +5,7 @@ import NetworkEvolutionView from "../features/network/NetworkEvolutionView.vue";
 import { api } from "../shared/api/client";
 import { useWorkbenchStore } from "../stores/workbench";
 
-describe("M2.2 NetworkEvolutionView", () => {
+describe("NetworkEvolutionView", () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });

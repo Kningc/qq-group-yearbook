@@ -449,7 +449,7 @@ async function handleExportNetworkPng(): Promise<void> {
           <div class="exp-card">
             <div>
               <strong>④ 超清互动关系网 PNG (3×)</strong>
-              <p>整合 M2.2 图谱引擎，严格遵循最新自定义名与隐藏成员过滤规则。</p>
+              <p>按图谱页的同一算法生成，严格遵循最新自定义名与隐藏成员过滤规则。</p>
               <select v-model="networkLayer" class="mini-select" aria-label="关系网图层">
                 <option value="merged">合并明确互动 (merged)</option>
                 <option value="at">@ 提及图 (at)</option>

@@ -1,4 +1,4 @@
-"""Application service for M2.2 three-scope networks, relationship evolution, & pair compare."""
+"""Application service for three-scope networks, relationship evolution, & pair compare."""
 
 from __future__ import annotations
 
@@ -64,7 +64,7 @@ class PresentedPairComparison:
 
 
 class NetworkEvolutionService:
-    """Protocol-agnostic M2.2 service respecting import_ids, scope, and IdentityPresenter."""
+    """Protocol-agnostic service respecting import_ids, scope, and IdentityPresenter."""
 
     def __init__(
         self,

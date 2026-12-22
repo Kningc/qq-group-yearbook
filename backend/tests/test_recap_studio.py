@@ -1,4 +1,4 @@
-"""M3 Recap Studio, Freeze 9-Pin Immutability, Live Privacy Priority, & 4-Format Export tests."""
+"""Recap Studio, Freeze 9-Pin Immutability, Live Privacy Priority, & 4-Format Export tests."""
 
 from __future__ import annotations
 
@@ -34,7 +34,7 @@ def _make_png_bytes(color: tuple[int, int, int], size: tuple[int, int] = (240, 2
     return buf.getvalue()
 
 
-def _build_m3_synthetic_export(
+def _build_synthetic_export(
     root: Path,
     *,
     span_days: int = 100,
@@ -253,7 +253,7 @@ def _create_client(tmp_path: Path) -> TestClient:
     return TestClient(app)
 
 
-def test_m3_plan_crud_period_adaptation_and_themes(tmp_path: Path) -> None:
+def test_plan_crud_period_adaptation_and_themes(tmp_path: Path) -> None:
     """Verify /api/themes, Plan CRUD, 100-day stage adaptation, and 365-day annual adaptation."""
     client = _create_client(tmp_path)
 
@@ -270,7 +270,7 @@ def test_m3_plan_crud_period_adaptation_and_themes(tmp_path: Path) -> None:
         assert len(t["poster_presets"]) >= 2
 
     # 2. Import 100-day dataset -> period adaptation MUST choose `stage` & auto-omit annual
-    exp_100, _ = _build_m3_synthetic_export(tmp_path / "exp_100", span_days=100)
+    exp_100, _ = _build_synthetic_export(tmp_path / "exp_100", span_days=100)
     imp_res = client.post("/api/imports", json={"source_path": str(exp_100)})
     assert imp_res.status_code == 200
     ds_100 = imp_res.json()["dataset"]["dataset_id"]
@@ -315,7 +315,7 @@ def test_m3_plan_crud_period_adaptation_and_themes(tmp_path: Path) -> None:
     assert del_resp.status_code == 200 and del_resp.json()["deleted"] is True
 
     # 3. 365-day dataset -> period adaptation chooses `annual` & enables `annual-comparison`
-    exp_365, _ = _build_m3_synthetic_export(
+    exp_365, _ = _build_synthetic_export(
         tmp_path / "exp_365", span_days=365, peer_uid="990003365", extra_msg_prefix="yr"
     )
     imp_365 = client.post("/api/imports", json={"source_path": str(exp_365)}).json()
@@ -327,11 +327,11 @@ def test_m3_plan_crud_period_adaptation_and_themes(tmp_path: Path) -> None:
     assert annual_365["enabled"] is True
 
 
-def test_m3_sync_freeze_9_pin_immutability_and_deleted_source_import(tmp_path: Path) -> None:
+def test_sync_freeze_9_pin_immutability_and_deleted_source_import(tmp_path: Path) -> None:
     """Verify editing sync, 9-pin freeze immutability across lexicon/bot/import mutations,
     and full readability + badge when source import is deleted."""
     client = _create_client(tmp_path)
-    exp1, _ = _build_m3_synthetic_export(tmp_path / "exp1", span_days=100)
+    exp1, _ = _build_synthetic_export(tmp_path / "exp1", span_days=100)
     imp1 = client.post("/api/imports", json={"source_path": str(exp1)}).json()
     gid = imp1["group"]["group_id"]
     ds_id = imp1["dataset"]["dataset_id"]
@@ -385,7 +385,7 @@ def test_m3_sync_freeze_9_pin_immutability_and_deleted_source_import(tmp_path: P
         f"/api/groups/{gid}/bots/confirm",
         json={"confirmations": [{"member_key": "uid:u_bot_m3", "is_bot_confirmed": True}]},
     )
-    exp2, _ = _build_m3_synthetic_export(
+    exp2, _ = _build_synthetic_export(
         tmp_path / "exp2",
         span_days=5,
         extra_msg_prefix="m3_extra",
@@ -418,11 +418,11 @@ def test_m3_sync_freeze_9_pin_immutability_and_deleted_source_import(tmp_path: P
     assert "源导入已移除" in html_res.text
 
 
-def test_m3_live_privacy_override_placeholders_manual_scan_canary_and_xss(tmp_path: Path) -> None:
+def test_live_privacy_override_placeholders_manual_scan_canary_and_xss(tmp_path: Path) -> None:
     """Verify live hide_in_share & custom_display_name override frozen snapshots (incl.
     {{member:key}} placeholders, manual copy scanner, canary zero-leakage, & XSS/CSP)."""
     client = _create_client(tmp_path)
-    exp, _ = _build_m3_synthetic_export(tmp_path / "exp_priv", span_days=100)
+    exp, _ = _build_synthetic_export(tmp_path / "exp_priv", span_days=100)
     imp = client.post("/api/imports", json={"source_path": str(exp)}).json()
     gid = imp["group"]["group_id"]
     ds_id = imp["dataset"]["dataset_id"]
@@ -534,11 +534,11 @@ def test_m3_live_privacy_override_placeholders_manual_scan_canary_and_xss(tmp_pa
     assert hidden_poster.status_code == 404
 
 
-def test_m3_four_exports_sticker_embedding_caps_and_missing_resources(tmp_path: Path) -> None:
+def test_four_exports_sticker_embedding_caps_and_missing_resources(tmp_path: Path) -> None:
     """Verify HTML, ZIP (no traversal, no hidden personal page), Group & Personal PNG posters,
     sticker embed toggle + byte cap, and graceful missing-resources degradation."""
     client = _create_client(tmp_path)
-    exp, _md5_map = _build_m3_synthetic_export(tmp_path / "exp_exp", span_days=100)
+    exp, _md5_map = _build_synthetic_export(tmp_path / "exp_exp", span_days=100)
     imp = client.post("/api/imports", json={"source_path": str(exp)}).json()
     gid = imp["group"]["group_id"]
     ds_id = imp["dataset"]["dataset_id"]
@@ -639,14 +639,14 @@ def test_m3_four_exports_sticker_embedding_caps_and_missing_resources(tmp_path: 
     )
 
 
-def test_m3_audit_privacy_hardening_and_lifecycle(tmp_path: Path) -> None:
-    """Lock down all M3 audit redlines: empty pins, disabled highlights, persisted privacy
+def test_audit_privacy_hardening_and_lifecycle(tmp_path: Path) -> None:
+    """Lock down the audit red lines: empty pins, disabled highlights, persisted privacy
     overrides across deleted imports, zero orphan snapshots, stale person_id 404, account/repeat
     scrubbing, scope pin sync, and frozen network API invariance."""
     import sqlite3
 
     client = _create_client(tmp_path)
-    exp, _ = _build_m3_synthetic_export(tmp_path / "exp_audit", span_days=100)
+    exp, _ = _build_synthetic_export(tmp_path / "exp_audit", span_days=100)
     imp = client.post("/api/imports", json={"source_path": str(exp)}).json()
     gid = imp["group"]["group_id"]
     ds_id = imp["dataset"]["dataset_id"]
@@ -748,10 +748,10 @@ def test_m3_audit_privacy_hardening_and_lifecycle(tmp_path: Path) -> None:
     assert snap_count == 0
 
 
-def test_m3_retest_identity_accounts_case_clear_subset_sparse_and_delete_choice(
+def test_retest_identity_accounts_case_clear_subset_sparse_and_delete_choice(
     tmp_path: Path,
 ) -> None:
-    """Lock down all M3 retest edge cases: account in identity fields, contact surviving delete,
+    """Lock down the edge cases: account in identity fields, contact surviving delete,
     mixed-case hidden masking, cleared custom name after delete, subset reimport unique personId,
     sparse-group first pin activation, and delete_frozen_plans option."""
     from tests.fixtures.qce_factory import make_chat_info
@@ -851,7 +851,7 @@ def test_m3_retest_identity_accounts_case_clear_subset_sparse_and_delete_choice(
 
     # Subset re-import preserves stable unique personIds & distinct posters
     client3 = _create_client(tmp_path / "case3")
-    exp3, _ = _build_m3_synthetic_export(tmp_path / "case3_exp", span_days=100)
+    exp3, _ = _build_synthetic_export(tmp_path / "case3_exp", span_days=100)
     imp3 = client3.post("/api/imports", json={"source_path": str(exp3)}).json()
     ds3 = imp3["dataset"]["dataset_id"]
     imp3_id = imp3["import_record"]["import_id"]
@@ -894,7 +894,7 @@ def test_m3_retest_identity_accounts_case_clear_subset_sparse_and_delete_choice(
     assert pa.content != pb.content
 
 
-def test_m3_second_retest_width_variants_single_char_placeholders_unhide_and_zero_residue(
+def test_second_retest_width_variants_single_char_placeholders_unhide_and_zero_residue(
     tmp_path: Path,
 ) -> None:
     """Lock down all 6 second-retest findings: mixed-case/fullwidth QQ notations, contextual
@@ -948,7 +948,7 @@ def test_m3_second_retest_width_variants_single_char_placeholders_unhide_and_zer
 
     # 2. Reply & @ placeholders stay intact across rename/hide/delete (never broken into 未知成员)
     c2 = _create_client(tmp_path / "ph")
-    exp2, _ = _build_m3_synthetic_export(tmp_path / "ph_in", span_days=30)
+    exp2, _ = _build_synthetic_export(tmp_path / "ph_in", span_days=30)
     imp2 = c2.post("/api/imports", json={"source_path": str(exp2)}).json()
     gid2, ds2 = imp2["group"]["group_id"], imp2["dataset"]["dataset_id"]
     p2 = c2.post(f"/api/datasets/{ds2}/plans", json={}).json()["plan_id"]

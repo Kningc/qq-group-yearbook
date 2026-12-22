@@ -39,7 +39,7 @@ def _row_to_pin(row: sqlite3.Row) -> PinnedHighlight:
 
 
 class SqlitePinRepository:
-    """Persists dataset-scoped pinned highlights / memory moments for Recap Studio & M5 AI."""
+    """Persists dataset-scoped pinned highlights / memory moments for Recap Studio & AI."""
 
     def __init__(self, db: SqliteDatabase) -> None:
         self._db = db

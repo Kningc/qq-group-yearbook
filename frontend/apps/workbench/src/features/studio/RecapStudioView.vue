@@ -569,7 +569,7 @@ watch(
 
         <div class="orch-section">
           <div class="orch-head">
-            <h3>引入 M2 钉选事件与名场面 ({{ draftPinnedIds.length }}/{{ pins.length }})</h3>
+            <h3>引入钉选事件与名场面 ({{ draftPinnedIds.length }}/{{ pins.length }})</h3>
           </div>
           <p v-if="!pins.length" class="muted">
             当前数据集暂无钉选条目，可在「事件、传播与名场面」或「话题与记忆」一键钉选。
