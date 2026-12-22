@@ -1,0 +1,105 @@
+{
+  "id": "editorial",
+  "name": "现代纪实",
+  "description": "瑞士网格与杂志级留白，冷调纯白画布配钴蓝主色与琥珀标注，数据密度高且极易扫读。",
+  "version": "1.0.0",
+  "tone": "clean_journalistic",
+  "metric_slots": [
+    "group.overview",
+    "time.rhythm",
+    "time.daily",
+    "time.segmentation",
+    "life.activity",
+    "life.trajectory",
+    "msg.structure",
+    "msg.latency",
+    "rec.records",
+    "social.interactions",
+    "social.network",
+    "word.overview",
+    "word.habit",
+    "topic.trends",
+    "meme.overview",
+    "emote.overview",
+    "media.overview",
+    "person.profiles",
+    "play.behavior_card"
+  ],
+  "ai_slots": [
+    "cover_blurb",
+    "overview_comment",
+    "rhythm_comment",
+    "topics_comment",
+    "memes_comment",
+    "emotes_comment",
+    "social_comment",
+    "highlights_comment",
+    "records_comment",
+    "epilogue_letter",
+    "personal_closing"
+  ],
+  "group_scenes": [
+    "group-overview",
+    "time-rhythm",
+    "topics-words",
+    "memes-repeats",
+    "emotes-stickers",
+    "social-network",
+    "events-highlights",
+    "group-records",
+    "annual-comparison",
+    "epilogue"
+  ],
+  "personal_scenes": [
+    "personal-cover",
+    "personal-overview",
+    "personal-rhythm",
+    "personal-vocab",
+    "personal-emotes",
+    "personal-partners",
+    "personal-behavior-card",
+    "personal-epilogue"
+  ],
+  "poster_presets": [
+    {
+      "id": "group-card",
+      "name": "群聊回顾经典海报 (3:4)",
+      "scope": "group",
+      "width": 1080,
+      "height": 1440,
+      "description": "适合群内直接转发的紧凑高清总结卡片，含核心 KPI、热词与热门表情包墙。"
+    },
+    {
+      "id": "group-long",
+      "name": "群聊回顾长图年鉴 (9:16)",
+      "scope": "group",
+      "width": 1080,
+      "height": 1920,
+      "description": "完整章回长图，包含总览、时段峰值、热门梗、核心搭档、名场面与表情包实图。"
+    },
+    {
+      "id": "personal-card",
+      "name": "成员个人专属海报 (3:4)",
+      "scope": "personal",
+      "width": 1080,
+      "height": 1440,
+      "description": "展示个人发言总览、头衔快照、词汇指纹、高频贴纸、亲密搭档与行为四字母卡。"
+    }
+  ],
+  "tokens": {
+    "bg": "#f4f6fa",
+    "surface": "#ffffff",
+    "surface_alt": "#eef2f7",
+    "ink": "#0f172a",
+    "muted": "#526071",
+    "border": "#d9e2ec",
+    "accent": "#1d4ed8",
+    "accent_secondary": "#d97706",
+    "accent_soft": "#dbeafe",
+    "badge_bg": "#fef3c7",
+    "badge_text": "#92400e",
+    "font_heading": "-apple-system, BlinkMacSystemFont, \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei\", sans-serif",
+    "font_body": "-apple-system, BlinkMacSystemFont, \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei\", sans-serif",
+    "is_dark": false
+  }
+}

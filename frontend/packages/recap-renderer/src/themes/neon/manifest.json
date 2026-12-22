@@ -1,0 +1,105 @@
+{
+  "id": "neon",
+  "name": "暗黑霓虹",
+  "description": "深空曜石底色配青色与紫罗兰霓虹光感，为夜猫群与游戏/二次元社群打造的氛围暗色刊物。",
+  "version": "1.0.0",
+  "tone": "nocturnal_synth",
+  "metric_slots": [
+    "group.overview",
+    "time.rhythm",
+    "time.daily",
+    "time.segmentation",
+    "life.activity",
+    "life.trajectory",
+    "msg.structure",
+    "msg.latency",
+    "rec.records",
+    "social.interactions",
+    "social.network",
+    "word.overview",
+    "word.habit",
+    "topic.trends",
+    "meme.overview",
+    "emote.overview",
+    "media.overview",
+    "person.profiles",
+    "play.behavior_card"
+  ],
+  "ai_slots": [
+    "cover_blurb",
+    "overview_comment",
+    "rhythm_comment",
+    "topics_comment",
+    "memes_comment",
+    "emotes_comment",
+    "social_comment",
+    "highlights_comment",
+    "records_comment",
+    "epilogue_letter",
+    "personal_closing"
+  ],
+  "group_scenes": [
+    "group-overview",
+    "time-rhythm",
+    "topics-words",
+    "memes-repeats",
+    "emotes-stickers",
+    "social-network",
+    "events-highlights",
+    "group-records",
+    "annual-comparison",
+    "epilogue"
+  ],
+  "personal_scenes": [
+    "personal-cover",
+    "personal-overview",
+    "personal-rhythm",
+    "personal-vocab",
+    "personal-emotes",
+    "personal-partners",
+    "personal-behavior-card",
+    "personal-epilogue"
+  ],
+  "poster_presets": [
+    {
+      "id": "group-card",
+      "name": "群聊回顾经典海报 (3:4)",
+      "scope": "group",
+      "width": 1080,
+      "height": 1440,
+      "description": "适合群内直接转发的紧凑高清总结卡片，含核心 KPI、热词与热门表情包墙。"
+    },
+    {
+      "id": "group-long",
+      "name": "群聊回顾长图年鉴 (9:16)",
+      "scope": "group",
+      "width": 1080,
+      "height": 1920,
+      "description": "完整章回长图，包含总览、时段峰值、热门梗、核心搭档、名场面与表情包实图。"
+    },
+    {
+      "id": "personal-card",
+      "name": "成员个人专属海报 (3:4)",
+      "scope": "personal",
+      "width": 1080,
+      "height": 1440,
+      "description": "展示个人发言总览、头衔快照、词汇指纹、高频贴纸、亲密搭档与行为四字母卡。"
+    }
+  ],
+  "tokens": {
+    "bg": "#090e1a",
+    "surface": "#121a2d",
+    "surface_alt": "#1a2540",
+    "ink": "#f1f5f9",
+    "muted": "#94a3b8",
+    "border": "#263455",
+    "accent": "#22d3ee",
+    "accent_secondary": "#c084fc",
+    "accent_soft": "#16354a",
+    "badge_bg": "#331c4d",
+    "badge_text": "#e9d5ff",
+    "font_heading": "-apple-system, BlinkMacSystemFont, \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei\", sans-serif",
+    "font_body": "-apple-system, BlinkMacSystemFont, \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei\", sans-serif",
+    "is_dark": true
+  }
+}

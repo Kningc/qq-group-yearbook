@@ -1,0 +1,175 @@
+"""Domain value objects for M3 Recap Studio (Plan, 9-item Version Pins, Theme Manifest)."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.domain.ai_models import AiSection
+from app.domain.enums import AvailabilityStatus, InteractionScope, SnapshotStatus
+from app.domain.ids import DatasetId, GroupId, PlanId, SnapshotId
+
+
+class RecapVersionPins(BaseModel):
+    """Exact 9-item version fingerprint persisted with every editing/frozen recap snapshot."""
+
+    model_config = ConfigDict(frozen=True)
+
+    dataset_scope_hash: str
+    import_ids: tuple[str, ...] = ()
+    algorithm_version: str = "3.0.0"
+    lexicon_version: int = 1
+    bot_roster_version: int = 1
+    timezone: str = "Asia/Shanghai"
+    filter_preset: dict[str, Any] = Field(default_factory=dict)
+    ai_artifact_version: str = "none"
+    theme_plan_version: str = "yearbook@1"
+
+
+class RecapModuleConfig(BaseModel):
+    """Single scene chapter configuration inside a RecapPlan."""
+
+    model_config = ConfigDict(frozen=True)
+
+    id: str
+    enabled: bool = True
+    title: str
+    subtitle: str = ""
+    note: str = ""
+    ai_copy: str = ""
+    availability: AvailabilityStatus = AvailabilityStatus.OK
+    auto_omitted: bool = False
+    omit_reason: str | None = None
+
+
+class RecapPrivacyOptions(BaseModel):
+    """Share redaction & media embedding controls configured on a RecapPlan."""
+
+    model_config = ConfigDict(frozen=True)
+
+    anonymous_mode: bool = False
+    enable_personal_views: bool = True
+    embed_stickers: bool = True
+    sticker_max_px: int = 192
+    embed_max_total_bytes: int = 1_500_000
+    allow_selected_quotes: bool = True
+    interaction_scope: InteractionScope = InteractionScope.ALL
+
+
+class AttachedAiSection(AiSection):
+    """Self-contained copy of a verified section; a report never points back to a draft."""
+
+    artifact_id: str
+    lineage_id: str
+    artifact_version: int = 1
+    coverage_ratio: float | None = None
+    coverage_note: str = ""
+    # Rules this copy passed when it was attached; drafts must use the current ones.
+    verified_version: str = ""
+
+
+class RecapAiContent(BaseModel):
+    """AI copy attached to one report plus its three independent display switches."""
+
+    model_config = ConfigDict(frozen=True)
+
+    sections: tuple[AttachedAiSection, ...] = ()
+    show_interpretation: bool = True
+    show_awards: bool = True
+    show_theatre: bool = True
+
+
+class RecapPlan(BaseModel):
+    """Persistent Recap Studio plan supporting dual editing/frozen lifecycle."""
+
+    model_config = ConfigDict(frozen=True)
+
+    plan_id: PlanId
+    group_id: GroupId
+    dataset_id: DatasetId | None = None
+    snapshot_id: SnapshotId | None = None
+    title: str
+    subtitle: str = ""
+    epilogue: str = ""
+    period_mode: str = "stage"
+    theme_id: str = "yearbook"
+    status: SnapshotStatus = SnapshotStatus.EDITING
+    modules: tuple[RecapModuleConfig, ...] = ()
+    pinned_ids: tuple[str, ...] = ()
+    ai_content: RecapAiContent = Field(default_factory=RecapAiContent)
+    privacy_options: RecapPrivacyOptions = Field(default_factory=RecapPrivacyOptions)
+    version_pins: RecapVersionPins
+    source_imports_removed: bool = False
+    plan_version: int = 1
+    created_at_ms: int
+    updated_at_ms: int
+    frozen_at_ms: int | None = None
+
+
+class StoredSnapshotRecord(BaseModel):
+    """Persisted AnalysisSnapshot metadata + decoded Class-A payload."""
+
+    model_config = ConfigDict(frozen=True)
+
+    snapshot_id: SnapshotId
+    group_id: GroupId
+    dataset_id: DatasetId | None = None
+    status: SnapshotStatus
+    version_pins: RecapVersionPins
+    payload: dict[str, Any] = Field(default_factory=dict)
+    source_imports_removed: bool = False
+    created_at_ms: int
+    updated_at_ms: int
+
+
+class ThemePosterPreset(BaseModel):
+    """Declarative poster canvas preset defined by a theme manifest."""
+
+    model_config = ConfigDict(frozen=True)
+
+    id: str
+    name: str
+    scope: str  # "group" | "personal" | "both"
+    width: int
+    height: int
+    description: str = ""
+
+
+class ThemePalette(BaseModel):
+    """Theme color and zero-network system typography tokens."""
+
+    model_config = ConfigDict(frozen=True)
+
+    bg: str
+    surface: str
+    surface_alt: str
+    ink: str
+    muted: str
+    border: str
+    accent: str
+    accent_secondary: str
+    accent_soft: str
+    badge_bg: str
+    badge_text: str
+    font_heading: str
+    font_body: str
+    is_dark: bool = False
+
+
+class ThemeManifest(BaseModel):
+    """Declarative manifest.json schema for Recap Studio themes."""
+
+    model_config = ConfigDict(frozen=True)
+
+    id: str
+    name: str
+    description: str
+    version: str
+    tone: str
+    metric_slots: tuple[str, ...]
+    ai_slots: tuple[str, ...]
+    group_scenes: tuple[str, ...]
+    personal_scenes: tuple[str, ...]
+    poster_presets: tuple[ThemePosterPreset, ...]
+    tokens: ThemePalette

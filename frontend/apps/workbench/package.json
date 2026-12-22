@@ -1,0 +1,23 @@
+{
+  "name": "@qq-chat-report/workbench",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "vue-tsc --noEmit",
+    "test": "vitest run",
+    "build": "vue-tsc --noEmit && vite build"
+  },
+  "dependencies": {
+    "@qq-chat-report/recap-renderer": "workspace:*",
+    "cytoscape": "^3.35.1",
+    "echarts": "^6.1.0",
+    "pinia": "^2.3.0",
+    "vue": "^3.5.13",
+    "vue-draggable-plus": "^0.6.1"
+  },
+  "devDependencies": {
+    "@types/cytoscape": "^3.31.0"
+  }
+}
