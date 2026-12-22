@@ -55,7 +55,7 @@ onMounted(() => {
   <div class="app-layout">
     <aside class="sidebar">
       <div class="brand">
-        <h1>QQ Chat Report</h1>
+        <h1>QQ Group Yearbook</h1>
         <span>本地群聊分析工作台</span>
       </div>
 

@@ -22,4 +22,5 @@ class AppConfig(BaseModel):
 
     @property
     def db_path(self) -> Path:
+        # Predates the current project name; renaming it would hide existing data.
         return self.data_dir / "qq_chat_report.db"

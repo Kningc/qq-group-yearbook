@@ -3,7 +3,7 @@ requires = ["setuptools>=77.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "qq-chat-report-backend"
+name = "qq-group-yearbook-backend"
 version = "0.1.0"
 description = "Local-first QQ group chat analytics backend (QCE JSON only)"
 requires-python = ">=3.11"

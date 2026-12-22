@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { SceneRenderer, type SceneBundle } from "@qq-chat-report/recap-renderer";
+import { SceneRenderer, type SceneBundle } from "@qq-group-yearbook/recap-renderer";
 import { computed, ref, watch } from "vue";
 import { VueDraggable } from "vue-draggable-plus";
 import {

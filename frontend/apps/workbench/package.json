@@ -1,5 +1,5 @@
 {
-  "name": "@qq-chat-report/workbench",
+  "name": "@qq-group-yearbook/workbench",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -10,7 +10,7 @@
     "build": "vue-tsc --noEmit && vite build"
   },
   "dependencies": {
-    "@qq-chat-report/recap-renderer": "workspace:*",
+    "@qq-group-yearbook/recap-renderer": "workspace:*",
     "cytoscape": "^3.35.1",
     "echarts": "^6.1.0",
     "pinia": "^2.3.0",

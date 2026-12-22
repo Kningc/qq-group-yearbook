@@ -137,7 +137,7 @@ const ps = computed(() => props.bundle.posterSummary ?? {});
       </template>
 
       <footer class="poster-foot">
-        <span>QQ CHAT REPORT · {{ bundle.frozen ? "已冻结快照" : "工坊预览" }}</span>
+        <span>QQ GROUP YEARBOOK · {{ bundle.frozen ? "已冻结快照" : "工坊预览" }}</span>
         <span>本地离线生成 · 零外网依赖</span>
       </footer>
     </div>

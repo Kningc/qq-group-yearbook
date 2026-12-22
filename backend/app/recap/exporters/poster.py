@@ -92,7 +92,7 @@ def render_poster_png(
     status_str = "已冻结离线快照" if bundle.frozen else "回顾工坊预览"
     if bundle.source_imports_removed:
         status_str += " · 源导入已移除"
-    footer_left = f"QQ CHAT REPORT · {theme.name} · {status_str}"
+    footer_left = f"QQ GROUP YEARBOOK · {theme.name} · {status_str}"
     draw.text((margin, footer_y), footer_left, fill=pal.muted, font=f_meta)
     footer_right = "本地离线统计生成 · 零外网依赖"
     rw = int(draw.textlength(footer_right, font=f_meta))

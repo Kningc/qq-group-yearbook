@@ -236,7 +236,7 @@ importers:
 
   apps/report-runtime:
     dependencies:
-      '@qq-chat-report/recap-renderer':
+      '@qq-group-yearbook/recap-renderer':
         specifier: workspace:*
         version: link:../../packages/recap-renderer
       vue:
@@ -245,7 +245,7 @@ importers:
 
   apps/workbench:
     dependencies:
-      '@qq-chat-report/recap-renderer':
+      '@qq-group-yearbook/recap-renderer':
         specifier: workspace:*
         version: link:../../packages/recap-renderer
       cytoscape:

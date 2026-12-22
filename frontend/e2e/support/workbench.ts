@@ -34,7 +34,7 @@ function freePort(): Promise<number> {
 
 /** Start `seeds/<name>.py` and wait until its API answers. */
 export async function startSeedServer(name: string): Promise<SeedServer> {
-  const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "qcr-e2e-"));
+  const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "qgy-e2e-"));
   const [port, llmPort] = [await freePort(), await freePort()];
   const python = fs.existsSync(VENV_PYTHON) ? VENV_PYTHON : "python3";
   const script = path.join(import.meta.dirname, "../seeds", `${name}.py`);

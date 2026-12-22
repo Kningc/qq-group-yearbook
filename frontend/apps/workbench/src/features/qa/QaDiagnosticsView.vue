@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { SceneRenderer, type SceneBundle } from "@qq-chat-report/recap-renderer";
+import { SceneRenderer, type SceneBundle } from "@qq-group-yearbook/recap-renderer";
 import { computed, ref, watch } from "vue";
 import { api } from "../../shared/api/client";
 import AvailabilityState from "../../shared/components/AvailabilityState.vue";
@@ -179,7 +179,7 @@ watch(
             <option value="editorial">现代纪实主题 (editorial)</option>
           </select>
           <button type="button" @click="loadPreview">刷新预览</button>
-          <a :href="downloadUrl" download="qq-chat-report-preview.html" class="btn-download">
+          <a :href="downloadUrl" download="qq-group-yearbook-preview.html" class="btn-download">
             下载离线 HTML
           </a>
         </div>

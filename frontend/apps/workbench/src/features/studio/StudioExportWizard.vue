@@ -3,7 +3,7 @@ import {
   PosterPreviewCard,
   type PersonalSceneBundle,
   type SceneBundle,
-} from "@qq-chat-report/recap-renderer";
+} from "@qq-group-yearbook/recap-renderer";
 import cytoscape from "cytoscape";
 import { computed, ref, watch } from "vue";
 import {

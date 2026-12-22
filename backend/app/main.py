@@ -35,7 +35,7 @@ def create_app(
     container = build_container(effective_config, ai_transport=ai_transport)
 
     app = FastAPI(
-        title="QQ Chat Report API",
+        title="QQ Group Yearbook API",
         version="0.1.0",
         description="Local-first QQ group chat analytics backend (QCE JSON only).",
     )

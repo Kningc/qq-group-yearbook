@@ -1,4 +1,4 @@
-import { SceneRenderer, type SceneBundle } from "@qq-chat-report/recap-renderer";
+import { SceneRenderer, type SceneBundle } from "@qq-group-yearbook/recap-renderer";
 import { createApp, h } from "vue";
 
 declare global {

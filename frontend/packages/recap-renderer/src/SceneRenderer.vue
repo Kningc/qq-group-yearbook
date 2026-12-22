@@ -208,7 +208,7 @@ const versionPinEntries = computed(() => {
     <!-- Cover Header -->
     <header class="recap-cover">
       <div class="recap-cover__meta">
-        <span class="recap-eyebrow">QQ CHAT REPORT · {{ bundle.periodBadge || "离线群聊回顾" }}</span>
+        <span class="recap-eyebrow">QQ GROUP YEARBOOK · {{ bundle.periodBadge || "离线群聊回顾" }}</span>
         <span v-if="bundle.frozen" class="recap-badge">已冻结快照</span>
         <span v-else class="recap-badge recap-badge--soft">编辑中预览</span>
         <span v-if="bundle.sourceImportsRemoved" class="recap-badge recap-badge--warn">源导入已移除</span>
@@ -425,10 +425,10 @@ const versionPinEntries = computed(() => {
 
     <footer v-if="effectiveView === 'personal' && activePerson" class="recap-footer">
       <p>{{ activePerson.epilogue }}</p>
-      <small>QQ Chat Report · 离线本地生成 · 零外网依赖</small>
+      <small>QQ Group Yearbook · 离线本地生成 · 零外网依赖</small>
     </footer>
     <footer v-else class="recap-footer">
-      <small>QQ Chat Report · {{ themeManifest.name }}主题 · 离线本地生成 · 零外网依赖</small>
+      <small>QQ Group Yearbook · {{ themeManifest.name }}主题 · 离线本地生成 · 零外网依赖</small>
     </footer>
   </section>
 </template>

@@ -1,1 +1,1 @@
-"""QQ Chat Report backend package."""
+"""QQ Group Yearbook backend package."""

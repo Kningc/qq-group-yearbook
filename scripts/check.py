@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""One-command full QA pipeline for QQ-Chat-Report (backend + OpenAPI + frontend)."""
+"""One-command full QA pipeline for QQ Group Yearbook (backend + OpenAPI + frontend)."""
 
 from __future__ import annotations
 
