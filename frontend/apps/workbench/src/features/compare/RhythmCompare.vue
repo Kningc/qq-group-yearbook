@@ -1,13 +1,16 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import type { BucketAttributionDto } from "../../shared/api/client";
+import { categoryAxis, legend, SERIES, TEXT, tooltip, valueAxis } from "../../shared/charts/theme";
 import type { ChartOption } from "../../shared/charts/echarts";
 import EChartBox from "../../shared/components/EChartBox.vue";
+import EvidenceCount from "../../shared/components/EvidenceCount.vue";
+import PageSection from "../../shared/components/PageSection.vue";
 import { formatNumber, formatPercent, formatSigned, WEEKDAY_LABELS } from "../../shared/labels";
-import EvidenceCount from "./EvidenceCount.vue";
 
 type Side = "a" | "b";
 type Bucket = BucketAttributionDto["buckets"][number];
+const SIDES: Side[] = ["a", "b"];
 
 const props = withDefaults(
   defineProps<{
@@ -27,6 +30,9 @@ function name(bucket: number): string {
   return props.axis === "weekday"
     ? WEEKDAY_LABELS[bucket]
     : `${String(bucket).padStart(2, "0")}:00`;
+}
+function count(b: Bucket, side: Side): number {
+  return side === "a" ? b.count_a : b.count_b;
 }
 function value(b: Bucket, side: Side): number | null {
   const v =
@@ -69,24 +75,17 @@ const option = computed<ChartOption>(() => {
     cursor: props.drillable ? "pointer" : "default",
   });
   return {
-    grid: { left: 48, right: 12, top: 36, bottom: 28 },
-    legend: { top: 0, left: 0, itemWidth: 12, itemHeight: 12 },
+    grid: { left: 48, right: 12, top: 40, bottom: 28 },
+    legend,
     tooltip: {
+      ...tooltip,
       trigger: "axis",
       axisPointer: { type: "shadow" },
       valueFormatter: (v: unknown) => show(typeof v === "number" ? v : null),
     },
-    xAxis: {
-      type: "category",
-      data: props.data.buckets.map((b) => name(b.bucket)),
-      axisTick: { show: false },
-    },
-    yAxis: {
-      type: "value",
-      splitLine: { lineStyle: { color: "#e2e8f0" } },
-      axisLabel: { formatter: (v: number) => show(v) },
-    },
-    series: [series("a", props.labelA, "#2563eb"), series("b", props.labelB, "#d97706")],
+    xAxis: categoryAxis(props.data.buckets.map((b) => name(b.bucket))),
+    yAxis: valueAxis("", { axisLabel: { color: TEXT, formatter: (v: number) => show(v) } }),
+    series: [series("a", props.labelA, SERIES[0]), series("b", props.labelB, SERIES[1])],
   };
 });
 
@@ -99,55 +98,42 @@ function onClick(params: unknown): void {
 </script>
 
 <template>
-  <section class="panel">
-    <h3>{{ title }}</h3>
-    <p class="hint">
-      {{ measure === "share" ? "各时段占本侧有效发言的比例。" : "平均每天的有效发言条数。" }}
-      {{ measure === "share" ? "" : summary }}
-    </p>
-    <EChartBox :option="option" height="240px" @chart-click="onClick" />
-    <details>
-      <summary>查看数据表</summary>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>时段</th>
-              <th class="num">{{ labelA }}条数</th>
-              <th class="num">{{ labelB }}条数</th>
-              <th class="num">{{ labelA }}{{ measure === "share" ? "占比" : "日均" }}</th>
-              <th class="num">{{ labelB }}{{ measure === "share" ? "占比" : "日均" }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="b in data.buckets" :key="b.bucket">
-              <td>{{ name(b.bucket) }}</td>
-              <td class="num">
-                <EvidenceCount
-                  v-if="drillable"
-                  :count="b.count_a"
-                  :label="`${labelA} ${name(b.bucket)}`"
-                  @open="emit('drill', b.bucket, 'a')"
-                />
-                <template v-else>{{ b.count_a.toLocaleString() }}</template>
-              </td>
-              <td class="num">
-                <EvidenceCount
-                  v-if="drillable"
-                  :count="b.count_b"
-                  :label="`${labelB} ${name(b.bucket)}`"
-                  @open="emit('drill', b.bucket, 'b')"
-                />
-                <template v-else>{{ b.count_b.toLocaleString() }}</template>
-              </td>
-              <td class="num">{{ show(value(b, "a")) }}</td>
-              <td class="num">{{ show(value(b, "b")) }}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </details>
-  </section>
+  <PageSection :title="title" :note="measure === 'share' ? '各时段占本侧发言的比例。' : `平均每天的发言条数。${summary}`">
+    <EChartBox :option="option" height="260px" :label="title" @chart-click="onClick" />
+    <el-collapse>
+      <el-collapse-item title="查看数据表">
+        <el-table :data="data.buckets">
+          <el-table-column label="时段" min-width="80">
+            <template #default="{ row }">{{ name(row.bucket) }}</template>
+          </el-table-column>
+          <el-table-column
+            v-for="side in SIDES"
+            :key="side"
+            :label="`${side === 'a' ? labelA : labelB}条数`"
+            align="right"
+            min-width="96"
+          >
+            <template #default="{ row }">
+              <EvidenceCount
+                v-if="drillable"
+                :count="count(row as Bucket, side)"
+                :label="`${side === 'a' ? labelA : labelB} ${name(row.bucket)}`"
+                @open="emit('drill', row.bucket, side)"
+              />
+              <template v-else>{{ count(row as Bucket, side).toLocaleString() }}</template>
+            </template>
+          </el-table-column>
+          <el-table-column
+            v-for="side in SIDES"
+            :key="`${side}-value`"
+            :label="`${side === 'a' ? labelA : labelB}${measure === 'share' ? '占比' : '日均'}`"
+            align="right"
+            min-width="96"
+          >
+            <template #default="{ row }">{{ show(value(row as Bucket, side)) }}</template>
+          </el-table-column>
+        </el-table>
+      </el-collapse-item>
+    </el-collapse>
+  </PageSection>
 </template>
-
-<style scoped src="./compare.css"></style>

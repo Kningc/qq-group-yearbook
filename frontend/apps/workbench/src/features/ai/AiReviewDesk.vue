@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ElMessageBox } from "element-plus";
 import { computed, reactive, ref, watch } from "vue";
 import {
   api,
@@ -9,6 +10,8 @@ import {
 } from "../../shared/api/client";
 import AiSectionView from "../../shared/ai/AiSectionView.vue";
 import { artifactName, coverageText } from "../../shared/ai/labels";
+import ErrorNotice from "../../shared/components/ErrorNotice.vue";
+import PageSection from "../../shared/components/PageSection.vue";
 import { errorText } from "../../shared/labels";
 import { useWorkbenchStore } from "../../stores/workbench";
 
@@ -39,14 +42,14 @@ const ORIGIN_NAMES: Record<string, string> = {
   regenerated: "重写",
 };
 const FILTERS = [
-  { id: "all", name: "全部" },
-  { id: "todo", name: "待处理" },
-  { id: "ready", name: "可发布" },
-] as const;
+  { value: "all", label: "全部" },
+  { value: "todo", label: "待处理" },
+  { value: "ready", label: "可以使用" },
+];
 
 const store = useWorkbenchStore();
 const detail = ref<AiArtifactDetailResponse | null>(null);
-const filter = ref<(typeof FILTERS)[number]["id"]>("all");
+const filter = ref<"all" | "todo" | "ready">("all");
 const editing = ref<string | null>(null);
 /** Quotes and lines are edited row by row: their text may contain colons, bars, or line breaks. */
 const draft = reactive({
@@ -144,7 +147,12 @@ async function regenerate(s: AiSectionDto): Promise<void> {
 
 async function remove(): Promise<void> {
   const id = artifact.value?.artifact_id;
-  if (!id || !window.confirm("删除这份文案的全部版本？已放进报告的副本不受影响。")) return;
+  if (!id) return;
+  const ok = await ElMessageBox.confirm("全部版本都会删除。已经放进报告的副本不受影响。", "删除这份文案？", {
+    confirmButtonText: "删除",
+    cancelButtonText: "取消",
+  }).catch(() => null);
+  if (!ok) return;
   busy.value = true;
   try {
     await api.deleteAiArtifact(id);
@@ -172,147 +180,132 @@ watch(
 </script>
 
 <template>
-  <p v-if="!artifacts.length" class="panel hint">还没有文案。生成完成后会出现在这里。</p>
-  <div v-else class="stack">
-    <section class="panel stack">
-      <div class="row">
-        <label class="field">
+  <el-empty v-if="!artifacts.length" description="还没有文案，生成完成后会出现在这里" />
+  <div v-else class="page-stack">
+    <div class="stack">
+      <div class="cluster cluster--end">
+        <label class="labelled">
           文案
-          <select
-            :value="artifacts.find((a) => a.lineage_id === artifact?.lineage_id)?.artifact_id ?? ''"
-            @change="emit('select', ($event.target as HTMLSelectElement).value)"
+          <el-select
+            :model-value="artifacts.find((a) => a.lineage_id === artifact?.lineage_id)?.artifact_id"
+            aria-label="文案"
+            class="pick"
+            @update:model-value="emit('select', $event)"
           >
-            <option v-for="a in artifacts" :key="a.artifact_id" :value="a.artifact_id">
-              {{ artifactName(a, store.filters.timezone) }}
-            </option>
-          </select>
+            <el-option v-for="a in artifacts" :key="a.artifact_id" :value="a.artifact_id" :label="artifactName(a, store.filters.timezone)" />
+          </el-select>
         </label>
-        <label v-if="detail" class="field">
+        <label v-if="detail" class="labelled">
           版本
-          <select
-            :value="artifact?.artifact_id"
-            @change="emit('select', ($event.target as HTMLSelectElement).value)"
-          >
-            <option v-for="v in detail.versions" :key="v.artifact_id" :value="v.artifact_id">
-              第 {{ v.version }} 版（{{ ORIGIN_NAMES[v.origin] ?? v.origin }}）
-            </option>
-          </select>
+          <el-select :model-value="artifact?.artifact_id" aria-label="版本" class="pick pick--small" @update:model-value="emit('select', $event)">
+            <el-option
+              v-for="v in detail.versions"
+              :key="v.artifact_id"
+              :value="v.artifact_id"
+              :label="`第 ${v.version} 版（${ORIGIN_NAMES[v.origin] ?? v.origin}）`"
+            />
+          </el-select>
         </label>
-        <button v-if="artifact" type="button" class="btn-danger" :disabled="busy" @click="remove">删除</button>
+        <el-segmented v-if="artifact" v-model="filter" :options="FILTERS" aria-label="筛选段落" />
+        <el-button v-if="artifact" type="danger" plain :disabled="busy" @click="remove">删除</el-button>
       </div>
       <template v-if="artifact">
-        <p class="hint">
-          {{ coverageText(artifact.coverage) }} · {{ artifact.sections.length }} 段中有 {{ ready }} 段可以放进报告。
-        </p>
-        <p v-if="!artifact.is_latest" class="hint">这是旧版本，只能查看。</p>
-        <p v-if="artifact.needs_regeneration" class="banner-err" role="alert">
-          这份文案由旧版本生成，无法确认模型读过哪些消息。它只能查看，不能编辑、批准、重写或放进报告，请到“生成”里重新生成整份。
-        </p>
-        <p v-else-if="!artifact.in_scope" class="banner-err">
-          这份文案的时间范围与当前数据集不同，不能放进报告。需要时请按当前范围重新生成。
-        </p>
-        <p v-if="artifact.captions_stale" class="banner-err">
-          写作时用到的图片说明已更新或清空，建议重新生成。
-        </p>
-        <div class="row" role="group" aria-label="筛选段落">
-          <button
-            v-for="f in FILTERS"
-            :key="f.id"
-            type="button"
-            :aria-pressed="filter === f.id"
-            :class="{ 'btn-primary': filter === f.id }"
-            @click="filter = f.id"
+        <p class="note">
+          {{ coverageText(artifact.coverage) }}。{{ artifact.sections.length }} 段中有 {{ ready }} 段可以放进报告。<template
+            v-if="!artifact.is_latest"
           >
-            {{ f.name }}
-          </button>
-        </div>
+            这是旧版本，只能查看。
+          </template>
+        </p>
+        <el-alert
+          v-if="artifact.needs_regeneration"
+          type="error"
+          show-icon
+          :closable="false"
+          title="这份文案由旧版本生成，无法确认模型读过哪些消息，所以只能查看。需要使用时，请到“生成”里重新生成整份。"
+        />
+        <el-alert
+          v-else-if="!artifact.in_scope"
+          type="warning"
+          show-icon
+          :closable="false"
+          title="这份文案的时间范围和当前数据集不同，不能放进报告。需要时请按当前范围重新生成。"
+        />
+        <el-alert v-if="artifact.captions_stale" type="warning" show-icon :closable="false" title="写作时用到的图片说明已经更新或清空，建议重新生成。" />
       </template>
-      <p v-if="error" class="banner-err" role="alert">{{ error }}</p>
-    </section>
+      <ErrorNotice :message="error" />
+    </div>
 
-    <section v-for="(g, gi) in groups" :key="gi" class="panel stack" :data-kind="g.kind">
-      <h3>{{ KIND_NAMES[g.kind] }}</h3>
+    <PageSection v-for="(g, gi) in groups" :key="gi" :title="KIND_NAMES[g.kind]" :data-kind="g.kind">
       <AiSectionView v-for="s in g.sections" :key="s.section_id" :section="s">
-        <template v-if="artifact?.is_latest && !artifact.needs_regeneration && editing !== s.section_id">
-          <div class="row">
-            <button
-              v-if="s.status === 'passed' && s.requires_human_review && s.review !== 'approved'"
-              type="button"
-              class="btn-primary"
-              :disabled="busy"
-              @click="review(s, 'approved')"
-            >
-              批准
-            </button>
-            <button
-              v-if="s.status === 'passed' && s.review !== 'rejected'"
-              type="button"
-              :disabled="busy"
-              @click="review(s, 'rejected')"
-            >
-              驳回
-            </button>
-            <button v-if="s.review === 'rejected'" type="button" :disabled="busy" @click="review(s, 'pending')">
-              撤销驳回
-            </button>
-            <button type="button" :disabled="busy" @click="edit(s)">编辑</button>
-            <button type="button" :disabled="busy" @click="regenerate(s)">重新生成这一段</button>
-          </div>
-        </template>
+        <div v-if="artifact?.is_latest && !artifact.needs_regeneration && editing !== s.section_id" class="cluster">
+          <el-button
+            v-if="s.status === 'passed' && s.requires_human_review && s.review !== 'approved'"
+            type="primary"
+            :disabled="busy"
+            @click="review(s, 'approved')"
+          >
+            批准
+          </el-button>
+          <el-button v-if="s.status === 'passed' && s.review !== 'rejected'" :disabled="busy" @click="review(s, 'rejected')">驳回</el-button>
+          <el-button v-if="s.review === 'rejected'" :disabled="busy" @click="review(s, 'pending')">撤销驳回</el-button>
+          <el-button :disabled="busy" @click="edit(s)">编辑</el-button>
+          <el-button :disabled="busy" @click="regenerate(s)">重新生成这一段</el-button>
+        </div>
         <form v-if="editing === s.section_id" class="stack editor" @submit.prevent="saveEdit(s)">
-          <label class="field">标题<input v-model="draft.title" maxlength="200"></label>
-          <label class="field">正文<textarea v-model="draft.text" rows="4" maxlength="4000" /></label>
+          <label class="labelled">标题<el-input v-model="draft.title" maxlength="200" /></label>
+          <label class="labelled">正文<el-input v-model="draft.text" type="textarea" :rows="4" maxlength="4000" /></label>
           <template v-if="s.kind === 'theatre'">
-            <div v-for="(line, i) in draft.lines" :key="i" class="row pair">
-              <label class="field side">角色 {{ i + 1 }}<input v-model="line.speaker"></label>
-              <label class="field main">台词 {{ i + 1 }}<textarea v-model="line.text" rows="1" /></label>
-              <button type="button" :aria-label="`删除第 ${i + 1} 句`" @click="draft.lines.splice(i, 1)">删除</button>
+            <div v-for="(line, i) in draft.lines" :key="i" class="pair">
+              <label class="labelled side">角色 {{ i + 1 }}<el-input v-model="line.speaker" /></label>
+              <label class="labelled main">台词 {{ i + 1 }}<el-input v-model="line.text" type="textarea" :rows="1" /></label>
+              <el-button :aria-label="`删除第 ${i + 1} 句`" @click="draft.lines.splice(i, 1)">删除</el-button>
             </div>
-            <div class="row">
-              <button type="button" @click="draft.lines.push({ speaker: '', text: '' })">添加一句</button>
-            </div>
+            <div><el-button @click="draft.lines.push({ speaker: '', text: '' })">添加一句</el-button></div>
           </template>
           <template v-else>
-            <label class="field">证据消息 ID（每行一个）<textarea v-model="draft.evidence" rows="3" /></label>
-            <div v-for="(q, i) in draft.quotes" :key="i" class="row pair">
-              <label class="field side">原话 {{ i + 1 }} 的消息 ID<input v-model="q.msg_id"></label>
-              <label class="field main">原话 {{ i + 1 }}<textarea v-model="q.text" rows="1" /></label>
-              <button type="button" :aria-label="`删除第 ${i + 1} 条原话`" @click="draft.quotes.splice(i, 1)">删除</button>
+            <label class="labelled">证据消息 ID（每行一个）<el-input v-model="draft.evidence" type="textarea" :rows="3" /></label>
+            <div v-for="(q, i) in draft.quotes" :key="i" class="pair">
+              <label class="labelled side">原话 {{ i + 1 }} 的消息 ID<el-input v-model="q.msg_id" /></label>
+              <label class="labelled main">原话 {{ i + 1 }}<el-input v-model="q.text" type="textarea" :rows="1" /></label>
+              <el-button :aria-label="`删除第 ${i + 1} 条原话`" @click="draft.quotes.splice(i, 1)">删除</el-button>
             </div>
-            <div class="row">
-              <button type="button" @click="draft.quotes.push({ msg_id: '', text: '' })">添加原话</button>
-            </div>
+            <div><el-button @click="draft.quotes.push({ msg_id: '', text: '' })">添加原话</el-button></div>
           </template>
-          <p class="hint">
-            花括号里的内容是成员和数字的占位，会自动换成当前名称和本地统计，请保留。直接写成员名字也会自动绑定。
+          <p class="note">
+            花括号里的内容代表成员和数字，会自动换成当前名称和本地统计，请保留。直接写成员名字也会自动对应。
           </p>
-          <div class="row">
-            <button type="submit" class="btn-primary" :disabled="busy">保存并重新核验</button>
-            <button type="button" @click="editing = null">放弃修改</button>
+          <div class="cluster">
+            <el-button native-type="submit" type="primary" :disabled="busy">保存并重新核验</el-button>
+            <el-button @click="editing = null">放弃修改</el-button>
           </div>
         </form>
       </AiSectionView>
-    </section>
+    </PageSection>
   </div>
 </template>
 
-<style scoped src="../../shared/ai/ai.css"></style>
 <style scoped>
-.row {
-  align-items: end;
+.pick {
+  width: 300px;
+}
+.pick--small {
+  width: 160px;
+}
+.editor {
+  padding: 16px;
+  border-radius: 8px;
+  background: var(--fill);
 }
 .pair {
-  flex-wrap: nowrap;
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
 }
 .side {
   flex: 0 1 220px;
 }
 .main {
   flex: 1 1 0;
-}
-.editor {
-  padding: 14px;
-  background: #f8fafc;
-  border-radius: 8px;
 }
 </style>

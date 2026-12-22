@@ -10,11 +10,15 @@
     "build": "vue-tsc --noEmit && vite build"
   },
   "dependencies": {
+    "@element-plus/icons-vue": "^2.3.2",
     "@qq-group-yearbook/recap-renderer": "workspace:*",
+    "@tanstack/vue-query": "^5.108.9",
     "cytoscape": "^3.35.1",
     "echarts": "^6.1.0",
+    "element-plus": "^2.14.10",
     "pinia": "^2.3.0",
     "vue": "^3.5.13",
-    "vue-draggable-plus": "^0.6.1"
+    "vue-draggable-plus": "^0.6.1",
+    "vue-router": "^4.6.5"
   }
 }

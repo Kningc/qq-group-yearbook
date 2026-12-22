@@ -1,6 +1,9 @@
 <script setup lang="ts">
+import { ElMessage } from "element-plus";
 import { computed, onMounted, reactive, ref } from "vue";
 import { api, type AiConfigResponse, type AiSlot, type AiSlotDto } from "../../shared/api/client";
+import ErrorNotice from "../../shared/components/ErrorNotice.vue";
+import PageSection from "../../shared/components/PageSection.vue";
 import { errorText } from "../../shared/labels";
 
 const emit = defineEmits<{ (e: "changed", config: AiConfigResponse): void }>();
@@ -21,10 +24,15 @@ const draft = reactive({} as Draft);
 const budget = ref(0);
 const busy = ref(false);
 const error = ref<string | null>(null);
-const notice = ref<string | null>(null);
 
 const slot = computed(() => config.value?.slots.find((s) => s.slot === active.value));
 const slotUse = computed(() => SLOTS.find((s) => s.id === active.value)?.use);
+
+/** An empty box means "do not send a temperature", which the API stores as null. */
+const temperature = computed({
+  get: () => draft.temperature ?? "",
+  set: (value: number | string) => (draft.temperature = typeof value === "number" ? value : null),
+});
 
 function fill(): void {
   const s = slot.value;
@@ -49,13 +57,12 @@ function fill(): void {
 async function act(call: () => Promise<unknown>, done: string, refill = false): Promise<void> {
   busy.value = true;
   error.value = null;
-  notice.value = null;
   try {
     await call();
     config.value = await api.getAiConfig();
     budget.value = config.value.max_budget_tokens;
     if (refill) fill();
-    notice.value = done || null;
+    if (done) ElMessage.success(done);
     emit("changed", config.value);
   } catch (err) {
     error.value = errorText(err);
@@ -66,7 +73,6 @@ async function act(call: () => Promise<unknown>, done: string, refill = false): 
 
 function choose(id: AiSlot): void {
   active.value = id;
-  notice.value = null;
   fill();
 }
 
@@ -81,9 +87,9 @@ function slotBody(clear = false) {
   };
 }
 
-const save = () => act(() => api.patchAiSlot(active.value, slotBody()), "已保存。", true);
+const save = () => act(() => api.patchAiSlot(active.value, slotBody()), "已保存", true);
 const clearKey = () =>
-  act(() => api.patchAiSlot(active.value, { clear_api_key: true }), "已删除密钥。", true);
+  act(() => api.patchAiSlot(active.value, { clear_api_key: true }), "已删除密钥", true);
 /** Copies address, model, and a key typed just now; a stored key can never be read back. */
 const saveAll = () =>
   act(async () => {
@@ -95,143 +101,120 @@ const saveAll = () =>
         own ? body : { base_url: body.base_url, model: body.model, api_key: body.api_key },
       );
     }
-  }, "已把地址、模型和刚填写的密钥用于全部五项。", true);
+  }, "已把地址、模型和刚填写的密钥用于全部五项", true);
 
 onMounted(() => act(async () => undefined, "", true));
 </script>
 
 <template>
-  <div class="stack">
-    <p v-if="error" class="banner-err" role="alert">{{ error }}</p>
-    <p v-if="notice" class="banner-ok" role="status">{{ notice }}</p>
+  <div class="page-stack">
+    <ErrorNotice :message="error" />
     <template v-if="config">
-      <section class="panel stack">
-        <label class="check">
-          <input
-            type="checkbox"
-            :checked="config.enabled"
-            :disabled="busy"
-            data-testid="ai-switch"
-            @change="act(() => api.patchAiConfig({ enabled: !config!.enabled }), '')"
-          >
-          <strong>开启 AI 功能</strong>
-        </label>
-        <p class="hint">
-          关闭时不会产生任何外部请求，统计和报告不受影响。开启后，每次发送前仍要先看内容再确认。
-        </p>
-        <div class="row">
-          <label class="field">
-            单个任务的 token 上限
-            <input v-model.number="budget" type="number" min="2000" step="1000">
+      <PageSection
+        title="开关和预算"
+        note="关闭时不会向外发送任何请求，统计和报告不受影响。开启后，每次发送前仍要先看内容再确认。"
+      >
+        <el-switch
+          :model-value="config.enabled"
+          :disabled="busy"
+          active-text="开启 AI 功能"
+          aria-label="开启 AI 功能"
+          data-testid="ai-switch"
+          @change="act(() => api.patchAiConfig({ enabled: !config!.enabled }), '')"
+        />
+        <div class="cluster cluster--end">
+          <label class="labelled">
+            单个任务最多用多少 token
+            <el-input-number v-model="budget" :min="2000" :step="1000" aria-label="单个任务的 token 上限" />
           </label>
-          <label class="field">
-            默认确认方式
-            <select
-              :value="config.default_confirm_mode"
-              @change="
-                act(
-                  () =>
-                    api.patchAiConfig({
-                      default_confirm_mode: ($event.target as HTMLSelectElement)
-                        .value as AiConfigResponse['default_confirm_mode'],
-                    }),
-                  '',
-                )
-              "
-            >
-              <option value="strict">逐批确认</option>
-              <option value="preauthorized">一次授权</option>
-            </select>
-          </label>
-          <button
-            type="button"
+          <el-button
             :disabled="busy || budget === config.max_budget_tokens"
-            @click="act(() => api.patchAiConfig({ max_budget_tokens: budget }), '已保存上限。')"
+            @click="act(() => api.patchAiConfig({ max_budget_tokens: budget }), '已保存上限')"
           >
             保存上限
-          </button>
-        </div>
-      </section>
-
-      <section class="panel stack">
-        <h3>模型</h3>
-        <div class="row" role="tablist" aria-label="模型用途">
-          <button
-            v-for="s in SLOTS"
-            :key="s.id"
-            type="button"
-            role="tab"
-            :aria-selected="active === s.id"
-            :class="{ 'btn-primary': active === s.id }"
-            @click="choose(s.id)"
-          >
-            {{ s.name }}{{ config.slots.find((c) => c.slot === s.id)?.configured ? "" : "（未配置）" }}
-          </button>
-        </div>
-        <p class="hint">{{ slotUse }}。支持 OpenAI 兼容接口，也可以填本机模型的地址。</p>
-        <form class="grid" autocomplete="off" @submit.prevent="save">
-          <label class="field wide">
-            服务地址
-            <input v-model="draft.base_url" type="url" placeholder="https://…/v1" required>
-          </label>
-          <label class="field">模型名称<input v-model="draft.model" required></label>
-          <label class="field">
-            密钥
-            <input
-              v-model="draft.key"
-              type="password"
-              autocomplete="new-password"
-              :placeholder="slot?.has_api_key ? `已保存 ${slot.key_mask}，留空不变` : '本机模型可不填'"
+          </el-button>
+          <label class="labelled">
+            默认确认方式
+            <el-select
+              :model-value="config.default_confirm_mode"
+              aria-label="默认确认方式"
+              class="mode"
+              @change="act(() => api.patchAiConfig({ default_confirm_mode: $event }), '')"
             >
+              <el-option value="strict" label="逐批确认" />
+              <el-option value="preauthorized" label="一次授权" />
+            </el-select>
           </label>
-          <label class="field">单批输入上限<input v-model.number="draft.max_input_tokens" type="number" min="1500"></label>
-          <label class="field">输出上限<input v-model.number="draft.max_output_tokens" type="number" min="100"></label>
-          <label class="field">超时（秒）<input v-model.number="draft.timeout_s" type="number" min="1"></label>
-          <label class="field">同时发送批数<input v-model.number="draft.concurrency" type="number" min="1" max="8"></label>
-          <label class="field">每百万输入 token 单价<input v-model.number="draft.input_price" type="number" min="0" step="any"></label>
-          <label class="field">每百万输出 token 单价<input v-model.number="draft.output_price" type="number" min="0" step="any"></label>
-          <label class="field">
-            温度（留空不发送）
-            <input v-model.number="draft.temperature" type="number" min="0" max="2" step="0.1">
-          </label>
-          <label class="field">
-            输出上限的参数名
-            <select v-model="draft.token_param">
-              <option value="max_tokens">max_tokens</option>
-              <option value="max_completion_tokens">max_completion_tokens</option>
-            </select>
-          </label>
-          <label class="check wide">
-            <input v-model="draft.json_mode" type="checkbox">
-            请求 JSON 输出格式（服务不支持时关闭）
-          </label>
-          <div class="row wide">
-            <button type="submit" class="btn-primary" :disabled="busy">保存这一项</button>
-            <button type="button" :disabled="busy || !draft.base_url || !draft.model" @click="saveAll">
-              用于全部五项
-            </button>
-            <button v-if="slot?.has_api_key" type="button" class="btn-danger" :disabled="busy" @click="clearKey">
-              删除密钥
-            </button>
+        </div>
+      </PageSection>
+
+      <PageSection title="模型" note="支持兼容 OpenAI 的接口，也可以填本机模型的地址。五种用途可以用不同的模型。">
+        <el-radio-group :model-value="active" aria-label="模型用途" @change="choose($event as AiSlot)">
+          <el-radio-button v-for="s in SLOTS" :key="s.id" :value="s.id">
+            {{ s.name }}{{ config.slots.find((c) => c.slot === s.id)?.configured ? "" : "（未配置）" }}
+          </el-radio-button>
+        </el-radio-group>
+        <p class="note">{{ slotUse }}。</p>
+        <form class="stack" autocomplete="off" @submit.prevent="save">
+          <div class="fields">
+            <label class="labelled wide">服务地址<el-input v-model="draft.base_url" type="url" placeholder="https://…/v1" required /></label>
+            <label class="labelled">模型名称<el-input v-model="draft.model" required /></label>
+            <label class="labelled">
+              密钥
+              <el-input
+                v-model="draft.key"
+                type="password"
+                autocomplete="new-password"
+                :placeholder="slot?.has_api_key ? `已保存 ${slot.key_mask}，留空不变` : '本机模型可不填'"
+              />
+            </label>
+          </div>
+          <el-collapse>
+            <el-collapse-item title="更多参数">
+              <div class="fields">
+                <label class="labelled">单批输入上限<el-input v-model.number="draft.max_input_tokens" type="number" min="1500" /></label>
+                <label class="labelled">输出上限<el-input v-model.number="draft.max_output_tokens" type="number" min="100" /></label>
+                <label class="labelled">超时（秒）<el-input v-model.number="draft.timeout_s" type="number" min="1" /></label>
+                <label class="labelled">同时发送批数<el-input v-model.number="draft.concurrency" type="number" min="1" max="8" /></label>
+                <label class="labelled">每百万输入 token 单价<el-input v-model.number="draft.input_price" type="number" min="0" step="any" /></label>
+                <label class="labelled">每百万输出 token 单价<el-input v-model.number="draft.output_price" type="number" min="0" step="any" /></label>
+                <label class="labelled">温度（留空不发送）<el-input v-model.number="temperature" type="number" min="0" max="2" step="0.1" /></label>
+                <label class="labelled">
+                  输出上限的参数名
+                  <el-select v-model="draft.token_param" aria-label="输出上限的参数名">
+                    <el-option value="max_tokens" label="max_tokens" />
+                    <el-option value="max_completion_tokens" label="max_completion_tokens" />
+                  </el-select>
+                </label>
+                <el-checkbox v-model="draft.json_mode" class="wide">请求 JSON 输出格式（服务不支持时关闭）</el-checkbox>
+              </div>
+            </el-collapse-item>
+          </el-collapse>
+          <div class="cluster">
+            <el-button native-type="submit" type="primary" :loading="busy">保存这一项</el-button>
+            <el-button :disabled="busy || !draft.base_url || !draft.model" @click="saveAll">用于全部五项</el-button>
+            <el-button v-if="slot?.has_api_key" type="danger" plain :disabled="busy" @click="clearKey">删除密钥</el-button>
           </div>
         </form>
-        <p class="hint">
+        <p class="note">
           密钥以明文存在本机数据目录的 secrets 文件里，只有当前系统用户能读，不进入数据库、报告或日志。换成别的服务地址时，旧密钥会自动删除。
         </p>
-      </section>
+      </PageSection>
     </template>
   </div>
 </template>
 
-<style scoped src="../../shared/ai/ai.css"></style>
 <style scoped>
-.grid {
+.fields {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 14px;
   align-items: end;
 }
 .wide {
   grid-column: 1 / -1;
+}
+.mode {
+  width: 140px;
 }
 </style>

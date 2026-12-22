@@ -1,0 +1,55 @@
+/*
+ * Theme for Element Plus plus the few tokens our own components use.
+ * The look follows a printed statistical yearbook: white pages, ink rules, large figures.
+ */
+:root {
+  color-scheme: light;
+
+  --ink: #17191e;
+  --ink-2: #4a505c;
+  --ink-3: #69707d;
+  --page: #ffffff;
+  --side: #f4f5f7;
+  --fill: #f6f7f9;
+  --line: #e4e6eb;
+  --accent: #1b5fb8;
+  --accent-soft: #eaf1fb;
+  --mark: #f47230;
+  --bar: #257de0;
+  --shadow-panel: 0 12px 40px rgb(23 25 30 / 16%);
+
+  --el-color-primary: #1b5fb8;
+  --el-color-primary-light-3: #4a83ca;
+  --el-color-primary-light-5: #8aafdc;
+  --el-color-primary-light-7: #bbd0eb;
+  --el-color-primary-light-8: #d1dff1;
+  --el-color-primary-light-9: #eaf1fb;
+  --el-color-primary-dark-2: #154c93;
+  --el-color-success: #1d7a4a;
+  --el-color-success-light-8: #cfe6da;
+  --el-color-success-light-9: #e9f5ee;
+  --el-color-warning: #8f5500;
+  --el-color-warning-light-8: #f7e2bd;
+  --el-color-warning-light-9: #fef5e4;
+  --el-color-danger: #b8322a;
+  --el-color-danger-light-3: #cd706a;
+  --el-color-danger-light-5: #dc9994;
+  --el-color-danger-light-7: #eac2bf;
+  --el-color-danger-light-8: #f1d6d4;
+  --el-color-danger-light-9: #fbeeed;
+  --el-color-danger-dark-2: #932822;
+  --el-color-info: #69707d;
+
+  --el-text-color-primary: var(--ink);
+  --el-text-color-regular: #2f343d;
+  --el-text-color-secondary: var(--ink-3);
+  --el-text-color-placeholder: #7b8290;
+  --el-border-color: #cfd3da;
+  --el-border-color-light: var(--line);
+  --el-border-color-lighter: var(--line);
+  --el-fill-color-light: var(--fill);
+  --el-border-radius-base: 6px;
+  --el-font-family:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB",
+    "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+}

@@ -1,7 +1,11 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { api, type DatasetDto, type DatasetHistoryResponse } from "../../shared/api/client";
+import ErrorNotice from "../../shared/components/ErrorNotice.vue";
 import ExportTimeBadge from "../../shared/components/ExportTimeBadge.vue";
+import PageSection from "../../shared/components/PageSection.vue";
+import StatRow from "../../shared/components/StatRow.vue";
+import StatTile from "../../shared/components/StatTile.vue";
 import { errorText, formatPercent } from "../../shared/labels";
 import { useWorkbenchStore } from "../../stores/workbench";
 
@@ -25,13 +29,20 @@ const groupName = computed(
 );
 
 const FUNNEL: { key: keyof DatasetHistoryResponse["counts"]; label: string }[] = [
-  { key: "input_record_count", label: "输入记录" },
-  { key: "parsed_record_count", label: "成功解析" },
-  { key: "duplicate_record_count", label: "重复记录" },
-  { key: "unique_message_count", label: "去重后消息" },
-  { key: "valid_message_count", label: "有效发言" },
-  { key: "analyzable_text_message_count", label: "可分析文本" },
+  { key: "input_record_count", label: "文件里的记录" },
+  { key: "parsed_record_count", label: "能读懂的" },
+  { key: "duplicate_record_count", label: "重复的" },
+  { key: "unique_message_count", label: "去重后的消息" },
+  { key: "valid_message_count", label: "发言" },
+  { key: "analyzable_text_message_count", label: "有文字的" },
 ];
+
+const COLUMNS = [
+  { key: "source_unique_count", label: "消息" },
+  { key: "exclusive_count", label: "只在这份" },
+  { key: "shared_count", label: "几份都有" },
+  { key: "effective_count", label: "采用这份" },
+] as const;
 
 function labelOf(importId: string): string {
   return store.imports.find((i) => i.import_id === importId)?.source_label ?? importId;
@@ -114,130 +125,76 @@ watch(selected, refresh, { deep: true });
 </script>
 
 <template>
-  <section class="panel" data-testid="merge-builder">
-    <h3>{{ editing ? `编辑数据集：${editing.name}` : "合并数据集" }}</h3>
-    <p class="hint">
-      只列出“{{ groupName }}”的导入，不同群的记录不能合并。重复的消息只计一次。
-    </p>
-    <ul class="picks">
-      <li v-for="imp in store.imports" :key="imp.import_id">
-        <label>
-          <input v-model="selected" type="checkbox" :value="imp.import_id">
-          <strong>{{ imp.source_label }}</strong>
-          <ExportTimeBadge :record="imp" :timezone="store.filters.timezone" />
-        </label>
-      </li>
-    </ul>
+  <PageSection
+    :title="editing ? `编辑数据集：${editing.name}` : '合并多份导入'"
+    :note="`把“${groupName}”的几份导出合成一个数据集，重复的消息只算一次。不同群的记录不能合并。`"
+    data-testid="merge-builder"
+  >
+    <el-checkbox-group v-model="selected" class="picks">
+      <el-checkbox v-for="imp in store.imports" :key="imp.import_id" :value="imp.import_id">
+        <strong class="breakable">{{ imp.source_label }}</strong>
+        <ExportTimeBadge :record="imp" :timezone="store.filters.timezone" />
+      </el-checkbox>
+    </el-checkbox-group>
 
-    <p v-if="loading" class="hint">正在计算合并结果…</p>
-    <div v-if="preview" data-testid="merge-preview">
-      <dl class="funnel">
-        <div v-for="step in FUNNEL" :key="step.key">
-          <dt>{{ step.label }}</dt>
-          <dd>{{ (preview.counts[step.key] ?? 0).toLocaleString() }}</dd>
-        </div>
-      </dl>
-      <p class="hint">
-        {{ preview.overlapped_message_count.toLocaleString() }} 条消息出现在多份导入中，重叠率
+    <el-skeleton v-if="loading" animated :rows="3" />
+    <div v-if="preview" class="stack" data-testid="merge-preview">
+      <StatRow>
+        <StatTile v-for="step in FUNNEL" :key="step.key" :label="step.label" :value="(preview.counts[step.key] ?? 0).toLocaleString()" />
+      </StatRow>
+      <p class="note">
+        {{ preview.overlapped_message_count.toLocaleString() }} 条消息出现在多份导入中，占
         {{ formatPercent(preview.overlap_rate) }}；其中
         {{ preview.conflict_message_count.toLocaleString() }} 条在各份导入里的内容不一致。
         <template v-if="preview.window_excluded_record_count">
           另有 {{ preview.window_excluded_record_count.toLocaleString() }}
-          条记录在数据集时间窗之外，未计入以上数字。
+          条记录在数据集时间范围之外，没有计入以上数字。
         </template>
       </p>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>导入</th>
-              <th>消息</th>
-              <th>独有</th>
-              <th>共有</th>
-              <th>采用版本</th>
-              <th>贡献占比</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="c in preview.contributions" :key="c.import_id">
-              <td>{{ labelOf(c.import_id) }}</td>
-              <td>{{ c.source_unique_count.toLocaleString() }}</td>
-              <td>{{ c.exclusive_count.toLocaleString() }}</td>
-              <td>{{ c.shared_count.toLocaleString() }}</td>
-              <td>{{ c.effective_count.toLocaleString() }}</td>
-              <td>{{ formatPercent(c.effective_share) }}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-      <ul v-if="preview.overlaps.length" class="overlaps">
-        <li v-for="o in preview.overlaps" :key="o.import_a + o.import_b">
-          {{ labelOf(o.import_a) }} 与 {{ labelOf(o.import_b) }}：共有
-          {{ o.shared_count.toLocaleString() }} 条，占前者 {{ formatPercent(o.share_of_a) }}、后者
-          {{ formatPercent(o.share_of_b) }}
-        </li>
-      </ul>
+      <el-table :data="preview.contributions" row-key="import_id">
+        <el-table-column label="导入" min-width="220">
+          <template #default="{ row }">{{ labelOf(row.import_id) }}</template>
+        </el-table-column>
+        <el-table-column v-for="c in COLUMNS" :key="c.key" :label="c.label" align="right" min-width="90">
+          <template #default="{ row }">{{ row[c.key].toLocaleString() }}</template>
+        </el-table-column>
+        <el-table-column label="占比" align="right" min-width="80">
+          <template #default="{ row }">{{ formatPercent(row.effective_share) }}</template>
+        </el-table-column>
+      </el-table>
+      <p v-for="o in preview.overlaps" :key="o.import_a + o.import_b" class="note">
+        {{ labelOf(o.import_a) }} 与 {{ labelOf(o.import_b) }}：共有 {{ o.shared_count.toLocaleString() }} 条，占前者
+        {{ formatPercent(o.share_of_a) }}、后者 {{ formatPercent(o.share_of_b) }}
+      </p>
     </div>
-    <p v-if="error" class="banner-err" role="alert">
-      {{ error }} <button type="button" @click="refresh">重试</button>
-    </p>
+    <ErrorNotice :message="error" :retry="refresh" />
 
-    <div class="save-row">
-      <input v-model="name" type="text" aria-label="数据集名称" placeholder="数据集名称（可留空）">
-      <button
-        type="button"
-        class="btn-primary"
-        :disabled="selected.length === 0 || saving || loading"
-        @click="save"
-      >
+    <div class="cluster">
+      <el-input v-model="name" aria-label="合并后的名称" placeholder="名称（可留空）" class="name" />
+      <el-button type="primary" :disabled="!selected.length || loading" :loading="saving" @click="save">
         {{ editing ? "保存修改" : `创建数据集（${selected.length}）` }}
-      </button>
-      <button v-if="editing" type="button" @click="emit('cancelEdit')">取消编辑</button>
+      </el-button>
+      <el-button v-if="editing" @click="emit('cancelEdit')">取消编辑</el-button>
     </div>
-  </section>
+  </PageSection>
 </template>
 
-<style scoped src="./imports.css"></style>
 <style scoped>
-.picks,
-.overlaps {
+.picks {
   display: grid;
-  gap: 6px;
-  margin: 0 0 12px;
-  padding: 0;
-  list-style: none;
-  font-size: 13px;
+  gap: 4px;
+  font-size: inherit;
 }
-.picks label {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
-  border-radius: 8px;
-  background: #f8fafc;
+.picks .el-checkbox {
+  height: auto;
+  min-height: 34px;
+  margin-right: 0;
+  white-space: normal;
 }
-.funnel {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
-  gap: 8px;
-  margin: 0 0 10px;
+.picks .time-badge {
+  margin-left: 10px;
 }
-.funnel dt {
-  font-size: 12px;
-  color: #64748b;
-}
-.funnel dd {
-  margin: 0;
-  font-size: 18px;
-  font-weight: 600;
-}
-.save-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.save-row input {
-  flex: 1 1 220px;
+.name {
+  width: 280px;
 }
 </style>

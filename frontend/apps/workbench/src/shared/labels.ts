@@ -36,8 +36,8 @@ export const FIELD_LABELS: Record<string, string> = {
 
 export const SCOPE_LABELS: Record<string, string> = {
   all: "全部互动",
-  human_only: "纯成员",
-  bot_human: "人机互动",
+  human_only: "只看成员之间",
+  bot_human: "只看人与机器人",
 };
 
 export const WEEKDAY_LABELS = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];

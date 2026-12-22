@@ -1,5 +1,5 @@
 import { defineStore } from "pinia";
-import { reactive, ref } from "vue";
+import { reactive, ref, shallowRef } from "vue";
 import {
   api,
   type CompareEvidenceRequest,
@@ -12,25 +12,44 @@ import {
   type MetricEnvelopeDto,
   type PresentedMessageDto,
 } from "../shared/api/client";
+import { queryClient } from "../shared/api/queryClient";
+import { errorText } from "../shared/labels";
 import { zonedDateEndMs, zonedDateStartMs } from "../shared/time";
 
-export type WorkbenchTab =
-  | "imports"
-  | "overview"
-  | "members"
-  | "network"
-  | "compare"
-  | "topics"
-  | "events"
-  | "media"
-  | "search"
-  | "governance"
-  | "studio"
-  | "ai"
-  | "qa";
+const PAGE_SIZE = 50;
+const FAR_FUTURE_MS = Date.UTC(2100, 0, 1);
+
+interface MessagePage {
+  total: number;
+  items: PresentedMessageDto[];
+}
+interface DrawerState {
+  open: boolean;
+  title: string;
+  loading: boolean;
+  loadingMore: boolean;
+  error: string | null;
+  /** The message everything else surrounds; null while the drawer shows a list. */
+  targetId: string | null;
+  messages: PresentedMessageDto[];
+  total: number;
+  highlight: string[];
+}
+const emptyDrawer = (): DrawerState => ({
+  open: false,
+  title: "",
+  loading: false,
+  loadingMore: false,
+  error: null,
+  targetId: null,
+  messages: [],
+  total: 0,
+  highlight: [],
+});
 
 export const useWorkbenchStore = defineStore("workbench", () => {
-  const activeTab = ref<WorkbenchTab>("overview");
+  /** True once the first load has finished, so an empty workbench differs from a loading one. */
+  const ready = ref(false);
   const groups = ref<GroupDto[]>([]);
   const activeGroupId = ref<string | null>(null);
   const imports = ref<ImportRecordDto[]>([]);
@@ -60,14 +79,10 @@ export const useWorkbenchStore = defineStore("workbench", () => {
     elemType: null,
   });
 
-  // Context / drilldown drawer state
-  const drawerOpen = ref(false);
-  const drawerTitle = ref("");
-  const drawerSubtitle = ref("");
-  const drawerLoading = ref(false);
-  const drawerError = ref<string | null>(null);
-  const drawerTargetMsgId = ref<string | null>(null);
-  const drawerMessages = ref<PresentedMessageDto[]>([]);
+  /** The panel that shows original messages. */
+  const drawer = reactive<DrawerState>(emptyDrawer());
+  const listBehind = shallowRef<DrawerState | null>(null);
+  let readMore: ((offset: number) => Promise<MessagePage>) | null = null;
 
   let metricsSeq = 0;
   let drawerSeq = 0;
@@ -94,19 +109,20 @@ export const useWorkbenchStore = defineStore("workbench", () => {
       if (gList.length > 0) {
         const targetGroup = activeGroupId.value ?? gList[0].group_id;
         await selectGroup(targetGroup);
-      } else {
-        activeTab.value = "imports";
       }
     } catch (err) {
-      error.value = err instanceof Error ? err.message : String(err);
+      error.value = errorText(err);
     } finally {
       loading.value = false;
+      ready.value = true;
     }
   }
 
   async function selectGroup(groupId: string): Promise<void> {
     const groupChanged = activeGroupId.value !== groupId;
     activeGroupId.value = groupId;
+    // Called after every import or dataset change too, so nothing read before is trusted.
+    void queryClient.invalidateQueries();
     if (groupChanged) {
       metrics.value = {};
       memberMap.value = {};
@@ -145,12 +161,8 @@ export const useWorkbenchStore = defineStore("workbench", () => {
       memberMap.value = {};
       filters.memberKey = null;
     }
-    drawerSeq += 1;
-    drawerOpen.value = false;
-    drawerLoading.value = false;
-    drawerError.value = null;
-    drawerMessages.value = [];
-    drawerTargetMsgId.value = null;
+    closeDrawer();
+    drawer.messages = [];
     await refreshMetrics();
   }
 
@@ -162,7 +174,11 @@ export const useWorkbenchStore = defineStore("workbench", () => {
     loading.value = true;
     error.value = null;
     try {
-      const resp = await api.getMetrics(targetDs, "all", activeFilterParams());
+      const params = activeFilterParams();
+      const resp = await queryClient.fetchQuery({
+        queryKey: ["metrics:all", targetDs, params],
+        queryFn: () => api.getMetrics(targetDs, "all", params),
+      });
       if (seq !== metricsSeq || activeDatasetId.value !== targetDs) return;
       metrics.value = resp.metrics;
       memberMap.value = resp.members;
@@ -173,12 +189,18 @@ export const useWorkbenchStore = defineStore("workbench", () => {
       }
     } catch (err) {
       if (seq !== metricsSeq || activeDatasetId.value !== targetDs) return;
-      error.value = err instanceof Error ? err.message : String(err);
+      error.value = errorText(err);
     } finally {
       if (seq === metricsSeq) {
         loading.value = false;
       }
     }
+  }
+
+  /** Read everything again after a change to names, bots, or the lexicon. */
+  async function reload(): Promise<void> {
+    void queryClient.invalidateQueries();
+    await refreshMetrics();
   }
 
   async function refreshJobs(): Promise<void> {
@@ -195,101 +217,159 @@ export const useWorkbenchStore = defineStore("workbench", () => {
     void refreshMetrics();
   }
 
-  async function openMessageContext(msgId: string, title = "消息上下文"): Promise<void> {
-    if (!activeDatasetId.value) return;
-    const seq = ++drawerSeq;
+  /** Show a list of messages. It replaces whatever the drawer held, including the way back. */
+  async function openList(
+    title: string,
+    fetchPage: (datasetId: string, offset: number) => Promise<MessagePage>,
+    highlight: string[] = [],
+  ): Promise<void> {
     const targetDs = activeDatasetId.value;
-    drawerOpen.value = true;
-    drawerTitle.value = title;
-    drawerSubtitle.value = `目标消息 ID: ${msgId}`;
-    drawerLoading.value = true;
-    drawerError.value = null;
-    drawerTargetMsgId.value = msgId;
+    if (!targetDs) return;
+    const seq = ++drawerSeq;
+    listBehind.value = null;
+    Object.assign(drawer, emptyDrawer(), { title, highlight, open: true, loading: true });
+    try {
+      const page = await fetchPage(targetDs, 0);
+      if (seq !== drawerSeq || activeDatasetId.value !== targetDs) return;
+      drawer.messages = page.items;
+      drawer.total = page.total;
+      readMore = (offset) => fetchPage(targetDs, offset);
+    } catch (err) {
+      if (seq !== drawerSeq || activeDatasetId.value !== targetDs) return;
+      drawer.error = errorText(err);
+    } finally {
+      if (seq === drawerSeq) drawer.loading = false;
+    }
+  }
+
+  async function loadMoreMessages(): Promise<void> {
+    if (!readMore || drawer.loadingMore) return;
+    const seq = drawerSeq;
+    drawer.loadingMore = true;
+    try {
+      const page = await readMore(drawer.messages.length);
+      if (seq === drawerSeq) drawer.messages = [...drawer.messages, ...page.items];
+    } catch (err) {
+      if (seq === drawerSeq) drawer.error = errorText(err);
+    } finally {
+      if (seq === drawerSeq) drawer.loadingMore = false;
+    }
+  }
+
+  /** Messages around one message. Opened from a list, that list stays one step behind. */
+  async function openMessageContext(msgId: string, title = "前后文"): Promise<void> {
+    const targetDs = activeDatasetId.value;
+    if (!targetDs) return;
+    const seq = ++drawerSeq;
+    if (!drawer.open) listBehind.value = null;
+    else if (drawer.targetId === null && drawer.messages.length) {
+      listBehind.value = { ...drawer, loading: false, loadingMore: false };
+    }
+    Object.assign(drawer, emptyDrawer(), { title, targetId: msgId, open: true, loading: true });
     try {
       const ctx = await api.getMessageContext(targetDs, msgId, 10, 10);
       if (seq !== drawerSeq || activeDatasetId.value !== targetDs) return;
-      drawerMessages.value = ctx.items;
+      drawer.messages = ctx.items;
     } catch (err) {
       if (seq !== drawerSeq || activeDatasetId.value !== targetDs) return;
-      drawerError.value = err instanceof Error ? err.message : String(err);
-      drawerMessages.value = [];
+      drawer.error = errorText(err);
     } finally {
-      if (seq === drawerSeq) {
-        drawerLoading.value = false;
-      }
+      if (seq === drawerSeq) drawer.loading = false;
     }
+  }
+
+  function backToList(): void {
+    if (!listBehind.value) return;
+    drawerSeq += 1;
+    Object.assign(drawer, listBehind.value);
+    listBehind.value = null;
   }
 
   async function openWindowDrilldown(
     title: string,
-    params: { start_ts_ms?: number; end_ts_ms?: number; member_keys?: string[] },
+    params: {
+      start_ts_ms?: number;
+      end_ts_ms?: number;
+      member_keys?: string[];
+      /** Messages containing these words, written the way the search page takes them. */
+      q?: string;
+      /** Show everyone and every type, for pages that ignore those two filters. */
+      everything?: boolean;
+    },
   ): Promise<void> {
-    if (!activeDatasetId.value) return;
-    const seq = ++drawerSeq;
-    const targetDs = activeDatasetId.value;
-    drawerOpen.value = true;
-    drawerTitle.value = title;
-    drawerSubtitle.value = "按时间或成员下钻原文（点击任意消息可展开前后文）";
-    drawerLoading.value = true;
-    drawerError.value = null;
-    drawerTargetMsgId.value = null;
-    try {
-      const active = activeFilterParams();
-      const res = await api.searchMessages(targetDs, {
-        start_ts_ms: params.start_ts_ms ?? active.start_ts_ms,
-        end_ts_ms: params.end_ts_ms ?? active.end_ts_ms,
-        member_keys: params.member_keys ?? active.member_keys,
-        elem_types: active.elem_types,
-        interaction_scope: active.interaction_scope,
-        limit: 60,
-        offset: 0,
-      });
-      if (seq !== drawerSeq || activeDatasetId.value !== targetDs) return;
-      drawerMessages.value = res.items;
-      drawerSubtitle.value = `共命中 ${res.total} 条，展示前 ${res.items.length} 条`;
-    } catch (err) {
-      if (seq !== drawerSeq || activeDatasetId.value !== targetDs) return;
-      drawerError.value = err instanceof Error ? err.message : String(err);
-      drawerMessages.value = [];
-    } finally {
-      if (seq === drawerSeq) {
-        drawerLoading.value = false;
-      }
-    }
+    const active = activeFilterParams();
+    await openList(
+      title,
+      (datasetId, offset) =>
+        api.searchMessages(datasetId, {
+          q: params.q,
+          start_ts_ms: params.start_ts_ms ?? active.start_ts_ms,
+          end_ts_ms: params.end_ts_ms ?? active.end_ts_ms,
+          member_keys: params.member_keys ?? (params.everything ? undefined : active.member_keys),
+          elem_types: params.everything ? undefined : active.elem_types,
+          interaction_scope: active.interaction_scope,
+          limit: PAGE_SIZE,
+          offset,
+        }),
+      params.q ? [params.q] : [],
+    );
   }
 
   /** Open the exact original messages behind one reported comparison number. */
   async function openEvidence(title: string, body: CompareEvidenceRequest): Promise<void> {
     if (activeDatasetId.value !== body.dataset_id) return;
-    const seq = ++drawerSeq;
-    drawerOpen.value = true;
-    drawerTitle.value = title;
-    drawerSubtitle.value = "";
-    drawerLoading.value = true;
-    drawerError.value = null;
-    drawerTargetMsgId.value = null;
-    try {
-      const res = await api.listCompareEvidence({ ...body, limit: 100, offset: 0 });
-      if (seq !== drawerSeq || activeDatasetId.value !== body.dataset_id) return;
-      drawerMessages.value = res.items;
-      drawerSubtitle.value = `共 ${res.total} 条，展示前 ${res.items.length} 条`;
-    } catch (err) {
-      if (seq !== drawerSeq || activeDatasetId.value !== body.dataset_id) return;
-      drawerError.value = err instanceof Error ? err.message : String(err);
-      drawerMessages.value = [];
-    } finally {
-      if (seq === drawerSeq) drawerLoading.value = false;
-    }
+    await openList(
+      title,
+      (_datasetId, offset) => api.listCompareEvidence({ ...body, limit: PAGE_SIZE, offset }),
+      body.term ? [body.term] : [],
+    );
+  }
+
+  /**
+   * Open every message that a statistic counted under the current filters: those using a term, or
+   * sent in one hour or on one weekday. The message type filter is the one thing it cannot apply.
+   */
+  async function openCounted(
+    title: string,
+    selector: Pick<CompareEvidenceRequest, "term" | "hour" | "weekday">,
+    range: { start_ts_ms: number; end_ts_ms: number } | null = null,
+  ): Promise<void> {
+    if (!activeDatasetId.value) return;
+    const active = activeFilterParams();
+    await openEvidence(title, {
+      dataset_id: activeDatasetId.value,
+      // The server limits an open range to the dataset itself.
+      start_ts_ms: Math.max(range?.start_ts_ms ?? 0, active.start_ts_ms ?? 0),
+      end_ts_ms: Math.min(range?.end_ts_ms ?? FAR_FUTURE_MS, active.end_ts_ms ?? FAR_FUTURE_MS),
+      interaction_scope: active.interaction_scope as CompareEvidenceRequest["interaction_scope"],
+      timezone: active.timezone,
+      member_key: filters.memberKey ?? undefined,
+      ...selector,
+    });
+  }
+
+  /** Open a few known messages as a list. */
+  async function openMessages(title: string, ids: string[], highlight: string[] = []): Promise<void> {
+    await openList(
+      title,
+      async (datasetId) => {
+        const found = await Promise.all(ids.map((id) => api.getMessageContext(datasetId, id, 0, 0)));
+        const items = found.flatMap((c) => c.items);
+        return { total: items.length, items };
+      },
+      highlight,
+    );
   }
 
   function closeDrawer(): void {
     drawerSeq += 1;
-    drawerOpen.value = false;
-    drawerLoading.value = false;
+    listBehind.value = null;
+    drawer.open = false;
+    drawer.loading = false;
   }
 
   return {
-    activeTab,
+    ready,
     groups,
     activeGroupId,
     imports,
@@ -302,23 +382,23 @@ export const useWorkbenchStore = defineStore("workbench", () => {
     loading,
     error,
     filters,
-    drawerOpen,
-    drawerTitle,
-    drawerSubtitle,
-    drawerLoading,
-    drawerError,
-    drawerTargetMsgId,
-    drawerMessages,
     activeFilterParams,
     bootstrap,
     selectGroup,
     selectDataset,
     refreshMetrics,
+    reload,
     refreshJobs,
     resetFilters,
+    drawer,
+    listBehind,
     openMessageContext,
     openWindowDrilldown,
     openEvidence,
+    openCounted,
+    openMessages,
+    loadMoreMessages,
+    backToList,
     closeDrawer,
   };
 });

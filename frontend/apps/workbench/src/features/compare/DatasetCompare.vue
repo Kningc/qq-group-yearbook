@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { api, type CompareDatasetsResponse, type DatasetDto } from "../../shared/api/client";
-import { errorText, formatNumber, formatPercent, SCOPE_LABELS } from "../../shared/labels";
+import ErrorNotice from "../../shared/components/ErrorNotice.vue";
+import PageSection from "../../shared/components/PageSection.vue";
+import { errorText, formatNumber, formatPercent } from "../../shared/labels";
 import { useWorkbenchStore } from "../../stores/workbench";
 import ComparabilityChecks from "./ComparabilityChecks.vue";
 import { toCompareScope } from "./evidence";
@@ -36,6 +38,23 @@ const CONCENTRATION = [
   { key: "top10_share", name: "前 10 人占比" },
   { key: "pareto_member_share", name: "贡献 80% 发言所需的人数占比" },
 ] as const;
+
+/** The two sides line by line; group totals only, never a member. */
+const summary = computed(() => {
+  const res = result.value;
+  if (!res) return [];
+  const row = (name: string, text: (s: CompareDatasetsResponse["side_a"]) => string) => ({
+    name,
+    a: text(res.side_a),
+    b: text(res.side_b),
+  });
+  return [
+    row("数据集", (s) => s.dataset_name),
+    row("时间范围", (s) => `${s.first_date ?? "无"} 至 ${s.last_date ?? "无"}（${s.span_days} 天）`),
+    ...CONCENTRATION.map((c) => row(c.name, (s) => formatPercent(s.concentration[c.key]))),
+    row("发言集中度（基尼系数）", (s) => formatNumber(s.concentration.gini, 3)),
+  ];
+});
 
 async function loadCatalog(): Promise<void> {
   error.value = null;
@@ -105,138 +124,63 @@ void loadCatalog();
 </script>
 
 <template>
-  <div class="stack">
-    <section class="panel">
-      <h3>选择两份数据集</h3>
-      <div class="isolation" data-testid="isolation">
-        <strong>成员身份严格隔离</strong>
-        只对比群级汇总，不匹配、不合并两侧的成员，也不展示成员名单或原文。
-      </div>
-      <p class="hint">
-        当前范围：{{ SCOPE_LABELS[toCompareScope(store.filters.interactionScope)] }}，时区
-        {{ store.filters.timezone }}。
-      </p>
-      <div class="controls">
-        <label>
+  <div class="page-stack">
+    <PageSection title="选两份数据集">
+      <el-alert type="info" :closable="false" show-icon data-testid="isolation" title="两边的成员互相隔离：只比较群的汇总数字，不匹配成员，也不显示名单和原文。" />
+      <div class="cluster cluster--end">
+        <label class="labelled">
           数据集 A
-          <select v-model="datasetA" data-testid="dataset-a">
-            <optgroup v-for="g in catalog" :key="g.group_id" :label="g.group_name">
-              <option v-for="d in g.datasets" :key="d.dataset_id" :value="d.dataset_id">
-                {{ d.name }}
-              </option>
-            </optgroup>
-          </select>
+          <el-select v-model="datasetA" aria-label="数据集 A" class="pick">
+            <el-option-group v-for="g in catalog" :key="g.group_id" :label="g.group_name">
+              <el-option v-for="d in g.datasets" :key="d.dataset_id" :value="d.dataset_id" :label="d.name" />
+            </el-option-group>
+          </el-select>
         </label>
-        <label>
+        <label class="labelled">
           数据集 B
-          <select v-model="datasetB" data-testid="dataset-b">
-            <optgroup v-for="g in catalog" :key="g.group_id" :label="g.group_name">
-              <option v-for="d in g.datasets" :key="d.dataset_id" :value="d.dataset_id">
-                {{ d.name }}
-              </option>
-            </optgroup>
-          </select>
+          <el-select v-model="datasetB" aria-label="数据集 B" class="pick">
+            <el-option-group v-for="g in catalog" :key="g.group_id" :label="g.group_name">
+              <el-option v-for="d in g.datasets" :key="d.dataset_id" :value="d.dataset_id" :label="d.name" />
+            </el-option-group>
+          </el-select>
         </label>
       </div>
-      <p v-if="loading" class="hint status" role="status">正在读取…</p>
-      <p v-else-if="!error && !ready" class="hint status">
+      <p v-if="!loading && !error && !ready" class="note">
         {{ all.length < 2 ? "至少需要两份数据集才能对比。" : "请选择两份不同的数据集。" }}
       </p>
-    </section>
+    </PageSection>
 
-    <p v-if="error" class="banner-err" role="alert">
-      {{ error }} <button type="button" @click="retry">重试</button>
-    </p>
+    <ErrorNotice :message="error" :retry="retry" />
+    <el-skeleton v-if="loading && !result" animated :rows="8" />
 
     <template v-if="result">
-      <section class="panel" data-testid="sides">
-        <h3>{{ result.same_group ? "同一个群的两份数据集" : "两个不同的群" }}</h3>
-        <p v-if="result.same_group" class="hint">
-          共有 {{ result.shared_import_count }} 份导入、{{
-            (result.shared_message_count ?? 0).toLocaleString()
-          }}
-          条消息，时间重叠 {{ result.overlap_days }} 天。
-        </p>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr><th>项目</th><th>{{ nameA }}</th><th>{{ nameB }}</th></tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td>数据集</td>
-                <td>{{ result.side_a.dataset_name }}</td>
-                <td>{{ result.side_b.dataset_name }}</td>
-              </tr>
-              <tr>
-                <td>时间范围</td>
-                <td>
-                  {{ result.side_a.first_date ?? "无" }} 至 {{ result.side_a.last_date ?? "无" }}（{{
-                    result.side_a.span_days
-                  }}
-                  天）
-                </td>
-                <td>
-                  {{ result.side_b.first_date ?? "无" }} 至 {{ result.side_b.last_date ?? "无" }}（{{
-                    result.side_b.span_days
-                  }}
-                  天）
-                </td>
-              </tr>
-              <tr v-for="c in CONCENTRATION" :key="c.key">
-                <td>{{ c.name }}</td>
-                <td>{{ formatPercent(result.side_a.concentration[c.key]) }}</td>
-                <td>{{ formatPercent(result.side_b.concentration[c.key]) }}</td>
-              </tr>
-              <tr>
-                <td>发言集中度（基尼系数）</td>
-                <td>{{ formatNumber(result.side_a.concentration.gini, 3) }}</td>
-                <td>{{ formatNumber(result.side_b.concentration.gini, 3) }}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
+      <PageSection
+        :title="result.same_group ? '同一个群的两份数据集' : '两个不同的群'"
+        :note="
+          result.same_group
+            ? `共有 ${result.shared_import_count} 份导入、${(result.shared_message_count ?? 0).toLocaleString()} 条消息，时间重叠 ${result.overlap_days} 天。`
+            : null
+        "
+        data-testid="sides"
+      >
+        <el-table :data="summary">
+          <el-table-column prop="name" label="项目" min-width="180" />
+          <el-table-column prop="a" :label="nameA" min-width="200" />
+          <el-table-column prop="b" :label="nameB" min-width="200" />
+        </el-table>
+      </PageSection>
       <ComparabilityChecks :checks="result.checks" label-a="A" label-b="B" />
-      <MetricDeltas
-        :metrics="result.metrics"
-        :composition="result.composition"
-        label-a="A"
-        label-b="B"
-      />
-      <div class="grid-2">
-        <RhythmCompare
-          title="24 小时节奏"
-          axis="hour"
-          measure="share"
-          :data="result.hours"
-          label-a="A"
-          label-b="B"
-        />
-        <RhythmCompare
-          title="星期节奏"
-          axis="weekday"
-          measure="share"
-          :data="result.weekdays"
-          label-a="A"
-          label-b="B"
-        />
+      <MetricDeltas :metrics="result.metrics" :composition="result.composition" label-a="A" label-b="B" />
+      <div class="columns">
+        <RhythmCompare title="一天里的分布" axis="hour" measure="share" :data="result.hours" label-a="A" label-b="B" />
+        <RhythmCompare title="一周里的分布" axis="weekday" measure="share" :data="result.weekdays" label-a="A" label-b="B" />
       </div>
     </template>
   </div>
 </template>
 
-<style scoped src="./compare.css"></style>
 <style scoped>
-.isolation {
-  margin-bottom: 12px;
-  padding: 10px 12px;
-  border-radius: 8px;
-  background: #f0fdfa;
-  color: #115e59;
-  font-size: 13px;
-}
-.status {
-  margin: 12px 0 0;
+.pick {
+  width: 300px;
 }
 </style>

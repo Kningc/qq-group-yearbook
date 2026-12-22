@@ -1,57 +1,33 @@
 <script setup lang="ts">
+/** Says why a figure is missing. A figure that is simply there needs no badge. */
 import type { AvailabilityStatus } from "../api/client";
 
-defineProps<{
-  status: AvailabilityStatus | string;
-  reason?: string | null;
-}>();
+defineProps<{ status: AvailabilityStatus | string; reason?: string | null }>();
 
 const LABELS: Record<string, string> = {
   OK: "可用",
-  VALID_ZERO: "真实为零 (0)",
-  MISSING_FIELD: "源字段缺失",
-  INSUFFICIENT_SAMPLE: "样本量不足",
+  VALID_ZERO: "确实为 0",
+  MISSING_FIELD: "导出文件缺少这项数据",
+  INSUFFICIENT_SAMPLE: "数据太少，暂不下结论",
   NOT_APPLICABLE: "当前范围不适用",
-  NOT_COMPUTED: "未计算",
+  NOT_COMPUTED: "还没有计算",
 };
 </script>
 
 <template>
-  <span class="avail-pill" :data-status="status">
-    <strong>{{ LABELS[status] ?? status }}</strong>
-    <span v-if="reason" class="avail-pill__reason">· {{ reason }}</span>
-  </span>
+  <p v-if="status !== 'OK'" class="availability" :data-status="status">
+    <strong>{{ LABELS[status] ?? status }}</strong><template v-if="reason">：{{ reason }}</template>
+  </p>
 </template>
 
 <style scoped>
-.avail-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  padding: 3px 9px;
-  border-radius: 999px;
-  background: #f1f5f9;
-  color: #334155;
+.availability {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: 13px;
 }
-.avail-pill[data-status="OK"] {
-  background: #dcfce7;
-  color: #166534;
-}
-.avail-pill[data-status="VALID_ZERO"] {
-  background: #e0f2fe;
-  color: #075985;
-}
-.avail-pill[data-status="MISSING_FIELD"] {
-  background: #fef3c7;
-  color: #92400e;
-}
-.avail-pill[data-status="INSUFFICIENT_SAMPLE"] {
-  background: #ffedd5;
-  color: #9a3412;
-}
-.avail-pill__reason {
-  font-weight: 400;
-  opacity: 0.9;
+.availability strong {
+  color: var(--ink-2);
+  font-weight: 600;
 }
 </style>

@@ -1,5 +1,5 @@
 /** Runs the production build against a real API process that holds synthetic data only. */
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
@@ -104,4 +104,36 @@ export async function openWorkbench(
 
 export function check(name: string, value: unknown): void {
   expect(value, name).toBeTruthy();
+}
+
+/** Open a page from the side menu. */
+export async function goTo(page: Page, name: string): Promise<void> {
+  await page.getByRole("navigation", { name: "主导航" }).getByRole("link", { name, exact: true }).click();
+}
+
+/** Choose an option of a drop-down list by part of its text. */
+export async function pick(page: Page, scope: Page | Locator, label: string, option: string): Promise<void> {
+  // The chosen text lies over the input, so the click goes to the box around both.
+  await scope.locator(".el-select", { has: page.getByRole("combobox", { name: label, exact: true }) }).click();
+  await page.locator(".el-select-dropdown__item:visible", { hasText: option }).first().click();
+}
+
+/** Tick or untick a checkbox through its visible label. */
+export async function toggle(scope: Page | Locator, label: string | RegExp): Promise<void> {
+  await scope.locator(".el-checkbox", { hasText: label }).first().click();
+}
+
+/** Answer the confirmation box that guards an action which cannot be undone. */
+export async function confirmBox(page: Page, answer: string): Promise<void> {
+  await page.locator(".el-message-box").getByRole("button", { name: answer, exact: true }).click();
+}
+
+/** Tables measure themselves again after a resize, so wait for the layout to settle. */
+export async function checkNoSidewaysScroll(page: Page): Promise<void> {
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth), {
+      message: "the page does not scroll sideways",
+      timeout: 4_000,
+    })
+    .toBeLessThanOrEqual(0);
 }

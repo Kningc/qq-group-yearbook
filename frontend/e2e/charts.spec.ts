@@ -1,6 +1,6 @@
 // Only the chart types in use are bundled, so every page that has charts is opened and checked.
 import { test } from "@playwright/test";
-import { check, openWorkbench, startSeedServer, type SeedServer } from "./support/workbench";
+import { check, goTo, openWorkbench, startSeedServer, type SeedServer } from "./support/workbench";
 
 let server: SeedServer;
 test.beforeAll(async () => {
@@ -8,14 +8,14 @@ test.beforeAll(async () => {
 });
 test.afterAll(() => server?.stop());
 
-test("heatmap, bar, line, and pie are drawn", async ({ page }) => {
+test("heatmap, bar, and line charts are drawn", async ({ page }) => {
   const traffic = await openWorkbench(page, server, /CANARY_REMARK/);
   for (const [view, charts] of [
-    ["概览与节奏", 2],
-    ["媒体与表情", 1],
-    ["话题、词库与记忆", 1],
+    ["概览", 2],
+    ["话题与词库", 1],
+    ["对比", 2],
   ] as const) {
-    await page.getByRole("button", { name: new RegExp(`^${view}`) }).click();
+    await goTo(page, view);
     const boxes = page.locator(".echart-box");
     await boxes.nth(charts - 1).locator("canvas").first().waitFor();
     await page.waitForTimeout(1200); // entry animation

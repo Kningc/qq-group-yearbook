@@ -6,11 +6,9 @@ import {
   BarChart,
   HeatmapChart,
   LineChart,
-  PieChart,
   type BarSeriesOption,
   type HeatmapSeriesOption,
   type LineSeriesOption,
-  type PieSeriesOption,
 } from "echarts/charts";
 import {
   GridComponent,
@@ -29,7 +27,6 @@ use([
   BarChart,
   HeatmapChart,
   LineChart,
-  PieChart,
   GridComponent,
   LegendComponent,
   TooltipComponent,
@@ -41,7 +38,6 @@ export type ChartOption = ComposeOption<
   | BarSeriesOption
   | HeatmapSeriesOption
   | LineSeriesOption
-  | PieSeriesOption
   | GridComponentOption
   | LegendComponentOption
   | TooltipComponentOption

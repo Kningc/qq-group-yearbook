@@ -16,89 +16,91 @@ const props = defineProps<{ section: AiSectionDto }>();
 const store = useWorkbenchStore();
 const show = computed(() => props.section.display as unknown as Display);
 
-const status = computed<{ tone: string; text: string }>(() => {
+const status = computed<{ tone: "success" | "warning" | "danger"; text: string }>(() => {
   const s = props.section;
-  if (s.status === "unknown") return { tone: "warn", text: "证据不足，未作判断" };
-  if (s.status === "blocked") return { tone: "bad", text: "未通过核验" };
-  if (s.review === "rejected") return { tone: "bad", text: "已驳回" };
-  if (!s.requires_human_review) return { tone: "ok", text: "已通过核验" };
+  if (s.status === "unknown") return { tone: "warning", text: "证据不足，未作判断" };
+  if (s.status === "blocked") return { tone: "danger", text: "未通过核验" };
+  if (s.review === "rejected") return { tone: "danger", text: "已驳回" };
+  if (!s.requires_human_review) return { tone: "success", text: "已通过核验" };
   return s.review === "approved"
-    ? { tone: "ok", text: "已人工批准" }
-    : { tone: "warn", text: "待人工复核" };
+    ? { tone: "success", text: "已人工批准" }
+    : { tone: "warning", text: "待人工复核" };
 });
 </script>
 
 <template>
   <article class="section" :data-status="section.status" :data-kind="section.kind">
-    <div class="row">
-      <h4 v-if="show.title || show.subject">
+    <div class="cluster">
+      <h3 v-if="show.title || show.subject" class="subhead">
         {{ show.title }}<span v-if="show.subject" class="subject">{{ show.subject }}</span>
-      </h4>
-      <span class="tag" :data-tone="status.tone">{{ status.text }}</span>
-      <span v-if="section.evidence_tier === 'ai_creative'" class="tag">AI 创作</span>
-      <span v-if="section.edited" class="tag">人工编辑过</span>
-      <slot name="actions" />
+      </h3>
+      <el-tag :type="status.tone" disable-transitions>{{ status.text }}</el-tag>
+      <el-tag v-if="section.evidence_tier === 'ai_creative'" type="info" disable-transitions>AI 创作</el-tag>
+      <el-tag v-if="section.edited" type="info" disable-transitions>人工编辑过</el-tag>
     </div>
     <p v-if="section.status !== 'unknown'" class="text">{{ show.text }}</p>
     <blockquote v-for="(q, i) in show.quotes" :key="i">
       {{ q.text }}<cite v-if="q.sender">{{ q.sender }}</cite>
     </blockquote>
     <div v-if="show.lines.length" class="lines">
-      <p class="hint">以下台词全部虚构</p>
+      <p class="note">以下台词全部虚构</p>
       <p v-for="(line, i) in show.lines" :key="i"><strong>{{ line.speaker }}</strong> {{ line.text }}</p>
     </div>
     <ul v-if="section.issues.length" class="issues">
-      <li v-for="(issue, i) in section.issues" :key="i" :data-blocking="issue.blocking">
-        {{ issue.message }}
-      </li>
+      <li v-for="(issue, i) in section.issues" :key="i" :data-blocking="issue.blocking">{{ issue.message }}</li>
     </ul>
-    <div v-if="section.evidence_ids.length" class="row evidence">
-      <span class="hint">证据</span>
-      <button
+    <div v-if="section.evidence_ids.length" class="cluster evidence">
+      <span class="note">证据</span>
+      <el-button
         v-for="(id, i) in section.evidence_ids"
         :key="id"
-        type="button"
-        class="link"
+        link
+        type="primary"
+        class="evidence__link"
         :title="id"
         @click="store.openMessageContext(id, 'AI 文案的证据')"
       >
         {{ section.evidence_labels[i] ?? id }}
-      </button>
+      </el-button>
     </div>
     <slot />
   </article>
 </template>
 
-<style scoped src="./ai.css"></style>
 <style scoped>
 .section {
   display: grid;
-  gap: 8px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
   min-width: 0;
   overflow-wrap: anywhere;
 }
+.section + .section {
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
 .text,
-.lines p {
+.lines p:not(.note) {
+  max-width: 72ch;
   margin: 0;
-  font-size: 14px;
-  line-height: 1.7;
+  font-size: 15px;
+  line-height: 1.75;
 }
 .subject {
   margin-left: 8px;
+  color: var(--ink-3);
   font-weight: 400;
-  color: #64748b;
 }
 blockquote {
   margin: 0;
-  padding: 6px 12px;
-  background: #f1f5f9;
+  padding: 8px 14px;
   border-radius: 6px;
-  font-size: 13px;
+  background: var(--fill);
 }
 cite {
   margin-left: 10px;
+  color: var(--ink-3);
   font-style: normal;
-  color: #64748b;
 }
 .lines {
   display: grid;
@@ -107,21 +109,12 @@ cite {
 .issues {
   margin: 0;
   padding-left: 18px;
-  font-size: 13px;
-  color: #92400e;
+  color: var(--el-color-warning);
 }
 .issues [data-blocking="true"] {
-  color: #b91c1c;
+  color: var(--el-color-danger);
 }
 .evidence {
-  gap: 4px 8px;
-}
-.link {
-  min-height: 26px;
-  padding: 2px 8px;
-  border: 0;
-  background: transparent;
-  color: #0f766e;
-  text-decoration: underline;
+  gap: 2px 12px;
 }
 </style>

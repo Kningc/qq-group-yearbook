@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
 import { api, type ConflictAuditResponse, type DatasetDto } from "../../shared/api/client";
+import ErrorNotice from "../../shared/components/ErrorNotice.vue";
 import { errorText, FIELD_LABELS } from "../../shared/labels";
 import { formatTs } from "../../shared/time";
 import { useWorkbenchStore } from "../../stores/workbench";
@@ -12,10 +13,10 @@ const emit = defineEmits<{ (e: "close"): void }>();
 
 const PAGE = 50;
 const TABS: { id: Category; label: string; hint: string }[] = [
-  { id: "message_fact", label: "消息事实冲突", hint: "同一条消息在各份导入中的内容互相矛盾，例如后来被撤回。" },
-  { id: "field_completion", label: "字段补全", hint: "一份导入缺少的字段在另一份中存在，内容并不矛盾。" },
-  { id: "identity_observation", label: "身份观测", hint: "同一成员在各份导入中的名片、昵称或头衔不同。" },
-  { id: "media_path", label: "媒体路径", hint: "同一个媒体文件在各份导入中的保存位置或下载地址不同。" },
+  { id: "message_fact", label: "内容不一致", hint: "同一条消息在各份导入中的内容互相矛盾，例如后来被撤回。" },
+  { id: "field_completion", label: "互相补全", hint: "一份导入缺少的字段在另一份中存在，内容并不矛盾。" },
+  { id: "identity_observation", label: "名片和头衔", hint: "同一成员在各份导入中的名片、昵称或头衔不同。" },
+  { id: "media_path", label: "图片位置", hint: "同一个媒体文件在各份导入中的保存位置或下载地址不同。" },
 ];
 const MESSAGE_FIELDS: Record<string, string> = {
   is_recalled: "撤回状态",
@@ -88,172 +89,88 @@ onMounted(() => load());
 </script>
 
 <template>
-  <aside class="audit-backdrop" @click.self="emit('close')" @keydown.esc="emit('close')">
-    <div class="audit" role="dialog" aria-modal="true" aria-label="导入差异审计">
-      <header>
-        <div>
-          <h3>导入差异审计</h3>
-          <p class="hint">{{ dataset.name }} · {{ dataset.import_ids.length }} 份导入</p>
-        </div>
-        <button type="button" @click="emit('close')">关闭</button>
-      </header>
-      <div class="tabs" role="tablist">
-        <button
-          v-for="t in TABS"
-          :key="t.id"
-          type="button"
-          role="tab"
-          :aria-selected="category === t.id"
-          :class="{ 'btn-primary': category === t.id }"
-          @click="select(t.id)"
-        >
-          {{ t.label }} {{ data ? (data.totals[t.id] ?? 0).toLocaleString() : "" }}
-        </button>
-      </div>
-      <div class="body">
-        <p class="hint">{{ activeHint }}</p>
-        <p v-if="error" class="banner-err" role="alert">
-          {{ error }} <button type="button" @click="load()">重试</button>
+  <el-drawer
+    :model-value="true"
+    title="导入差异"
+    size="min(720px, 96vw)"
+    append-to-body
+    class="audit"
+    @close="emit('close')"
+  >
+    <div class="stack">
+      <p class="note">{{ dataset.name }}，由 {{ dataset.import_ids.length }} 份导入组成</p>
+      <el-tabs :model-value="category" @tab-change="select($event as Category)">
+        <el-tab-pane v-for="t in TABS" :key="t.id" :name="t.id" :label="`${t.label} ${data ? (data.totals[t.id] ?? 0).toLocaleString() : ''}`" />
+      </el-tabs>
+      <p class="note">{{ activeHint }}</p>
+      <ErrorNotice v-if="error" :message="error" :retry="() => load()" />
+      <el-empty v-else-if="!loading && data && shown === 0" description="没有这类差异" />
+
+      <article v-for="m in data?.messages ?? []" :key="m.msg_id" class="item">
+        <p class="note">
+          {{ formatTs(m.ts_ms, store.filters.timezone) }}<template v-if="m.contradicting_fields.length">，不一致：{{ fieldNames(m.contradicting_fields) }}</template><template
+            v-if="m.completing_fields.length"
+          >
+            ，补全：{{ fieldNames(m.completing_fields) }}
+          </template>
         </p>
-        <p v-else-if="!loading && data && shown === 0" class="hint">没有这类差异。</p>
-
-        <article v-for="m in data?.messages ?? []" :key="m.msg_id" class="card">
-          <p class="meta">
-            {{ formatTs(m.ts_ms, store.filters.timezone) }}
-            <span v-if="m.contradicting_fields.length">
-              · 不一致：{{ fieldNames(m.contradicting_fields) }}
-            </span>
-            <span v-if="m.completing_fields.length">
-              · 补全：{{ fieldNames(m.completing_fields) }}
-            </span>
+        <div v-for="v in m.variants" :key="v.variant_hash" class="variant" :class="{ 'variant--active': v.is_effective }">
+          <p class="note">
+            <el-tag v-if="v.is_effective" size="small" disable-transitions>当前采用</el-tag>
+            {{ v.import_ids.map(importLabel).join("、") }}
           </p>
-          <div
-            v-for="v in m.variants"
-            :key="v.variant_hash"
-            class="variant"
-            :class="{ 'variant--active': v.is_effective }"
-          >
-            <p class="meta">
-              <strong v-if="v.is_effective">当前采用</strong>
-              <span>{{ v.import_ids.map(importLabel).join("、") }}</span>
-            </p>
-            <p class="text">
-              {{ v.sender_display_name }}：{{
-                v.is_recalled ? "[已撤回]" : v.rendered_text || "[非文本消息]"
-              }}
-            </p>
-          </div>
-          <p class="meta">裁决依据：{{ m.decision_text }}</p>
-          <button
-            v-if="store.activeDatasetId === dataset.dataset_id"
-            type="button"
-            @click="store.openMessageContext(m.msg_id, '差异消息的前后文')"
-          >
-            查看前后文
-          </button>
-        </article>
-
-        <article
-          v-for="i in data?.identities ?? []"
-          :key="i.member_key + i.field_type"
-          class="card"
-        >
-          <p class="text"><strong>{{ i.display_name }}</strong> · {{ FIELD_LABELS[i.field_type] }}</p>
-          <p v-for="(vals, imp) in i.values_by_import" :key="imp" class="text">
-            <span class="meta">{{ importLabel(String(imp)) }}</span>
-            {{ vals.length ? vals.join(" / ") : "（空）" }}
+          <p class="text">
+            {{ v.sender_display_name }}：{{ v.is_recalled ? "[已撤回]" : v.rendered_text || "[非文本消息]" }}
           </p>
-        </article>
+        </div>
+        <p class="note">这样选的原因：{{ m.decision_text }}</p>
+        <div v-if="store.activeDatasetId === dataset.dataset_id">
+          <el-button link type="primary" @click="store.openMessageContext(m.msg_id)">前后文</el-button>
+        </div>
+      </article>
 
-        <article v-for="p in data?.media_paths ?? []" :key="p.md5" class="card">
-          <code>{{ p.md5 }}</code>
-          <p v-for="(paths, imp) in p.paths_by_import" :key="imp" class="text">
-            <span class="meta">
-              {{ importLabel(String(imp)) }} · {{
-                p.available_by_import[imp] ? "本地文件可用" : "本地文件缺失"
-              }}
-            </span>
-            {{ paths.join("、") }}
-          </p>
-        </article>
+      <article v-for="i in data?.identities ?? []" :key="i.member_key + i.field_type" class="item">
+        <p class="text"><strong>{{ i.display_name }}</strong> 的{{ FIELD_LABELS[i.field_type] }}</p>
+        <p v-for="(vals, imp) in i.values_by_import" :key="imp" class="text">
+          <span class="note">{{ importLabel(String(imp)) }}</span> {{ vals.length ? vals.join(" / ") : "（空）" }}
+        </p>
+      </article>
 
-        <p v-if="loading" class="hint">正在读取差异…</p>
-        <button v-else-if="data && shown < data.total" type="button" @click="load(shown)">
-          再显示 {{ Math.min(PAGE, data.total - shown) }} 条
-        </button>
+      <article v-for="p in data?.media_paths ?? []" :key="p.md5" class="item">
+        <code>{{ p.md5 }}</code>
+        <p v-for="(paths, imp) in p.paths_by_import" :key="imp" class="text">
+          <span class="note">
+            {{ importLabel(String(imp)) }}，{{ p.available_by_import[imp] ? "本地有文件" : "本地没有文件" }}
+          </span>
+          {{ paths.join("、") }}
+        </p>
+      </article>
+
+      <el-skeleton v-if="loading" animated :rows="4" />
+      <div v-else-if="data && shown < data.total">
+        <el-button @click="load(shown)">再显示 {{ Math.min(PAGE, data.total - shown) }} 条</el-button>
       </div>
     </div>
-  </aside>
+  </el-drawer>
 </template>
 
-<style scoped src="./imports.css"></style>
 <style scoped>
-.audit-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 50;
-  display: flex;
-  justify-content: flex-end;
-  background: rgba(15, 23, 42, 0.36);
-}
-.audit {
-  display: flex;
-  flex-direction: column;
-  width: min(680px, 96vw);
-  height: 100%;
-  background: #fff;
-}
-.audit header {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  padding: 16px 18px 0;
-}
-.tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding: 0 18px 12px;
-  border-bottom: 1px solid #e2e8f0;
-}
-.body {
-  display: grid;
-  gap: 10px;
-  align-content: start;
-  justify-items: start;
-  overflow-y: auto;
-  padding: 14px 18px;
-}
-.card {
+.item {
   display: grid;
   gap: 6px;
-  width: 100%;
-  justify-items: start;
-  padding: 12px;
-  border: 1px solid #e2e8f0;
-  border-radius: 10px;
-  font-size: 13px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
 }
 .variant {
-  width: 100%;
-  padding: 8px 10px;
-  border-radius: 8px;
-  background: #f8fafc;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: var(--fill);
 }
 .variant--active {
-  background: #f0fdfa;
-  box-shadow: inset 0 0 0 1px #0f766e;
-}
-.meta {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 0;
-  font-size: 12px;
-  color: #64748b;
+  background: var(--accent-soft);
 }
 .text {
-  margin: 2px 0 0;
+  margin: 0;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }

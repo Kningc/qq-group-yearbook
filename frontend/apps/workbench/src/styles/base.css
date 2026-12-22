@@ -1,0 +1,157 @@
+/* Layout helpers shared by every page. Controls come from Element Plus. */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--ink);
+  font: 14px/1.6 var(--el-font-family);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Spacing */
+.page-stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 44px;
+}
+.stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+.columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(460px, 100%), 1fr));
+  gap: 44px 40px;
+  align-items: start;
+}
+.cluster {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.cluster--between {
+  justify-content: space-between;
+}
+.cluster--end {
+  align-items: flex-end;
+}
+
+/* Text */
+.note {
+  margin: 0;
+  max-width: 96ch;
+  color: var(--ink-3);
+  font-size: 13px;
+}
+.subhead {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+.figure {
+  font-variant-numeric: tabular-nums;
+}
+.breakable {
+  overflow-wrap: anywhere;
+}
+.plain-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.plain-list--ruled > li {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.plain-list--ruled > li:last-child {
+  border-bottom: 0;
+}
+
+/* A label above one control, for toolbars that are not full forms. */
+.labelled {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+
+/* Element Plus adjustments that apply everywhere */
+.el-button + .el-button {
+  margin-left: 0;
+}
+.el-table {
+  --el-table-header-text-color: var(--ink-3);
+  --el-table-row-hover-bg-color: var(--fill);
+  --el-table-border-color: var(--line);
+  --el-table-current-row-bg-color: var(--accent-soft);
+  font-variant-numeric: tabular-nums;
+}
+.el-table th.el-table__cell {
+  font-weight: 500;
+  font-size: 13px;
+}
+.el-table .cell {
+  padding: 0 10px;
+  word-break: normal;
+  overflow-wrap: anywhere;
+}
+.el-table .el-table__cell:first-child .cell {
+  padding-left: 2px;
+}
+.el-tabs__header {
+  margin-bottom: 0;
+}
+/* The section below starts with its own rule, so a second line would only double it. */
+.el-tabs__nav-wrap::after {
+  display: none;
+}
+.el-tabs__item {
+  font-size: 15px;
+}
+.el-alert {
+  align-items: flex-start;
+}
+.el-form-item__label {
+  color: var(--ink-2);
+}
+.el-overlay {
+  --el-overlay-color-lighter: rgb(23 25 30 / 40%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* A list on the left and the chosen item on the right */
+.list-detail {
+  display: grid;
+  grid-template-columns: minmax(240px, 320px) minmax(0, 1fr);
+  gap: 32px;
+  align-items: start;
+}
+.list-detail > :first-child {
+  position: sticky;
+  top: 20px;
+}
+@media (max-width: 960px) {
+  .list-detail {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .list-detail > :first-child {
+    position: static;
+  }
+}

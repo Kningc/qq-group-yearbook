@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { reactive, ref } from "vue";
-import MemberPicker from "./MemberPicker.vue";
+import { computed, reactive, ref } from "vue";
 import { api, type AiConfigResponse, type AiJobResponse } from "../../shared/api/client";
-import { errorText, SCOPE_LABELS } from "../../shared/labels";
+import ErrorNotice from "../../shared/components/ErrorNotice.vue";
+import PageSection from "../../shared/components/PageSection.vue";
+import { errorText } from "../../shared/labels";
 import { useWorkbenchStore } from "../../stores/workbench";
 
 const props = defineProps<{ config: AiConfigResponse }>();
@@ -29,6 +30,7 @@ const story = reactive({
 });
 const modules = ref<string[]>(["group-overview"]);
 const member = ref("");
+const people = computed(() => store.members.filter((m) => !m.is_bot_confirmed));
 const busy = ref<string | null>(null);
 const error = ref<string | null>(null);
 
@@ -73,105 +75,86 @@ async function preview(kind: "story" | "cards" | "person"): Promise<void> {
 </script>
 
 <template>
-  <div class="stack">
-    <p v-if="error" class="banner-err" role="alert">{{ error }}</p>
-    <p class="hint">
-      范围：整个数据集，{{ SCOPE_LABELS[store.filters.interactionScope] ?? "全部互动" }}。要放进报告，互动范围须与报告相同。顶部的日期、成员和类型筛选不影响这里。
-    </p>
-    <section class="panel stack">
-      <div>
-        <h3>深度叙事</h3>
-        <p class="hint">
-          挑选完整的对话片段分期阅读，再合并成群史、大事记、梗史、人物志和名场面。预算放不下时减少片段，不会切断对话。
-        </p>
+  <div class="page-stack">
+    <div class="stack">
+      <ErrorNotice :message="error" />
+      <p class="note">使用整个数据集。文案要放进报告时，上面的互动范围要和报告相同。</p>
+    </div>
+    <PageSection
+      title="深度叙事"
+      note="挑出完整的对话片段分期阅读，再合并成群史、大事记、梗史、人物志和名场面。预算不够时会少读几段，不会把一段对话切断。"
+    >
+      <div class="cluster">
+        <el-checkbox v-model="story.awards">颁奖典礼</el-checkbox>
+        <el-checkbox v-model="story.theatre">虚构小剧场</el-checkbox>
+        <el-checkbox v-model="story.captions">附上已有的图片说明</el-checkbox>
       </div>
-      <div class="row">
-        <label class="check"><input v-model="story.awards" type="checkbox">颁奖典礼</label>
-        <label class="check"><input v-model="story.theatre" type="checkbox">虚构小剧场</label>
-        <label class="check"><input v-model="story.captions" type="checkbox">附上已有的图片说明</label>
-      </div>
-      <div v-if="story.theatre" class="row">
-        <label class="field">
+      <div v-if="story.theatre" class="cluster cluster--end">
+        <label class="labelled">
           小剧场风格
-          <select v-model="story.style">
-            <option value="campus">校园社团</option>
-            <option value="fantasy">异世界酒馆</option>
-            <option value="mecha">近未来机库</option>
-            <option value="custom">自定义世界观</option>
-          </select>
+          <el-select v-model="story.style" aria-label="小剧场风格" class="pick">
+            <el-option value="campus" label="校园社团" />
+            <el-option value="fantasy" label="异世界酒馆" />
+            <el-option value="mecha" label="近未来机库" />
+            <el-option value="custom" label="自己写一个世界观" />
+          </el-select>
         </label>
-        <label v-if="story.style === 'custom'" class="field world">
+        <label v-if="story.style === 'custom'" class="labelled world">
           世界观
-          <input v-model="story.world" maxlength="300" placeholder="例如：海边灯塔里的值夜人">
+          <el-input v-model="story.world" maxlength="300" placeholder="例如：海边灯塔里的值夜人" />
         </label>
       </div>
-      <div class="row">
-        <label class="field">
-          确认方式
-          <select v-model="story.confirm">
-            <option value="strict">逐批确认，汇总前再确认一次</option>
-            <option value="preauthorized">一次授权，在预算内自动完成</option>
-          </select>
-        </label>
-        <button
-          type="button"
-          class="btn-primary"
+      <el-radio-group v-model="story.confirm" aria-label="确认方式" class="confirm">
+        <el-radio value="strict">每一批都给我看过再发，汇总前再确认一次</el-radio>
+        <el-radio value="preauthorized">一次授权，在预算内自动完成</el-radio>
+      </el-radio-group>
+      <div>
+        <el-button
+          type="primary"
+          :loading="busy === 'story'"
           :disabled="busy !== null || (story.theatre && story.style === 'custom' && !story.world.trim())"
           @click="preview('story')"
         >
-          {{ busy === "story" ? "正在挑选片段…" : "预览要发送的内容" }}
-        </button>
+          预览要发送的内容
+        </el-button>
       </div>
-    </section>
+    </PageSection>
 
-    <section class="panel stack">
-      <div>
-        <h3>卡片短评</h3>
-        <p class="hint">每张卡写一两句短评，第一张卡附一句海报结语。只发送统计摘要，不发送聊天原文。</p>
-      </div>
-      <div class="row">
-        <label v-for="m in MODULES" :key="m.id" class="check">
-          <input v-model="modules" type="checkbox" :value="m.id">{{ m.name }}
-        </label>
-      </div>
-      <div class="row">
-        <button
-          type="button"
-          class="btn-primary"
-          :disabled="busy !== null || !modules.length"
-          @click="preview('cards')"
-        >
-          {{ busy === "cards" ? "正在准备…" : "预览要发送的内容" }}
-        </button>
-      </div>
-    </section>
+    <div class="columns">
+      <PageSection title="卡片短评" note="每张卡写一两句，第一张卡附一句海报结语。只发送统计数字，不发送聊天原文。">
+        <el-checkbox-group v-model="modules" class="cluster">
+          <el-checkbox v-for="m in MODULES" :key="m.id" :value="m.id">{{ m.name }}</el-checkbox>
+        </el-checkbox-group>
+        <div>
+          <el-button type="primary" :loading="busy === 'cards'" :disabled="busy !== null || !modules.length" @click="preview('cards')">
+            预览要发送的内容
+          </el-button>
+        </div>
+      </PageSection>
 
-    <section class="panel stack">
-      <div>
-        <h3>个人短评</h3>
-        <p class="hint">用于个人回顾和个人海报。该成员的有效发言要达到 30 条，写完必须人工复核。</p>
-      </div>
-      <div class="row">
-        <MemberPicker v-model="member" :members="store.members" />
-        <button
-          type="button"
-          class="btn-primary"
-          :disabled="busy !== null || !member"
-          @click="preview('person')"
-        >
-          {{ busy === "person" ? "正在准备…" : "预览要发送的内容" }}
-        </button>
-      </div>
-    </section>
+      <PageSection title="个人短评" note="用在个人回顾和个人海报里。本人至少要有 30 条发言，写完必须由你复核。">
+        <div class="cluster">
+          <el-select v-model="member" filterable placeholder="选择成员" aria-label="成员" class="pick">
+            <el-option v-for="m in people" :key="m.member_key" :value="m.member_key" :label="m.display_name" />
+          </el-select>
+          <el-button type="primary" :loading="busy === 'person'" :disabled="busy !== null || !member" @click="preview('person')">
+            预览要发送的内容
+          </el-button>
+        </div>
+      </PageSection>
+    </div>
   </div>
 </template>
 
-<style scoped src="../../shared/ai/ai.css"></style>
 <style scoped>
-.row {
-  align-items: end;
+.pick {
+  width: 200px;
 }
 .world {
   flex: 1 1 260px;
+}
+.confirm {
+  flex-direction: column;
+  align-items: flex-start;
 }
 </style>

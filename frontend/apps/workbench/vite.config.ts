@@ -11,18 +11,21 @@ export default defineConfig({
     },
   },
   build: {
+    // Loaded from this computer, so the component library may ship as one file.
+    chunkSizeWarningLimit: 1_100,
     rollupOptions: {
       output: {
         manualChunks(id) {
           if (id.includes("node_modules")) {
+            // pnpm repeats peer names in its folder names, so only the package itself counts.
+            const pkg = id.slice(id.lastIndexOf("node_modules/") + "node_modules/".length);
             // tslib belongs with zrender, or the two chunks would import each other.
-            if (id.includes("zrender") || id.includes("tslib")) return "vendor-zrender";
-            if (id.includes("echarts")) return "vendor-echarts";
-            if (id.includes("cytoscape")) return "vendor-cytoscape";
-            if (id.includes("vue-draggable-plus") || id.includes("sortablejs")) {
-              return "vendor-draggable";
-            }
-            if (id.includes("vue") || id.includes("pinia")) return "vendor-vue";
+            if (/^(zrender|tslib)\//.test(pkg)) return "vendor-zrender";
+            if (pkg.startsWith("echarts/")) return "vendor-echarts";
+            if (pkg.startsWith("cytoscape")) return "vendor-cytoscape";
+            if (/^(vue-draggable-plus|sortablejs)\//.test(pkg)) return "vendor-draggable";
+            if (/^(vue|@vue|vue-router|pinia|vue-demi|@tanstack)\//.test(pkg)) return "vendor-vue";
+            return "vendor-element";
           }
           if (id.includes("packages/recap-renderer")) {
             return "recap-renderer";

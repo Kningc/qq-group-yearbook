@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref, watch } from "vue";
+import { useRouter } from "vue-router";
 import AiPreviewDialog from "../../shared/ai/AiPreviewDialog.vue";
 import {
   api,
@@ -7,6 +8,8 @@ import {
   type AiConfigResponse,
   type AiJobResponse,
 } from "../../shared/api/client";
+import ErrorNotice from "../../shared/components/ErrorNotice.vue";
+import { useTabQuery } from "../../shared/composables/useTabQuery";
 import { errorText } from "../../shared/labels";
 import { useWorkbenchStore } from "../../stores/workbench";
 import AiGeneratePanel from "./AiGeneratePanel.vue";
@@ -24,7 +27,8 @@ const TABS = [
 ] as const;
 
 const store = useWorkbenchStore();
-const tab = ref<(typeof TABS)[number]["id"]>("generate");
+const router = useRouter();
+const tab = useTabQuery(TABS.map((t) => t.id));
 const config = ref<AiConfigResponse | null>(null);
 const jobs = ref<AiJobResponse[]>([]);
 const artifacts = ref<AiArtifactDto[]>([]);
@@ -102,34 +106,23 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="stack">
-    <div class="row" role="tablist" aria-label="AI 叙事">
-      <button
-        v-for="t in TABS"
-        :key="t.id"
-        type="button"
-        role="tab"
-        :aria-selected="tab === t.id"
-        :class="{ 'btn-primary': tab === t.id }"
-        @click="tab = t.id"
-      >
-        {{ t.name }}
-      </button>
-    </div>
-    <p v-if="error" class="banner-err" role="alert">{{ error }}</p>
+  <div class="ai">
+    <el-tabs v-model="tab">
+      <el-tab-pane v-for="t in TABS" :key="t.id" :name="t.id" :label="t.name" />
+    </el-tabs>
+    <ErrorNotice :message="error" />
 
     <AiSettingsPanel v-if="tab === 'settings'" @changed="config = $event" />
-    <p v-else-if="!store.activeDatasetId" class="panel hint">请先选择数据集。</p>
+    <el-empty v-else-if="!store.activeDatasetId" description="还没有可以使用的数据集">
+      <el-button type="primary" @click="router.push({ name: 'imports' })">去导入聊天记录</el-button>
+    </el-empty>
     <template v-else-if="config">
-      <section v-if="tab === 'generate' && !config.enabled" class="panel stack" data-testid="ai-off">
-        <h3>AI 功能未开启</h3>
-        <p class="hint">
-          统计、工作台和离线报告都不需要 AI。想要群史、短评、颁奖或小剧场时，再填写自己的模型服务并开启。
+      <el-empty v-if="tab === 'generate' && !config.enabled" description="AI 功能没有开启" data-testid="ai-off">
+        <p class="note off">
+          统计、分析和离线报告都不需要 AI。想要群史、短评、颁奖或小剧场时，再填写自己的模型服务并开启。
         </p>
-        <div class="row">
-          <button type="button" class="btn-primary" @click="tab = 'settings'">去设置</button>
-        </div>
-      </section>
+        <el-button type="primary" @click="tab = 'settings'">去设置</el-button>
+      </el-empty>
       <AiGeneratePanel v-else-if="tab === 'generate'" :config="config" @preview="dialog = $event" />
       <AiJobList
         v-else-if="tab === 'jobs'"
@@ -166,4 +159,13 @@ onBeforeUnmount(() => {
   </div>
 </template>
 
-<style scoped src="../../shared/ai/ai.css"></style>
+<style scoped>
+.ai {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 28px;
+}
+.off {
+  margin: 0 auto 16px;
+}
+</style>

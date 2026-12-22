@@ -1,325 +1,135 @@
 <script setup lang="ts">
-import { ref, watch } from "vue";
-import { api, type DatasetSearchResponse } from "../../shared/api/client";
-import MemberName from "../../shared/components/MemberName.vue";
+import { computed, reactive, ref, watch } from "vue";
+import { api } from "../../shared/api/client";
+import ErrorNotice from "../../shared/components/ErrorNotice.vue";
+import MessageItem from "../../shared/components/MessageItem.vue";
+import { useDatasetQuery } from "../../shared/composables/useDatasetQuery";
 import { useWorkbenchStore } from "../../stores/workbench";
 
-const store = useWorkbenchStore();
+const PAGE_SIZE = 50;
+const CONDITIONS = [
+  { key: "has_image", label: "图片", yes: "带图片", no: "不带图片" },
+  { key: "has_reply", label: "引用", yes: "引用了别人", no: "没有引用" },
+  { key: "has_file", label: "文件", yes: "带文件", no: null },
+] as const;
+type Choice = "yes" | "no" | undefined;
 
-const query = ref("");
-const hasImage = ref<boolean | null>(null);
-const hasReply = ref<boolean | null>(null);
-const hasFile = ref<boolean | null>(null);
-const loading = ref(false);
-const error = ref<string | null>(null);
-const result = ref<DatasetSearchResponse | null>(null);
-const offset = ref(0);
-const limit = 50;
-let searchSeq = 0;
+const store = useWorkbenchStore();
+const typed = ref("");
+const page = ref(1);
+/** The words last searched for; null until the first search. */
+const query = ref<string | null>(null);
+const choices = reactive<Record<(typeof CONDITIONS)[number]["key"], Choice>>({
+  has_image: undefined,
+  has_reply: undefined,
+  has_file: undefined,
+});
+const flag = (choice: Choice) => (choice ? choice === "yes" : null);
+
+/** Everything that decides which messages match; the page number starts over when it changes. */
+const criteria = computed(() => {
+  const f = store.activeFilterParams();
+  return {
+    q: query.value ?? "",
+    member_keys: f.member_keys,
+    start_ts_ms: f.start_ts_ms,
+    end_ts_ms: f.end_ts_ms,
+    elem_types: f.elem_types,
+    interaction_scope: f.interaction_scope,
+    has_image: flag(choices.has_image),
+    has_reply: flag(choices.has_reply),
+    has_file: flag(choices.has_file),
+  };
+});
+const { data, busy, error, reload } = useDatasetQuery(
+  "search",
+  () => ({ ...criteria.value, limit: PAGE_SIZE, offset: (page.value - 1) * PAGE_SIZE }),
+  api.searchMessages,
+  { enabled: () => query.value !== null },
+);
+const result = computed(() => (query.value === null ? null : (data.value ?? null)));
+const words = computed(() => result.value?.query_plan.map((t) => t.raw) ?? []);
 
 watch(
-  () => store.activeDatasetId,
-  () => {
-    searchSeq += 1;
-    result.value = null;
-    error.value = null;
-    loading.value = false;
-    offset.value = 0;
-  },
+  () => JSON.stringify(criteria.value),
+  () => (page.value = 1),
+  { flush: "sync" },
 );
-
-async function runSearch(resetOffset = true): Promise<void> {
-  if (!store.activeDatasetId) return;
-  if (resetOffset) offset.value = 0;
-  const seq = ++searchSeq;
-  const targetDatasetId = store.activeDatasetId;
-  loading.value = true;
-  error.value = null;
-  try {
-    const f = store.activeFilterParams();
-    const resp = await api.searchMessages(targetDatasetId, {
-      q: query.value,
-      member_keys: f.member_keys,
-      start_ts_ms: f.start_ts_ms,
-      end_ts_ms: f.end_ts_ms,
-      elem_types: f.elem_types,
-      has_image: hasImage.value,
-      has_reply: hasReply.value,
-      has_file: hasFile.value,
-      interaction_scope: f.interaction_scope,
-      limit,
-      offset: offset.value,
-    });
-    if (seq !== searchSeq || store.activeDatasetId !== targetDatasetId) return;
-    result.value = resp;
-  } catch (err) {
-    if (seq !== searchSeq || store.activeDatasetId !== targetDatasetId) return;
-    error.value = err instanceof Error ? err.message : String(err);
-  } finally {
-    if (seq === searchSeq) {
-      loading.value = false;
-    }
-  }
-}
-
-function nextPage(): void {
-  offset.value += limit;
-  void runSearch(false);
-}
-
-function prevPage(): void {
-  offset.value = Math.max(0, offset.value - limit);
-  void runSearch(false);
-}
-
-function memberFor(mk: string, fallbackName: string) {
-  return (
-    store.memberMap[mk] ?? {
-      member_key: mk,
-      display_name: fallbackName,
-      latest_title: null,
-      is_bot_confirmed: false,
-    }
-  );
-}
-
-function formatTs(tsMs: number): string {
-  return new Date(tsMs).toLocaleString("zh-CN", {
-    timeZone: store.filters.timezone,
-    hour12: false,
-  });
-}
+watch(page, () => window.scrollTo?.({ top: 0 }));
+watch(
+  () => store.activeDatasetId,
+  () => (query.value = null),
+  { flush: "sync" },
+);
 </script>
 
 <template>
-  <div v-if="!store.activeDatasetId" class="empty">请先选择数据集。</div>
-  <div v-else class="view-stack">
-    <section class="panel">
-      <h2>全文检索</h2>
-      <p class="hint">
-        多个词用空格隔开，会找同时包含它们的消息。单个字、Emoji（如 👨‍👩‍👧‍👦）和标点都可以搜，不区分大小写和全半角。
-      </p>
-
-      <form class="search-form" @submit.prevent="runSearch(true)">
-        <input
-          v-model="query"
-          type="text"
-          class="search-input"
-          placeholder="输入关键词，支持多词组合（如：传播 👨‍👩‍👧‍👦、???、表情包、AND）"
+  <div class="stack results">
+    <form class="stack" @submit.prevent="query = typed.trim()">
+      <div class="cluster">
+        <el-input
+          v-model="typed"
+          size="large"
+          clearable
+          class="words"
+          placeholder="关键词，多个词用空格隔开"
+          aria-label="关键词"
+        />
+        <el-button native-type="submit" type="primary" size="large" :loading="busy">搜索</el-button>
+      </div>
+      <div class="cluster">
+        <el-select
+          v-for="c in CONDITIONS"
+          :key="c.key"
+          v-model="choices[c.key]"
+          clearable
+          :placeholder="`${c.label}不限`"
+          :aria-label="c.label"
+          class="condition"
         >
-        <button type="submit" class="btn-primary" :disabled="loading">
-          {{ loading ? "检索中…" : "检索" }}
-        </button>
-      </form>
-
-      <div class="sub-filters">
-        <label>
-          含图：
-          <select v-model="hasImage">
-            <option :value="null">不限</option>
-            <option :value="true">仅含图</option>
-            <option :value="false">不含图</option>
-          </select>
-        </label>
-        <label>
-          含引用：
-          <select v-model="hasReply">
-            <option :value="null">不限</option>
-            <option :value="true">仅引用回复</option>
-            <option :value="false">无引用</option>
-          </select>
-        </label>
-        <label>
-          含文件：
-          <select v-model="hasFile">
-            <option :value="null">不限</option>
-            <option :value="true">仅含文件</option>
-          </select>
-        </label>
+          <el-option value="yes" :label="c.yes" />
+          <el-option v-if="c.no" value="no" :label="c.no" />
+        </el-select>
+        <p class="note">会找同时包含所有词的消息。单个字、标点和 Emoji 也能搜，不区分大小写。</p>
       </div>
+    </form>
 
-      <p v-if="error" class="err">{{ error }}</p>
-
-      <div v-if="result" class="plan-bar">
-        <span>
-          共命中 <strong>{{ result.total.toLocaleString() }}</strong> 条 · 用时
-          <strong>{{ result.elapsed_ms }} ms</strong>
-        </span>
-        <div v-if="result.query_plan.length" class="route-badges">
-          <span
-            v-for="(term, idx) in result.query_plan"
-            :key="`${term.raw}-${idx}`"
-            class="route-badge"
-          >
-            {{ term.raw }} → <code>{{ term.route }}</code>
-          </span>
-        </div>
-      </div>
-    </section>
-
-    <section v-if="result" class="panel">
-      <div v-if="result.items.length === 0" class="empty">未找到匹配消息。</div>
-      <ol v-else class="hit-list">
-        <li v-for="msg in result.items" :key="msg.msg_id" class="hit-item">
-          <div class="hit-meta">
-            <MemberName :member="memberFor(msg.member_key, msg.sender_display_name)" />
-            <span class="hit-time">{{ formatTs(msg.ts_ms) }}</span>
-            <button
-              type="button"
-              class="btn-ctx"
-              @click="store.openMessageContext(msg.msg_id, '检索命中上下文')"
-            >
-              查看前后文
-            </button>
-          </div>
-          <p class="hit-body">{{ msg.rendered_text || "[非文本消息]" }}</p>
-        </li>
-      </ol>
-
-      <div v-if="result.total > limit" class="pager">
-        <button type="button" :disabled="offset === 0" @click="prevPage">上一页</button>
-        <span>{{ offset + 1 }} – {{ Math.min(offset + limit, result.total) }} / {{ result.total }}</span>
-        <button type="button" :disabled="offset + limit >= result.total" @click="nextPage">
-          下一页
-        </button>
-      </div>
+    <ErrorNotice :message="error" :retry="reload" />
+    <el-skeleton v-if="busy && !result" animated :rows="8" />
+    <section v-if="result" v-loading="busy" aria-label="搜索结果">
+      <p class="count"><strong>{{ result.total.toLocaleString() }}</strong> 条消息</p>
+      <el-empty v-if="!result.items.length" description="没有找到，换个词或放宽筛选试试" />
+      <MessageItem v-for="m in result.items" :key="m.msg_id" :message="m" :highlight="words" />
+      <el-pagination
+        v-if="result.total > PAGE_SIZE"
+        v-model:current-page="page"
+        :page-size="PAGE_SIZE"
+        :total="result.total"
+        layout="prev, pager, next, jumper"
+        class="pages"
+      />
     </section>
   </div>
 </template>
 
 <style scoped>
-.view-stack {
-  display: grid;
-  gap: 16px;
+.results {
+  gap: 24px;
+  max-width: 860px;
 }
-.panel {
-  background: #fff;
-  border: 1px solid #e2e8f0;
-  border-radius: 12px;
-  padding: 16px;
+.words {
+  flex: 1 1 320px;
 }
-h2 {
-  margin: 0 0 8px;
-  font-size: 16px;
+.condition {
+  width: 140px;
 }
-.hint {
-  margin: 0 0 12px;
-  font-size: 12px;
-  color: #64748b;
-}
-.search-form {
-  display: flex;
-  gap: 8px;
-}
-.search-input {
-  flex: 1;
-  height: 36px;
-  padding: 0 12px;
-  border: 1px solid #cbd5e1;
-  border-radius: 8px;
-  font-size: 14px;
-}
-.btn-primary {
-  height: 36px;
-  padding: 0 18px;
-  background: #0f766e;
-  border: 1px solid #0f766e;
-  color: #fff;
-  border-radius: 8px;
-  cursor: pointer;
-}
-.sub-filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 14px;
-  margin-top: 10px;
-  font-size: 12px;
-  color: #475569;
-}
-.sub-filters select {
-  margin-left: 4px;
-  height: 28px;
-  border: 1px solid #cbd5e1;
-  border-radius: 6px;
-}
-.plan-bar {
-  margin-top: 12px;
-  padding-top: 10px;
-  border-top: 1px solid #e2e8f0;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-}
-.route-badges {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.route-badge {
-  font-size: 12px;
-  background: #f0fdfa;
-  border: 1px solid #99f6e4;
-  color: #0f766e;
-  padding: 2px 8px;
-  border-radius: 999px;
-}
-.hit-list {
-  list-style: none;
-  padding: 0;
+.count {
   margin: 0;
-  display: grid;
-  gap: 10px;
+  padding-bottom: 10px;
+  border-bottom: 2px solid var(--ink);
 }
-.hit-item {
-  border: 1px solid #e2e8f0;
-  border-radius: 10px;
-  padding: 10px 12px;
-  background: #f8fafc;
-}
-.hit-meta {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 12px;
-  margin-bottom: 6px;
-}
-.hit-time {
-  color: #64748b;
-  margin-left: auto;
-}
-.btn-ctx {
-  border: 1px solid #0f766e;
-  background: #fff;
-  color: #0f766e;
-  border-radius: 6px;
-  padding: 2px 8px;
-  font-size: 12px;
-  cursor: pointer;
-}
-.hit-body {
-  margin: 0;
-  white-space: pre-wrap;
-  word-break: break-word;
-  font-size: 14px;
-}
-.pager {
-  margin-top: 14px;
-  display: flex;
+.pages {
   justify-content: center;
-  align-items: center;
-  gap: 12px;
-  font-size: 13px;
-}
-.err {
-  color: #b91c1c;
-  font-size: 13px;
-}
-.empty {
-  padding: 28px;
-  text-align: center;
-  color: #64748b;
+  margin-top: 24px;
 }
 </style>

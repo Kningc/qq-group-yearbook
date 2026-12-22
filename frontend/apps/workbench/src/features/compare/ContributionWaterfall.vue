@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import type { DecompositionDto, GroupContributionDto } from "../../shared/api/client";
+import { NEUTRAL, SERIES } from "../../shared/charts/theme";
 import { formatNumber, formatSigned } from "../../shared/labels";
 
 const props = defineProps<{
@@ -31,7 +32,7 @@ interface Bar {
 const bars = computed<Bar[]>(() => {
   const d = props.data;
   const out: Bar[] = [
-    { key: "a", name: props.labelA, from: 0, to: d.value_a, label: formatNumber(d.value_a), color: "#64748b" },
+    { key: "a", name: props.labelA, from: 0, to: d.value_a, label: formatNumber(d.value_a), color: NEUTRAL },
   ];
   let running = d.value_a;
   for (const g of d.groups) {
@@ -42,12 +43,12 @@ const bars = computed<Bar[]>(() => {
       from: running,
       to: running + g.contribution,
       label: formatSigned(g.contribution),
-      color: g.contribution < 0 ? "#c2410c" : "#0f766e",
+      color: g.contribution < 0 ? SERIES[1] : SERIES[0],
     });
     running += g.contribution;
   }
   out.push({
-    key: "b", name: props.labelB, from: 0, to: d.value_b, label: formatNumber(d.value_b), color: "#64748b",
+    key: "b", name: props.labelB, from: 0, to: d.value_b, label: formatNumber(d.value_b), color: NEUTRAL,
   });
   return out;
 });
@@ -86,7 +87,7 @@ function pick(b: Bar): void {
     role="group"
     :aria-label="`从${labelA}到${labelB}的变化分解`"
   >
-    <line :x1="0" :x2="WIDTH" :y1="scale(0)" :y2="scale(0)" stroke="#94a3b8" />
+    <line :x1="0" :x2="WIDTH" :y1="scale(0)" :y2="scale(0)" :stroke="NEUTRAL" />
     <g
       v-for="(b, i) in bars"
       :key="b.key"
@@ -108,7 +109,7 @@ function pick(b: Bar): void {
         :x2="shape(bars[i + 1], i + 1).x"
         :y1="shape(b, i).end"
         :y2="shape(b, i).end"
-        stroke="#94a3b8"
+        :stroke="NEUTRAL"
         stroke-dasharray="3 3"
       />
       <rect
@@ -140,19 +141,19 @@ function pick(b: Bar): void {
 }
 .pickable:hover .hit,
 .pickable:focus-visible .hit {
-  fill: #f1f5f9;
+  fill: var(--fill);
 }
 .picked .hit {
-  fill: #f0fdfa;
+  fill: var(--accent-soft);
 }
 .value,
 .name {
   text-anchor: middle;
   font-size: 13px;
-  fill: #0f172a;
+  fill: var(--ink);
 }
 .name {
   font-size: 12px;
-  fill: #475569;
+  fill: var(--ink-2);
 }
 </style>

@@ -1,6 +1,6 @@
 // Merged imports, conflict audit, export times, two-period and cross-group comparison, deletion.
 import { test, type Locator, type Page } from "@playwright/test";
-import { check, openWorkbench, startSeedServer, type SeedServer } from "./support/workbench";
+import { check, checkNoSidewaysScroll, goTo, openWorkbench, startSeedServer, type SeedServer } from "./support/workbench";
 
 let server: SeedServer;
 test.beforeAll(async () => {
@@ -10,14 +10,14 @@ test.afterAll(() => server?.stop());
 
 test("an export is found by browsing and imported", async ({ page }) => {
   const traffic = await openWorkbench(page, server, /REMARK_CANARY/);
-  await page.getByRole("button", { name: /导入与数据集/ }).click();
+  await goTo(page, "导入与数据集");
   await page.getByLabel("导出位置").fill(server.workDir);
   await page.getByRole("button", { name: "浏览…" }).click();
   const picker = page.getByRole("dialog", { name: "选择导出文件" });
   await picker.getByRole("button", { name: /export_20251221_120000/ }).click();
-  await page.getByText("探测通过").waitFor();
+  await page.getByTestId("probe").waitFor();
   check("the picked path is filled in", (await page.getByLabel("导出位置").inputValue()).endsWith("export_20251221_120000"));
-  check("probing worked", (await page.locator(".probe-box").innerText()).includes("另一个合成群"));
+  check("probing worked", (await page.getByTestId("probe").innerText()).includes("另一个合成群"));
   check(`no page errors ${traffic.problems.join("; ")}`, traffic.problems.length === 0);
 });
 
@@ -28,42 +28,43 @@ test("history, comparison, and deletion", async ({ page }) => {
   const num = async (locator: Locator) => Number((await locator.innerText()).replace(/[^\d]/g, ""));
 
   const traffic = await openWorkbench(page, server, /REMARK_CANARY/);
-  await page.getByRole("button", { name: /导入与数据集/ }).click();
-  await page.getByRole("button", { name: "合成测试群", exact: true }).click();
+  await goTo(page, "导入与数据集");
+  await page.locator(".el-segmented__item", { hasText: "合成测试群" }).click();
   const builder = page.getByTestId("merge-builder");
-  await builder.locator(".picks li").nth(1).waitFor();
-  check("only same-group imports are offered", (await builder.locator(".picks li").count()) === 2);
+  await builder.locator(".picks .el-checkbox").nth(1).waitFor();
+  check("only same-group imports are offered", (await builder.locator(".picks .el-checkbox").count()) === 2);
 
   // Merged dataset
-  for (const box of await builder.locator('.picks input[type="checkbox"]').all()) await box.check();
-  const funnel = builder.locator(".funnel dd");
+  for (const box of await builder.locator(".picks .el-checkbox").all()) await box.click();
+  const funnel = builder.getByTestId("merge-preview").locator(".stat__value");
   await funnel.first().waitFor();
   await page.waitForFunction(
-    () => document.querySelector(".funnel dd")?.textContent?.trim() === "360",
+    () => document.querySelector('[data-testid="merge-preview"] .stat__value')?.textContent?.trim() === "360",
   );
   check(
     "six-layer funnel is exact",
     (await funnel.allInnerTexts()).join() === "360,360,120,240,239,239",
   );
-  await builder.getByLabel("数据集名称").fill("合并记录");
+  await builder.getByLabel("合并后的名称").fill("合并记录");
   await shot("1-merge-builder");
   await builder.getByRole("button", { name: /创建数据集/ }).click();
   await page.getByText("已创建数据集“合并记录”").waitFor();
   check("merged dataset created", true);
 
   // Conflict audit
-  await btn("差异审计").click();
-  const audit = page.getByRole("dialog", { name: "导入差异审计" });
+  await btn("查看差异").click();
+  const audit = page.getByRole("dialog", { name: "导入差异" });
   await audit.getByText("[已撤回]").waitFor();
   check("audit shows the effective version", (await audit.locator(".variant--active").count()) === 1);
-  await audit.getByRole("tab", { name: /身份观测/ }).click();
+  await audit.getByRole("tab", { name: /名片和头衔/ }).click();
   await audit.getByText("旧名片头衔").waitFor();
   await shot("2-conflict-audit");
-  await btn("关闭", audit).click();
+  await page.keyboard.press("Escape");
+  await audit.waitFor({ state: "hidden" });
 
   // Observations degrade until both export times are confirmed
-  await page.getByRole("button", { name: /对比与变化解释/ }).click();
-  await page.getByRole("tab", { name: "名片与头衔观测" }).click();
+  await goTo(page, "对比");
+  await page.getByRole("tab", { name: "名片与头衔的变化" }).click();
   const obs = page.getByTestId("observations");
   await obs.getByRole("heading", { name: /不分先后/ }).waitFor();
   check("untrusted times give unordered snapshots", !(await obs.innerText()).includes("→"));
@@ -75,19 +76,19 @@ test("history, comparison, and deletion", async ({ page }) => {
     await btn("确认导出时间", dialog).click();
     await dialog.waitFor({ state: "detached" });
     await page.waitForFunction(
-      (n) => document.querySelectorAll('.simple-list [data-confidence="high"]').length === n,
+      (n) => document.querySelectorAll('[data-testid="imports"] [data-confidence="high"]').length === n,
       i + 1,
     );
   }
-  await page.getByRole("button", { name: /对比与变化解释/ }).click();
-  await page.getByRole("tab", { name: "名片与头衔观测" }).click();
+  await goTo(page, "对比");
+  await page.getByRole("tab", { name: "名片与头衔的变化" }).click();
   await obs.getByText("旧名片 → 新名片").first().waitFor();
   check("confirmed times give an ordered trail", true);
   await shot("4-observations");
 
   // Two-period comparison with error recovery and exact drilldown
   traffic.failNext = "/api/compare/periods";
-  await page.getByRole("tab", { name: "两时段对比" }).click();
+  await page.getByRole("tab", { name: "两个时段" }).click();
   await page.getByRole("alert").getByText("合成故障").waitFor();
   await btn("重试", page.getByRole("alert")).click();
   const waterfall = page.getByTestId("waterfall");
@@ -103,7 +104,7 @@ test("history, comparison, and deletion", async ({ page }) => {
   await contributors.getByText("测试丁").waitFor();
   check("canvas charts are drawn", (await page.locator(".echart-box canvas").count()) >= 2);
   await shot("5-periods");
-  const drawer = page.locator(".drawer-panel");
+  const drawer = page.locator(".message-drawer");
   const cells = [
     contributors.locator(".evidence").first(),
     page.getByTestId("topics").locator(".evidence").first(),
@@ -112,43 +113,45 @@ test("history, comparison, and deletion", async ({ page }) => {
   for (const cell of cells) {
     const expected = await num(cell);
     await cell.click();
-    await drawer.locator(".drawer-msg").first().waitFor();
-    const sub = await drawer.locator(".drawer-sub").innerText();
+    await drawer.locator(".message").first().waitFor();
+    const sub = await drawer.locator(".message-drawer__count").innerText();
     check(`drilldown total equals ${expected}`, sub.startsWith(`共 ${expected} 条`));
-    await btn("关闭", drawer).click();
+    await page.keyboard.press("Escape");
+    await drawer.waitFor({ state: "hidden" });
   }
-  await btn("人均发言").click();
+  await page.locator(".el-segmented__item", { hasText: "人均发言" }).click();
   check("per-capita decomposition renders", (await waterfall.locator("[data-bar]").count()) === 5);
-  await btn("相邻自然月").isDisabled();
-  await btn("自定义").click();
-  const dates = page.locator('.custom input[type="date"]');
-  for (const [i, v] of ["2025-01-01", "2025-01-05", "2025-10-10", "2025-10-20"].entries())
+  check("months without a complete neighbour are disabled", await page.getByRole("radio", { name: "相邻两个月" }).isDisabled());
+  await page.locator(".el-radio-button", { hasText: "自己选" }).click();
+  const dates = page.locator("form .el-range-input");
+  for (const [i, v] of ["2025-01-01", "2025-01-05", "2025-10-10", "2025-10-20"].entries()) {
     await dates.nth(i).fill(v);
+    if (i % 2) await dates.nth(i).press("Enter");
+  }
   await btn("开始对比").click();
   await page.getByTestId("explanation").getByText("当前范围不适用").waitFor();
-  check("empty baseline shows no percentage", (await page.getByText("基期为 0，不计算").count()) > 0);
+  check("empty baseline shows no percentage", (await page.getByText("前一段为 0，不计算").count()) > 0);
   check("empty baseline draws no waterfall", (await waterfall.count()) === 0);
 
   // Cross-group comparison
-  await page.getByRole("tab", { name: "跨群汇总对比" }).click();
+  await page.getByRole("tab", { name: "两个群" }).click();
   await page.getByTestId("sides").getByText("两个不同的群").waitFor();
-  const text = await page.locator(".content-area").innerText();
-  check("isolation notice is visible", text.includes("成员身份严格隔离"));
+  const text = await page.locator("main").innerText();
+  check("isolation notice is visible", text.includes("成员互相隔离"));
   check("no member name reaches the cross-group page", !/测试[乙丙丁]|[新旧]名片/.test(text));
   check("no drilldown on the cross-group page", (await page.locator(".evidence").count()) === 0);
   await shot("6-datasets");
 
   // Narrow screens must not scroll sideways
-  await page.getByRole("tab", { name: "两时段对比" }).click();
+  await page.getByRole("tab", { name: "两个时段" }).click();
   await waterfall.waitFor();
   await page.setViewportSize({ width: 900, height: 900 });
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
-  check(`no horizontal page overflow at 900px (${overflow})`, overflow <= 0);
+  await checkNoSidewaysScroll(page);
   await page.setViewportSize({ width: 1440, height: 1000 });
 
   // Delete with impact and a frozen report
-  await page.getByRole("button", { name: /导入与数据集/ }).click();
-  const row = page.locator(".simple-list li", { hasText: "export_20251201" }).filter({ has: btn("删除") });
+  await goTo(page, "导入与数据集");
+  const row = page.getByTestId("imports").locator("li", { hasText: "export_20251201" });
   await btn("删除", row).click();
   const del = page.getByRole("dialog", { name: "删除这份导入" });
   await del.getByText("冻结的报告").waitFor();
@@ -156,7 +159,7 @@ test("history, comparison, and deletion", async ({ page }) => {
   await shot("7-delete");
   await btn("删除导入，保留冻结报告", del).click();
   await page.getByText(/已删除导入/).waitFor();
-  await page.waitForFunction(() => document.querySelectorAll(".picks li").length === 1);
+  await page.waitForFunction(() => document.querySelectorAll(".picks .el-checkbox").length === 1);
   check("import deleted and list refreshed", true);
 
   check(`no page errors or external requests ${traffic.problems.join("; ")}`, traffic.problems.length === 0);

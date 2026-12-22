@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import { useRouter } from "vue-router";
 import { useWorkbenchStore } from "../../stores/workbench";
 import { api, type AiArtifactDto, type AiJobResponse, type AiPreviewRequest } from "../api/client";
+import ErrorNotice from "../components/ErrorNotice.vue";
 import { errorText } from "../labels";
 import AiPreviewDialog from "./AiPreviewDialog.vue";
 import AiSectionView from "./AiSectionView.vue";
@@ -11,10 +13,12 @@ import { coverageText } from "./labels";
 const props = defineProps<{ request: Omit<AiPreviewRequest, "mode">; label?: string }>();
 
 const store = useWorkbenchStore();
+const router = useRouter();
 const pending = ref<AiJobResponse | null>(null);
 const result = ref<AiArtifactDto | null>(null);
 const busy = ref(false);
 const error = ref<string | null>(null);
+const needsSetup = computed(() => /未开启|还没有配置/.test(error.value ?? ""));
 const key = computed(() => JSON.stringify([store.activeDatasetId, props.request]));
 
 async function start(): Promise<void> {
@@ -55,21 +59,16 @@ watch(key, () => {
 
 <template>
   <div class="ai-read">
-    <button type="button" :disabled="busy" @click="start">
-      {{ busy ? "正在准备预览…" : (label ?? "用 AI 解读") }}
-    </button>
-    <p v-if="error" class="banner-err" role="alert">
-      {{ error }}
-      <button v-if="error.includes('未开启') || error.includes('还没有配置')" type="button" @click="store.activeTab = 'ai'">
-        去设置
-      </button>
-    </p>
-    <section v-if="result" class="reading" aria-label="AI 解读结果">
-      <div class="row between">
-        <h4>AI 解读</h4>
-        <button type="button" @click="result = null">收起</button>
+    <el-button :loading="busy" @click="start">{{ label ?? "用 AI 解读" }}</el-button>
+    <ErrorNotice :message="error">
+      <el-button v-if="needsSetup" link type="primary" @click="router.push({ name: 'ai', query: { tab: 'settings' } })">去设置</el-button>
+    </ErrorNotice>
+    <section v-if="result" class="stack reading" aria-label="AI 解读结果">
+      <div class="cluster cluster--between">
+        <h3 class="subhead">AI 解读</h3>
+        <el-button link type="primary" @click="result = null">收起</el-button>
       </div>
-      <p class="hint">{{ coverageText(result.coverage) }}。模型可能误读，请点开证据核对。</p>
+      <p class="note">{{ coverageText(result.coverage) }}。模型可能误读，请点开证据核对。</p>
       <AiSectionView v-for="s in result.sections" :key="s.section_id" :section="s" />
     </section>
     <AiPreviewDialog
@@ -82,19 +81,17 @@ watch(key, () => {
   </div>
 </template>
 
-<style scoped src="./ai.css"></style>
 <style scoped>
 .ai-read {
   display: grid;
   gap: 10px;
   justify-items: start;
+  min-width: 0;
 }
 .reading {
   width: 100%;
-  padding: 14px 16px;
-  border-radius: 10px;
-  background: #f8fafc;
-  display: grid;
-  gap: 12px;
+  padding: 16px;
+  border-radius: 8px;
+  background: var(--fill);
 }
 </style>

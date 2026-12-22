@@ -19,6 +19,7 @@ import {
 import { formatSigned } from "../shared/labels";
 import { msToZonedInput, zonedDateTimeToMs } from "../shared/time";
 import { useWorkbenchStore } from "../stores/workbench";
+import { button, openTab, page } from "./helpers";
 
 const T0 = 1_766_000_000_123;
 
@@ -270,8 +271,8 @@ describe("History and comparison", () => {
     expect(preview.mock.lastCall).toEqual(["g1", expect.objectContaining({ import_ids: ["a", "b"] })]);
     expect(builder.text()).not.toContain("HTTP 503");
     expect(builder.get('[data-testid="merge-preview"]').text()).toContain("66.7%");
-    expect(builder.text()).toMatch(/另有 7\s+条记录在数据集时间窗之外/);
-    await builder.get("button.btn-primary").trigger("click");
+    expect(builder.text()).toMatch(/另有 7\s+条记录在数据集时间范围之外/);
+    await button(builder, "创建数据集").trigger("click");
     await flushPromises();
     expect(create.mock.calls[0][0]).toMatchObject({ group_id: "g1", import_ids: ["a", "b"] });
     expect(w.text()).toContain("已创建数据集");
@@ -287,12 +288,12 @@ describe("History and comparison", () => {
     });
     const w = mount(ImportsView);
     await w.findAll("button").find((b) => b.text() === "确认时间")!.trigger("click");
-    await w.get('[role="dialog"] .btn-primary').trigger("click");
+    await w.get('[role="dialog"] .el-button--primary').trigger("click");
     await flushPromises();
     expect(patch).toHaveBeenCalledWith("a", { export_time_ms: T0, override_declared: false });
     expect(w.find('[role="dialog"]').exists()).toBe(false);
     expect(w.text()).toContain("2 条消息改用了另一份导入的版本");
-    expect(w.text()).toContain("1 条钉选引用的原文已不是当前版本");
+    expect(w.text()).toContain("1 条收藏引用的原文已不是当前版本");
   });
 
   it("requires an explicit override before replacing a declared export time", async () => {
@@ -302,7 +303,7 @@ describe("History and comparison", () => {
     ];
     const w = mount(ImportsView);
     await w.findAll("button").find((b) => b.text() === "修正时间")!.trigger("click");
-    const save = w.get('[role="dialog"] .btn-primary');
+    const save = w.get('[role="dialog"] .el-button--primary');
     expect(save.attributes("disabled")).toBeDefined();
     await w.get('[role="dialog"] input[type="checkbox"]').setValue(true);
     expect(save.attributes("disabled")).toBeUndefined();
@@ -332,7 +333,7 @@ describe("History and comparison", () => {
     await flushPromises();
     const dialog = w.get('[role="dialog"]');
     expect(dialog.text()).toContain("暂不能删除");
-    expect(dialog.find(".btn-danger").exists()).toBe(false);
+    expect(dialog.find(".el-button--danger").exists()).toBe(false);
     await dialog.findAll("button").find((b) => b.text() === "重试")!.trigger("click");
     await flushPromises();
     expect(impact).toHaveBeenCalledTimes(2);
@@ -402,16 +403,16 @@ describe("History and comparison", () => {
             ],
           },
     );
-    const w = mount(ConflictAuditDrawer, { props: { dataset: dataset("ds") } });
+    mount(ConflictAuditDrawer, { props: { dataset: dataset("ds") } });
     await flushPromises();
-    expect(w.get(".variant--active").text()).toContain("[已撤回]");
-    expect(w.text()).toContain("原来的话");
-    expect(w.text()).toContain("导出时间更晚");
-    await w.findAll('[role="tab"]')[2].trigger("click");
+    expect(page().get(".variant--active").text()).toContain("[已撤回]");
+    expect(page().text()).toContain("原来的话");
+    expect(page().text()).toContain("导出时间更晚");
+    await page().findAll('[role="tab"]')[2].trigger("click");
     await flushPromises();
     expect(audit).toHaveBeenLastCalledWith("ds", expect.objectContaining({ category: "identity_observation" }));
-    expect(w.text()).toContain("新名片");
-    expect(w.text()).not.toContain("原来的话");
+    expect(page().text()).toContain("新名片");
+    expect(page().text()).not.toContain("原来的话");
   });
 
   it("renders the exact waterfall and opens evidence with the same predicate", async () => {
@@ -437,16 +438,16 @@ describe("History and comparison", () => {
     await flushPromises();
 
     expect(w.text()).toContain("不作因果断言");
-    expect(w.text()).toContain("基期为 0，不计算");
+    expect(w.text()).toContain("前一段为 0，不计算");
     expect(w.get('[data-testid="comparability"]').text()).toContain("两期不等长");
     expect(w.get('[data-testid="network"]').text()).toContain("互动不足");
     const bars = w.findAll('[data-testid="waterfall"] [data-bar]').map((b) => b.attributes("aria-label"));
     expect(bars).toEqual([
-      "基期：50",
+      "前一段：50",
       "持续发言 1 人：0",
       "不再发言 1 人：\u221210",
       "新增发言 1 人：+20",
-      "对比期：60",
+      "后一段：60",
     ]);
     await w.get('[data-bar="new"]').trigger("click");
     expect(w.get('[data-testid="contributors"]').text()).toContain("丁");
@@ -573,7 +574,7 @@ describe("History and comparison", () => {
         ],
       });
     const w = mount(CompareView);
-    await w.findAll('[role="tab"]')[1].trigger("click");
+    await openTab(w, "名片与头衔");
     await flushPromises();
     expect(w.text()).toContain("不分先后");
     expect(w.text()).toContain("存在低可信导出时间");
@@ -625,10 +626,10 @@ describe("History and comparison", () => {
       shared_message_count: null,
     });
     const w = mount(CompareView);
-    await w.findAll('[role="tab"]')[2].trigger("click");
+    await openTab(w, "两个群");
     await flushPromises();
     expect(compare.mock.calls[0][0]).toMatchObject({ dataset_a: "ds", dataset_b: "ds2" });
-    expect(w.get('[data-testid="isolation"]').text()).toContain("成员身份严格隔离");
+    expect(w.get('[data-testid="isolation"]').text()).toContain("成员互相隔离");
     expect(w.get('[data-testid="sides"]').text()).toContain("两个不同的群");
     expect(w.find(".evidence").exists()).toBe(false);
     expect(w.find(".member-name").exists()).toBe(false);

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, nextTick, ref, useTemplateRef } from "vue";
+import { useRouter } from "vue-router";
 import {
   api,
   type DatasetDto,
@@ -8,7 +9,9 @@ import {
   type ImportProbeResponse,
   type ImportRecordDto,
 } from "../../shared/api/client";
+import ErrorNotice from "../../shared/components/ErrorNotice.vue";
 import ExportTimeBadge from "../../shared/components/ExportTimeBadge.vue";
+import PageSection from "../../shared/components/PageSection.vue";
 import {
   CONFIDENCE_LABELS,
   errorText,
@@ -16,7 +19,7 @@ import {
   JOB_STATUS_LABELS,
   JOB_TYPE_LABELS,
 } from "../../shared/labels";
-import { formatTs } from "../../shared/time";
+import { formatMinute } from "../../shared/time";
 import { useWorkbenchStore } from "../../stores/workbench";
 import ConflictAuditDrawer from "./ConflictAuditDrawer.vue";
 import DeleteGroupDialog from "./DeleteGroupDialog.vue";
@@ -25,7 +28,15 @@ import ExportTimeDialog from "./ExportTimeDialog.vue";
 import MergeDatasetBuilder from "./MergeDatasetBuilder.vue";
 import SourcePicker from "./SourcePicker.vue";
 
+const JOB_TONES: Record<string, "success" | "danger" | "primary" | "warning"> = {
+  SUCCEEDED: "success",
+  FAILED: "danger",
+  RUNNING: "primary",
+  PAUSED: "warning",
+};
+
 const store = useWorkbenchStore();
+const router = useRouter();
 
 const sourcePath = ref("");
 const picking = ref(false);
@@ -39,6 +50,7 @@ const errMsg = ref<string | null>(null);
 const timeTarget = ref<ImportRecordDto | null>(null);
 const deleteTarget = ref<ImportRecordDto | null>(null);
 const auditTarget = ref<DatasetDto | null>(null);
+const builder = useTemplateRef("builder");
 const editingDataset = ref<DatasetDto | null>(null);
 const groupTarget = ref<GroupDto | null>(null);
 const activeGroup = computed(() =>
@@ -77,7 +89,7 @@ async function handleImport(): Promise<void> {
       dataset_name: datasetName.value.trim() || null,
       allow_duplicate: allowDuplicate.value,
     });
-    message.value = `导入成功：${res.counts.unique_message_count.toLocaleString()} 条规范消息（有效 ${res.counts.valid_message_count.toLocaleString()} 条）`;
+    message.value = `导入成功：${res.counts.unique_message_count.toLocaleString()} 条消息，其中发言 ${res.counts.valid_message_count.toLocaleString()} 条`;
     probeResult.value = null;
     await store.bootstrap();
     await store.selectGroup(res.group.group_id);
@@ -88,6 +100,17 @@ async function handleImport(): Promise<void> {
   } finally {
     busy.value = false;
   }
+}
+
+/** The form is further down the page, so bring it into view. */
+async function edit(ds: DatasetDto): Promise<void> {
+  editingDataset.value = ds;
+  await nextTick();
+  builder.value?.$el.scrollIntoView?.({ behavior: "smooth", block: "start" });
+}
+async function analyse(datasetId: string): Promise<void> {
+  void router.push({ name: "overview" });
+  await store.selectDataset(datasetId);
 }
 
 async function reloadGroup(): Promise<void> {
@@ -135,7 +158,7 @@ async function onTimeSaved(res: ExportTimePatchResponse): Promise<void> {
   message.value =
     `导出时间已更新，${res.changed_active_variant_count.toLocaleString()} 条消息改用了另一份导入的版本` +
     (res.removed_pin_count
-      ? `；${res.removed_pin_count.toLocaleString()} 条钉选引用的原文已不是当前版本，已移除`
+      ? `；${res.removed_pin_count.toLocaleString()} 条收藏引用的原文已不是当前版本，已移除`
       : "");
   await reloadGroup();
 }
@@ -153,7 +176,7 @@ async function handleRetryJob(jobId: string): Promise<void> {
   try {
     await api.retryJob(jobId);
     await store.bootstrap();
-    message.value = `已触发任务 ${jobId} 重新调度`;
+    message.value = "已重新开始这个任务";
   } catch (err) {
     errMsg.value = errorText(err);
   } finally {
@@ -173,194 +196,165 @@ async function handleCancelJob(jobId: string): Promise<void> {
 </script>
 
 <template>
-  <div class="view-stack">
-    <section class="panel">
-      <h2>导入 QCE 群聊记录（分片目录 / 单文件 JSON）</h2>
-      <p class="hint">
-        仅接受 qq-chat-exporter 导出的群聊 JSON；自动校验群类型门禁、路径安全并剥离
-        <code>sender.remark</code>。
-      </p>
+  <div class="page-stack">
+    <div v-if="message || errMsg" class="stack">
+      <el-alert v-if="message" type="success" show-icon :title="message" @close="message = null" />
+      <ErrorNotice :message="errMsg" />
+    </div>
 
-      <div class="import-form">
-        <div class="path-row">
-          <input
+    <PageSection
+      title="导入聊天记录"
+      note="支持 qq-chat-exporter 导出的群聊：选整个导出目录，或单个 .json 文件。原文件不会被改动。"
+    >
+      <form class="stack form" @submit.prevent="handleImport">
+        <div class="path">
+          <el-input
             v-model="sourcePath"
-            type="text"
-            class="input-wide"
+            size="large"
+            clearable
             aria-label="导出位置"
-            placeholder="点“浏览”选择，或粘贴导出目录（含 manifest.json）或 .json 文件的路径"
-          >
-          <button type="button" :disabled="busy" @click="picking = true">浏览…</button>
+            placeholder="点“浏览”选择，或粘贴路径"
+            @update:model-value="probeResult = null"
+          />
+          <el-button size="large" :disabled="busy" @click="picking = true">浏览…</el-button>
         </div>
-        <input
-          v-model="datasetName"
-          type="text"
-          placeholder="数据集名称（可留空，默认用群名和起止日期）"
-        >
-        <label class="chk">
-          <input v-model="allowDuplicate" type="checkbox"> 允许重复清单导入
-        </label>
-        <div class="btn-row">
-          <button type="button" :disabled="busy" @click="handleProbe">探测源信息</button>
-          <button type="button" class="btn-primary" :disabled="busy" @click="handleImport">
-            开始导入
-          </button>
-        </div>
-      </div>
-
-      <p v-if="message" class="banner-ok">{{ message }}</p>
-      <p v-if="errMsg" class="banner-err">{{ errMsg }}</p>
-
-      <div v-if="probeResult" class="probe-box">
-        <strong>探测通过：</strong>
-        <span>群名：{{ probeResult.group_name }}</span> ·
-        <span>容器：{{ probeResult.source_type }}（{{ probeResult.chunk_count }} 分片）</span> ·
-        <span>声明消息数：{{ probeResult.declared_total_messages ?? "未知" }}</span> ·
-        <span>
-          导出时间：{{ EXPORT_SOURCE_LABELS[probeResult.export_time.source] }}（{{
-            CONFIDENCE_LABELS[probeResult.export_time.confidence]
-          }}）
-        </span>
-      </div>
-    </section>
-
-    <section class="panel-grid">
-      <div class="panel">
-        <h3>群与数据集切换</h3>
-        <div v-if="store.groups.length === 0" class="empty">尚未导入任何群聊记录。</div>
-        <template v-else>
-          <div class="chip-row">
-            <button
-              v-for="g in store.groups"
-              :key="g.group_id"
-              type="button"
-              class="chip"
-              :class="{ 'chip--active': g.group_id === store.activeGroupId }"
-              @click="store.selectGroup(g.group_id)"
-            >
-              {{ g.group_name }}
-            </button>
+        <dl v-if="probeResult" class="probe" data-testid="probe">
+          <div><dt>群名</dt><dd>{{ probeResult.group_name }}</dd></div>
+          <div>
+            <dt>消息</dt>
+            <dd>{{ probeResult.declared_total_messages?.toLocaleString() ?? "数量未知" }}</dd>
           </div>
-          <div v-if="activeGroup" class="btn-row">
-            <button type="button" class="btn-danger" @click="groupTarget = activeGroup">
-              删除整个群
-            </button>
+          <div>
+            <dt>导出时间</dt>
+            <dd>
+              {{ EXPORT_SOURCE_LABELS[probeResult.export_time.source] }}，{{
+                CONFIDENCE_LABELS[probeResult.export_time.confidence]
+              }}
+            </dd>
           </div>
-          <h4>已创建数据集</h4>
-          <ul class="simple-list">
-            <li
-              v-for="ds in store.datasets"
-              :key="ds.dataset_id"
-              :class="{ active: ds.dataset_id === store.activeDatasetId }"
-            >
-              <span>{{ ds.name }}（{{ ds.import_ids.length }} 份导入）</span>
-              <span class="btn-row">
-                <button
-                  type="button"
-                  @click="
-                    store.selectDataset(ds.dataset_id);
-                    store.activeTab = 'overview';
-                  "
-                >
-                  进入分析
-                </button>
-                <button type="button" @click="editingDataset = ds">编辑</button>
-                <button
-                  v-if="ds.import_ids.length > 1"
-                  type="button"
-                  @click="auditTarget = ds"
-                >
-                  差异审计
-                </button>
-              </span>
-            </li>
-          </ul>
-        </template>
-      </div>
-
-      <div class="panel">
-        <h3>历史导入</h3>
-        <div v-if="store.imports.length === 0" class="empty">当前群还没有导入记录。</div>
-        <ul v-else class="simple-list">
-          <li v-for="imp in store.imports" :key="imp.import_id">
-            <div>
-              <strong>{{ imp.source_label }}</strong>
-              <p class="hint row-hint">
-                {{ imp.parsed_record_count.toLocaleString() }} 条记录 · 导入于
-                {{ formatTs(imp.imported_at_ms, store.filters.timezone) }}
-              </p>
-              <span class="hint">导出时间 </span>
-              <ExportTimeBadge :record="imp" :timezone="store.filters.timezone" />
+        </dl>
+        <el-collapse>
+          <el-collapse-item title="更多选项">
+            <div class="stack">
+              <label class="labelled">
+                数据集名称
+                <el-input v-model="datasetName" placeholder="留空就用群名和起止日期" />
+              </label>
+              <el-checkbox v-model="allowDuplicate">这份文件导入过，也再导入一次</el-checkbox>
             </div>
-            <span class="btn-row">
-              <button type="button" @click="timeTarget = imp">
-                {{ imp.export_time_confidence === "high" ? "修正时间" : "确认时间" }}
-              </button>
-              <button type="button" class="btn-danger" @click="deleteTarget = imp">删除</button>
-            </span>
-          </li>
-        </ul>
-      </div>
-    </section>
+          </el-collapse-item>
+        </el-collapse>
+        <div class="cluster">
+          <el-button native-type="submit" type="primary" size="large" :disabled="!sourcePath.trim()" :loading="busy">
+            开始导入
+          </el-button>
+          <el-button size="large" :disabled="busy || !sourcePath.trim()" @click="handleProbe">先检查一下</el-button>
+        </div>
+      </form>
+    </PageSection>
+
+    <PageSection v-if="store.groups.length" title="数据集" note="数据集是分析的范围，由一份或多份同一个群的导入组成。">
+      <template v-if="activeGroup" #actions>
+        <el-button type="danger" plain @click="groupTarget = activeGroup">删除整个群</el-button>
+      </template>
+      <el-segmented
+        v-if="store.groups.length > 1"
+        :model-value="store.activeGroupId ?? undefined"
+        :options="store.groups.map((g) => ({ value: g.group_id, label: g.group_name }))"
+        aria-label="群"
+        @update:model-value="store.selectGroup(String($event))"
+      />
+      <ul class="plain-list plain-list--ruled" data-testid="datasets">
+        <li v-for="ds in store.datasets" :key="ds.dataset_id" class="entry">
+          <span class="breakable">
+            <strong>{{ ds.name }}</strong>
+            <el-tag v-if="ds.dataset_id === store.activeDatasetId" size="small" disable-transitions class="current">正在使用</el-tag>
+            <br><span class="note">由 {{ ds.import_ids.length }} 份导入组成</span>
+          </span>
+          <span class="cluster">
+            <el-button v-if="ds.import_ids.length > 1" @click="auditTarget = ds">查看差异</el-button>
+            <el-button @click="edit(ds)">编辑</el-button>
+            <el-button type="primary" plain @click="analyse(ds.dataset_id)">开始分析</el-button>
+          </span>
+        </li>
+      </ul>
+    </PageSection>
+
+    <PageSection
+      v-if="store.imports.length"
+      title="导入过的文件"
+      note="导出时间用来判断哪份更新。来源不可靠的，确认一下会更准。"
+    >
+      <ul class="plain-list plain-list--ruled" data-testid="imports">
+        <li v-for="imp in store.imports" :key="imp.import_id" class="entry">
+          <span class="breakable">
+            <strong>{{ imp.source_label }}</strong><br>
+            <span class="note">
+              {{ imp.parsed_record_count.toLocaleString() }} 条记录，导入于
+              {{ formatMinute(imp.imported_at_ms, store.filters.timezone) }}
+            </span><br>
+            <span class="note">导出时间 </span><ExportTimeBadge :record="imp" :timezone="store.filters.timezone" />
+          </span>
+          <span class="cluster">
+            <el-button @click="timeTarget = imp">
+              {{ imp.export_time_confidence === "high" ? "修正时间" : "确认时间" }}
+            </el-button>
+            <el-button type="danger" plain @click="deleteTarget = imp">删除</el-button>
+          </span>
+        </li>
+      </ul>
+    </PageSection>
 
     <MergeDatasetBuilder
-      v-if="store.imports.length > 0"
+      v-if="store.imports.length"
+      ref="builder"
       :editing="editingDataset"
       @saved="onDatasetSaved"
       @cancel-edit="editingDataset = null"
     />
 
-    <section class="panel">
-      <div class="head-row">
-        <h3>长任务队列（Jobs）</h3>
-        <button type="button" @click="store.refreshJobs()">刷新任务</button>
-      </div>
-      <table v-if="store.jobs.length > 0" class="data-table">
-        <thead>
-          <tr>
-            <th>任务 ID</th>
-            <th>类型</th>
-            <th>状态</th>
-            <th>进度</th>
-            <th>错误详情</th>
-            <th>操作</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="job in store.jobs" :key="job.job_id">
-            <td><code>{{ job.job_id }}</code></td>
-            <td>{{ JOB_TYPE_LABELS[job.job_type] ?? job.job_type }}</td>
-            <td><span class="status-tag" :data-status="job.status">{{ JOB_STATUS_LABELS[job.status] ?? job.status }}</span></td>
-            <td>{{ Math.round(job.progress * 100) }}%</td>
-            <td>{{ job.error_detail ?? "-" }}</td>
-            <td>
-              <button
-                v-if="job.status === 'FAILED' || job.status === 'CANCELLED'"
-                type="button"
-                @click="handleRetryJob(job.job_id)"
-              >
-                重试
-              </button>
-              <button
-                v-if="job.status === 'PENDING' || job.status === 'RUNNING'"
-                type="button"
-                @click="handleCancelJob(job.job_id)"
-              >
-                取消
-              </button>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-      <p v-else class="empty">暂无任务记录。</p>
-    </section>
+    <PageSection v-if="store.jobs.length" title="任务记录">
+      <template #actions><el-button @click="store.refreshJobs()">刷新</el-button></template>
+      <el-table :data="store.jobs" row-key="job_id" max-height="420">
+        <el-table-column label="任务" min-width="90">
+          <template #default="{ row }">{{ JOB_TYPE_LABELS[row.job_type] ?? row.job_type }}</template>
+        </el-table-column>
+        <el-table-column label="状态" min-width="100">
+          <template #default="{ row }">
+            <el-tag :type="JOB_TONES[row.status] ?? 'info'" disable-transitions>{{ JOB_STATUS_LABELS[row.status] ?? row.status }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="进度" min-width="80" align="right">
+          <template #default="{ row }">{{ Math.round(row.progress * 100) }}%</template>
+        </el-table-column>
+        <el-table-column label="说明" min-width="240">
+          <template #default="{ row }">{{ row.error_detail ?? "" }}</template>
+        </el-table-column>
+        <el-table-column width="90" align="right">
+          <template #default="{ row }">
+            <el-button
+              v-if="row.status === 'FAILED' || row.status === 'CANCELLED'"
+              link
+              type="primary"
+              :disabled="busy"
+              @click="handleRetryJob(row.job_id)"
+            >
+              重试
+            </el-button>
+            <el-button
+              v-if="row.status === 'PENDING' || row.status === 'RUNNING'"
+              link
+              :disabled="busy"
+              @click="handleCancelJob(row.job_id)"
+            >
+              取消
+            </el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+    </PageSection>
 
-    <SourcePicker
-      v-if="picking"
-      :initial-path="sourcePath.trim()"
-      @close="picking = false"
-      @pick="onPicked"
-    />
+    <SourcePicker v-if="picking" :initial-path="sourcePath.trim()" @close="picking = false" @pick="onPicked" />
     <ExportTimeDialog
       v-if="timeTarget"
       :key="timeTarget.import_id"
@@ -369,128 +363,48 @@ async function handleCancelJob(jobId: string): Promise<void> {
       @close="timeTarget = null"
       @saved="onTimeSaved"
     />
-    <DeleteImportDialog
-      v-if="deleteTarget"
-      :record="deleteTarget"
-      @close="deleteTarget = null"
-      @deleted="onDeleted"
-    />
-    <DeleteGroupDialog
-      v-if="groupTarget"
-      :group="groupTarget"
-      @close="groupTarget = null"
-      @deleted="onGroupDeleted"
-    />
-    <ConflictAuditDrawer
-      v-if="auditTarget"
-      :dataset="auditTarget"
-      @close="auditTarget = null"
-    />
+    <DeleteImportDialog v-if="deleteTarget" :record="deleteTarget" @close="deleteTarget = null" @deleted="onDeleted" />
+    <DeleteGroupDialog v-if="groupTarget" :group="groupTarget" @close="groupTarget = null" @deleted="onGroupDeleted" />
+    <ConflictAuditDrawer v-if="auditTarget" :dataset="auditTarget" @close="auditTarget = null" />
   </div>
 </template>
 
-<style scoped src="./imports.css"></style>
 <style scoped>
-.path-row {
+.form {
+  max-width: 760px;
+}
+.path {
   display: flex;
   gap: 8px;
 }
-.path-row .input-wide {
-  flex: 1;
-  min-width: 0;
+.probe {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 32px;
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: var(--fill);
 }
-.path-row button {
-  height: 36px;
-  white-space: nowrap;
+.probe dt {
+  color: var(--ink-3);
+  font-size: 13px;
 }
-.view-stack {
-  display: grid;
-  gap: 18px;
+.probe dd {
+  margin: 0;
+  font-weight: 600;
 }
-.panel-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr));
-  gap: 16px;
-}
-.import-form {
-  display: grid;
-  gap: 10px;
-}
-.btn-row,
-.chip-row,
-.head-row {
+.entry {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-}
-.head-row {
   justify-content: space-between;
-  margin-bottom: 10px;
+  gap: 10px 24px;
 }
-.chip-row {
-  margin-bottom: 12px;
+.entry > :first-child {
+  flex: 1 1 320px;
 }
-.chip--active {
-  background: #0f766e;
-  border-color: #0f766e;
-  color: #fff;
-}
-.chk {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
-}
-.probe-box {
-  margin-top: 12px;
-  padding: 10px 12px;
-  background: #f0fdfa;
-  border: 1px solid #99f6e4;
-  border-radius: 8px;
-  font-size: 13px;
-}
-.simple-list {
-  list-style: none;
-  padding: 0;
-  margin: 8px 0 0;
-  display: grid;
-  gap: 8px;
-}
-.simple-list li {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
-  background: #f8fafc;
-  border-radius: 8px;
-  font-size: 13px;
-}
-.simple-list li.active {
-  box-shadow: inset 0 0 0 1px #0f766e;
-  background: #f0fdfa;
-}
-.row-hint {
-  margin: 2px 0;
-}
-.status-tag {
-  padding: 2px 8px;
-  border-radius: 999px;
-  font-size: 11px;
-  background: #e2e8f0;
-}
-.status-tag[data-status="SUCCEEDED"] {
-  background: #dcfce7;
-  color: #166534;
-}
-.status-tag[data-status="FAILED"] {
-  background: #fee2e2;
-  color: #991b1b;
-}
-.empty {
-  color: #64748b;
-  font-size: 13px;
+.current {
+  margin-left: 8px;
 }
 </style>

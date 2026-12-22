@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import SearchView from "../features/search/SearchView.vue";
 import { api } from "../shared/api/client";
 import AvailabilityState from "../shared/components/AvailabilityState.vue";
-import GlobalFilterBar from "../shared/components/GlobalFilterBar.vue";
+import FilterBar from "../app/FilterBar.vue";
 import { useWorkbenchStore } from "../stores/workbench";
 
 describe("Workbench shared components", () => {
@@ -16,31 +16,38 @@ describe("Workbench shared components", () => {
     const w1 = mount(AvailabilityState, {
       props: { status: "MISSING_FIELD", reason: "视频 duration 全为 0" },
     });
-    expect(w1.text()).toContain("源字段缺失");
+    expect(w1.text()).toContain("导出文件缺少这项数据");
     expect(w1.text()).toContain("视频 duration 全为 0");
 
     const w2 = mount(AvailabilityState, { props: { status: "VALID_ZERO" } });
-    expect(w2.text()).toContain("真实为零 (0)");
+    expect(w2.text()).toContain("确实为 0");
   });
 
-  it("renders GlobalFilterBar with datasets, interaction scopes, and timezone", () => {
+  it("shows only the filters a page uses and reads the statistics again after a change", async () => {
     setActivePinia(createPinia());
     const store = useWorkbenchStore();
-    store.datasets = [
-      {
-        dataset_id: "ds_1",
-        group_id: "grp_1",
-        name: "测试群数据集",
-        import_ids: ["imp_1"],
-        created_at_ms: 1760000000000,
-      },
-    ];
     store.activeDatasetId = "ds_1";
+    const read = vi.spyOn(store, "refreshMetrics").mockResolvedValue();
 
-    const wrapper = mount(GlobalFilterBar);
-    expect(wrapper.text()).toContain("测试群数据集");
-    expect(wrapper.text()).toContain("纯成员 (human_only)");
-    expect(wrapper.text()).toContain("北京时间 (UTC+8)");
+    const wrapper = mount(FilterBar, { props: { filters: ["scope", "timezone"] } });
+    await flushPromises();
+    expect(wrapper.find('[aria-label="互动范围"]').exists()).toBe(true);
+    expect(wrapper.find('[aria-label="时区"]').exists()).toBe(true);
+    expect(wrapper.find('[aria-label="成员"]').exists()).toBe(false);
+    expect(wrapper.text()).toContain("北京时间");
+    expect(wrapper.text()).not.toContain("清除筛选");
+
+    wrapper.findAllComponents({ name: "ElSelect" })[0].vm.$emit("update:modelValue", "human_only");
+    await flushPromises();
+    expect(store.filters.interactionScope).toBe("human_only");
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(wrapper.text()).toContain("清除筛选");
+
+    // A filter that is set but hidden here must not make this page look filtered.
+    store.filters.interactionScope = "all";
+    store.filters.memberKey = "uid:u1";
+    await flushPromises();
+    expect(wrapper.text()).not.toContain("清除筛选");
   });
 
   it("converts date limits using selected timezone and retains member/type on drilldown", async () => {
@@ -109,6 +116,7 @@ describe("Workbench shared components", () => {
     await wrapper.get("form").trigger("submit");
     await flushPromises();
     expect(wrapper.text()).toContain("DATASET_A_HIT");
+    expect(wrapper.find("mark").exists()).toBe(false);
 
     await store.selectDataset("ds_B");
     await flushPromises();

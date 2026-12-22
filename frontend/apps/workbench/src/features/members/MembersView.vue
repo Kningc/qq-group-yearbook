@@ -1,501 +1,154 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
-import { api, type MetricEnvelopeDto } from "../../shared/api/client";
+import { computed, ref } from "vue";
+import AvailabilityState from "../../shared/components/AvailabilityState.vue";
 import MemberName from "../../shared/components/MemberName.vue";
+import PageSection from "../../shared/components/PageSection.vue";
+import { useMetrics } from "../../shared/composables/useDatasetQuery";
+import { useMembers } from "../../shared/composables/useMembers";
+import { formatNumber } from "../../shared/labels";
 import { useWorkbenchStore } from "../../stores/workbench";
-
-interface PersonRow {
-  rank: number;
-  member_key: string;
-  valid_message_count: number;
-  analyzable_text_count: number;
-  total_chars: number;
-  avg_chars_per_analyzable: number;
-  active_days: number;
-  span_calendar_days: number;
-  longest_streak_days: number;
-  image_count: number;
-  sticker_count: number;
-  interactions_sent: number;
-  interactions_recv: number;
-  peak_hour: number;
-  night_share: number;
-  latest_title: string | null;
-  is_bot_confirmed: boolean;
-}
+import MemberProfile from "./MemberProfile.vue";
+import ParticipationTimeline from "./ParticipationTimeline.vue";
+import type { BehaviorCard, PersonRow, TimelineLane, TitleSnapshot, WordHabit } from "./types";
 
 const store = useWorkbenchStore();
+const member = useMembers();
+const words = useMetrics("word");
+const play = useMetrics("play");
+const life = useMetrics("life");
+
 const selectedKey = ref<string | null>(null);
-const habitEnv = ref<MetricEnvelopeDto | null>(null);
-const cardEnv = ref<MetricEnvelopeDto | null>(null);
-const trajectoryEnv = ref<MetricEnvelopeDto | null>(null);
-let habitSeq = 0;
-
-interface HabitMemberRow {
-  member_key: string;
-  eligible: boolean;
-  reason: string | null;
-  terms: { term: string; z_score: number; member_tf: number }[];
-}
-
-interface BehaviorCardRow {
-  member_key: string;
-  code: string;
-  has_boundary_tie: boolean;
-  axes: Record<
-    string,
-    { letter: string; value: number; median: number; is_boundary_tie: boolean; formula: string }
-  >;
-}
-
-interface TrajectoryLaneRow {
-  member_key: string;
-  status_zh: string;
-  first_date: string;
-  last_date: string;
-  active_days: number;
-  max_gap_days: number;
-  weekly_counts: number[];
-}
-
-watch(
-  () => [
-    store.activeDatasetId,
-    store.filters.interactionScope,
-    store.filters.timezone,
-    store.filters.startDate,
-    store.filters.endDate,
-  ],
-  async () => {
-    const dsId = store.activeDatasetId;
-    if (!dsId) {
-      habitEnv.value = null;
-      cardEnv.value = null;
-      trajectoryEnv.value = null;
-      return;
-    }
-    const seq = ++habitSeq;
-    try {
-      const fp = { ...store.activeFilterParams(), include_local_assets: false };
-      const [wResp, pResp, lResp] = await Promise.all([
-        api.getMetrics(dsId, "word", fp),
-        api.getMetrics(dsId, "play", fp),
-        api.getMetrics(dsId, "life", fp),
-      ]);
-      if (seq !== habitSeq || store.activeDatasetId !== dsId) return;
-      habitEnv.value = wResp.metrics["word.habit"] ?? null;
-      cardEnv.value = pResp.metrics["play.behavior_card"] ?? null;
-      trajectoryEnv.value = lResp.metrics["life.trajectory"] ?? null;
-    } catch {
-      if (seq === habitSeq) {
-        habitEnv.value = null;
-        cardEnv.value = null;
-        trajectoryEnv.value = null;
-      }
-    }
-  },
-  { immediate: true },
-);
-
-const selectedHabit = computed<HabitMemberRow | null>(() => {
-  const mk = selectedProfile.value?.member_key;
-  const members = (habitEnv.value?.data?.members ?? []) as HabitMemberRow[];
-  return mk ? (members.find((m) => m.member_key === mk) ?? null) : null;
-});
-
-const selectedBehaviorCard = computed<BehaviorCardRow | null>(() => {
-  const mk = selectedProfile.value?.member_key;
-  const cards = (cardEnv.value?.data?.cards ?? []) as BehaviorCardRow[];
-  return mk ? (cards.find((c) => c.member_key === mk) ?? null) : null;
-});
-
-const trajectoryLanes = computed(
-  () => ((trajectoryEnv.value?.data?.lanes ?? []) as TrajectoryLaneRow[]),
-);
-
-const personData = computed(
-  () => (store.metrics["person.profiles"]?.data ?? null) as Record<string, unknown> | null,
-);
-const profiles = computed(() => (personData.value?.profiles ?? []) as PersonRow[]);
-const titleSnapshot = computed(
+const people = computed(
   () =>
-    (personData.value?.title_snapshot ?? null) as {
-      holder_count: number;
-      unique_title_count: number;
-      holders: {
-        member_key: string;
-        latest_title: string;
-        valid_message_count: number;
-        active_days: number;
-      }[];
-      disclaimer: string;
+    (store.metrics["person.profiles"]?.data ?? null) as {
+      profiles: PersonRow[];
+      title_snapshot: TitleSnapshot | null;
     } | null,
 );
-
-const selectedProfile = computed(
+const profiles = computed(() => people.value?.profiles ?? []);
+const titles = computed(() => people.value?.title_snapshot ?? null);
+const selected = computed(
   () => profiles.value.find((p) => p.member_key === selectedKey.value) ?? profiles.value[0] ?? null,
 );
-
-function memberLookup(mk: string) {
-  return (
-    store.memberMap[mk] ?? {
-      member_key: mk,
-      display_name: mk,
-      latest_title: null,
-      is_bot_confirmed: false,
-    }
-  );
-}
-
-function drillMember(mk: string): void {
-  const m = memberLookup(mk);
-  void store.openWindowDrilldown(`${m.display_name} 的发言原文`, { member_keys: [mk] });
-}
+const byMember = <T extends { member_key: string }>(list: unknown): T | null =>
+  ((list ?? []) as T[]).find((x) => x.member_key === selected.value?.member_key) ?? null;
+const habit = computed(() => byMember<WordHabit>(words.envelope("word.habit")?.data?.members));
+const cards = computed(() => play.envelope("play.behavior_card"));
+const card = computed(() => byMember<BehaviorCard>(cards.value?.data?.cards));
+const timeline = computed(() => life.envelope("life.trajectory"));
+const lanes = computed(() => (timeline.value?.data?.lanes ?? []) as TimelineLane[]);
+const weeks = computed(() => (timeline.value?.data?.week_labels ?? []) as string[]);
 </script>
 
 <template>
-  <div v-if="!store.activeDatasetId" class="empty">请先选择数据集。</div>
-  <div v-else class="view-stack">
-    <section class="split-layout">
-      <div class="panel">
-        <h3>发言成员榜（{{ profiles.length }} 人）</h3>
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th>#</th>
-              <th>成员（含头衔快照）</th>
-              <th>有效发言</th>
-              <th>活跃日</th>
-              <th>最长连签</th>
-              <th>互动 发/收</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr
-              v-for="p in profiles"
-              :key="p.member_key"
-              :class="{ selected: selectedProfile?.member_key === p.member_key }"
-              @click="selectedKey = p.member_key"
-            >
-              <td>{{ p.rank }}</td>
-              <td><MemberName :member="memberLookup(p.member_key)" /></td>
-              <td>{{ p.valid_message_count.toLocaleString() }}</td>
-              <td>{{ p.active_days }}</td>
-              <td>{{ p.longest_streak_days }} 天</td>
-              <td>{{ p.interactions_sent }} / {{ p.interactions_recv }}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+  <el-skeleton v-if="!people && store.loading" animated :rows="12" />
+  <div v-else class="page-stack">
+    <div class="master-detail">
+      <PageSection :title="`发言榜（${profiles.length} 人）`" note="点一行看这个人的详情，点表头可以换排序。">
+        <el-table
+          :data="profiles"
+          row-key="member_key"
+          highlight-current-row
+          :current-row-key="selected?.member_key"
+          max-height="720"
+          class="people"
+          @row-click="(row: PersonRow) => (selectedKey = row.member_key)"
+        >
+          <el-table-column prop="rank" label="#" width="42" />
+          <el-table-column label="成员" min-width="140">
+            <template #default="{ row }">
+              <button type="button" class="person" @click="selectedKey = row.member_key">
+                <MemberName :member="member(row.member_key)" />
+              </button>
+            </template>
+          </el-table-column>
+          <el-table-column prop="valid_message_count" label="发言" width="88" align="right" sortable>
+            <template #default="{ row }">{{ formatNumber(row.valid_message_count) }}</template>
+          </el-table-column>
+          <el-table-column prop="active_days" label="活跃天数" width="98" align="right" sortable />
+          <el-table-column prop="longest_streak_days" label="最长连续" width="98" align="right" sortable />
+          <el-table-column prop="interactions_sent" label="找别人" width="84" align="right" sortable />
+          <el-table-column prop="interactions_recv" label="被人找" width="84" align="right" sortable />
+        </el-table>
+      </PageSection>
+      <MemberProfile
+        v-if="selected"
+        class="detail"
+        :person="selected"
+        :habit="habit"
+        :card="card"
+        :card-note="String(cards?.data?.disclaimer ?? '')"
+        :card-missing="cards?.diagnostic_reason ?? null"
+        :loading="words.busy.value || play.busy.value"
+      />
+    </div>
 
-      <div v-if="selectedProfile" class="panel">
-        <div class="profile-head">
-          <h3><MemberName :member="memberLookup(selectedProfile.member_key)" /></h3>
-          <button type="button" @click="drillMember(selectedProfile.member_key)">
-            下钻查看该成员原文
-          </button>
-        </div>
-        <div class="mini-kpis">
-          <div class="mini-kpi">
-            <span>有效发言</span><strong>{{ selectedProfile.valid_message_count }}</strong>
-          </div>
-          <div class="mini-kpi">
-            <span>可分析文本</span><strong>{{ selectedProfile.analyzable_text_count }}</strong>
-          </div>
-          <div class="mini-kpi">
-            <span>文本均长</span><strong>{{ selectedProfile.avg_chars_per_analyzable }} 字</strong>
-          </div>
-          <div class="mini-kpi">
-            <span>活跃跨度</span>
-            <strong>{{ selectedProfile.active_days }} / {{ selectedProfile.span_calendar_days }} 天</strong>
-          </div>
-          <div class="mini-kpi">
-            <span>最长连签</span><strong>{{ selectedProfile.longest_streak_days }} 天</strong>
-          </div>
-          <div class="mini-kpi">
-            <span>高峰时段</span><strong>{{ selectedProfile.peak_hour }}:00</strong>
-          </div>
-          <div class="mini-kpi">
-            <span>深夜占比</span><strong>{{ Math.round(selectedProfile.night_share * 100) }}%</strong>
-          </div>
-          <div class="mini-kpi">
-            <span>图片 / 贴纸</span>
-            <strong>{{ selectedProfile.image_count }} / {{ selectedProfile.sticker_count }}</strong>
-          </div>
-        </div>
+    <PageSection title="谁在什么时候活跃" note="一格是一周，颜色越深说得越多。">
+      <AvailabilityState v-if="timeline" :status="timeline.availability" :reason="timeline.diagnostic_reason" />
+      <ParticipationTimeline v-if="lanes.length" :lanes="lanes" :weeks="weeks" />
+      <el-skeleton v-else-if="life.busy.value" animated :rows="6" />
+    </PageSection>
 
-        <div class="fp-box">
-          <h4>个人词汇指纹（Log-Odds · 门槛 ≥30 条文本）</h4>
-          <div v-if="selectedHabit?.eligible && selectedHabit.terms.length" class="fp-tags">
-            <span v-for="t in selectedHabit.terms" :key="t.term" class="fp-tag">
-              {{ t.term }} <small :title="`统计强度 z=${t.z_score}`">{{ t.member_tf }} 次</small>
-            </span>
-          </div>
-          <p v-else class="disclaimer">
-            {{ selectedHabit?.reason ?? "样本不足或暂未计算个人词汇指纹。" }}
-          </p>
-        </div>
-
-        <div class="fp-box">
-          <h4>去测评化群聊行为四字母卡（群内相对中位数分位）</h4>
-          <template v-if="selectedBehaviorCard">
-            <div class="card-code">
-              <strong>{{ selectedBehaviorCard.code }}</strong>
-              <small v-if="selectedBehaviorCard.has_boundary_tie">含中位数并列边界轴</small>
-            </div>
-            <div class="axes-grid">
-              <div v-for="(ax, key) in selectedBehaviorCard.axes" :key="key" class="axis-chip">
-                <strong>{{ key }}: {{ ax.letter }}</strong>
-                <small>值 {{ ax.value }} / 中位 {{ ax.median }}</small>
-              </div>
-            </div>
-            <p class="disclaimer">{{ String(cardEnv?.data?.disclaimer ?? "") }}</p>
-          </template>
-          <p v-else class="disclaimer">
-            {{ cardEnv?.diagnostic_reason ?? "需群发言人 ≥5 且个人发言 ≥30 条方可生成行为四字母卡。" }}
-          </p>
-        </div>
-      </div>
-    </section>
-
-    <section v-if="trajectoryLanes.length" class="panel">
-      <h3>成员参与轨迹泳道（首次观测 · 持续 / 间歇 / 沉寂重启 · 末次）</h3>
-      <div class="swimlanes">
-        <div v-for="lane in trajectoryLanes.slice(0, 15)" :key="lane.member_key" class="lane-row">
-          <div class="lane-who">
-            <MemberName :member="memberLookup(lane.member_key)" />
-            <span class="lane-badge">{{ lane.status_zh }}</span>
-          </div>
-          <div class="lane-bars">
-            <span
-              v-for="(cnt, bi) in lane.weekly_counts"
-              :key="bi"
-              class="lane-cell"
-              :style="{ opacity: cnt > 0 ? Math.min(1, 0.25 + cnt / 15) : 0.08 }"
-              :title="`第 ${bi + 1} 周：${cnt} 条`"
-            />
-          </div>
-          <small class="lane-span">{{ lane.first_date }} ～ {{ lane.last_date }}</small>
-        </div>
-      </div>
-    </section>
-
-    <section v-if="titleSnapshot" class="panel">
-      <h3>
-        群专属头衔观测快照档案（{{ titleSnapshot.holder_count }} 人 ·
-        {{ titleSnapshot.unique_title_count }} 种头衔）
-      </h3>
-      <p class="disclaimer">{{ titleSnapshot.disclaimer }}</p>
-      <div class="title-grid">
-        <div v-for="h in titleSnapshot.holders" :key="h.member_key" class="title-card">
-          <span class="title-badge">{{ h.latest_title }}</span>
-          <MemberName :member="memberLookup(h.member_key)" />
-          <small>{{ h.valid_message_count }} 条发言 · {{ h.active_days }} 活跃日</small>
-        </div>
-      </div>
-    </section>
+    <PageSection
+      v-if="titles?.holders.length"
+      :title="`群头衔（${titles.holder_count} 人）`"
+      :note="titles.disclaimer"
+    >
+      <ul class="titles">
+        <li v-for="h in titles.holders" :key="h.member_key">
+          <strong>{{ h.latest_title }}</strong>
+          <span><MemberName :member="member(h.member_key)" plain /></span>
+        </li>
+      </ul>
+    </PageSection>
   </div>
 </template>
 
 <style scoped>
-.view-stack {
+.master-detail {
   display: grid;
-  gap: 16px;
+  grid-template-columns: minmax(0, 1.65fr) minmax(300px, 1fr);
+  gap: 44px 40px;
+  align-items: start;
 }
-.split-layout {
-  display: grid;
-  grid-template-columns: 1.4fr 1fr;
-  gap: 16px;
+.detail {
+  position: sticky;
+  top: 20px;
 }
-@media (max-width: 960px) {
-  .split-layout {
-    grid-template-columns: 1fr;
+@media (max-width: 1180px) {
+  .master-detail {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .detail {
+    position: static;
   }
 }
-.panel {
-  background: #fff;
-  border: 1px solid #e2e8f0;
-  border-radius: 12px;
-  padding: 16px;
-}
-h3 {
-  margin: 0 0 12px;
-  font-size: 15px;
-}
-.profile-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 12px;
-}
-.profile-head h3 {
-  margin: 0;
-}
-button {
-  height: 30px;
-  padding: 0 10px;
-  border: 1px solid #0f766e;
-  background: #f0fdfa;
-  color: #0f766e;
-  border-radius: 7px;
+.people :deep(.el-table__row) {
   cursor: pointer;
-  font-size: 12px;
 }
-.data-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 13px;
-}
-.data-table th,
-.data-table td {
+.person {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
   text-align: left;
-  padding: 8px;
-  border-bottom: 1px solid #e2e8f0;
-}
-.data-table tbody tr {
   cursor: pointer;
 }
-.data-table tbody tr.selected {
-  background: #f0fdfa;
-}
-.mini-kpis {
+.titles {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 16px 20px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
-.mini-kpi {
-  background: #f8fafc;
-  border-radius: 8px;
-  padding: 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.mini-kpi span {
-  font-size: 12px;
-  color: #64748b;
-}
-.mini-kpi strong {
-  font-size: 16px;
-}
-.disclaimer {
-  margin: 0 0 12px;
-  font-size: 12px;
-  color: #64748b;
-  background: #f8fafc;
-  padding: 8px 10px;
-  border-radius: 8px;
-}
-.title-grid {
+.titles li {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
-  gap: 10px;
+  padding-left: 12px;
+  border-left: 1px solid var(--line);
 }
-.title-card {
-  border: 1px solid #e2e8f0;
-  border-radius: 10px;
-  padding: 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.title-badge {
-  align-self: flex-start;
-  background: #fef3c7;
-  color: #92400e;
-  font-size: 12px;
-  font-weight: 700;
-  padding: 2px 8px;
-  border-radius: 999px;
-}
-.empty {
-  padding: 36px;
-  text-align: center;
-  color: #64748b;
-}
-.fp-box {
-  margin-top: 14px;
-  padding-top: 12px;
-  border-top: 1px solid #e2e8f0;
-}
-.fp-box h4 {
-  margin: 0 0 8px;
-  font-size: 13px;
-}
-.fp-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.fp-tag {
-  background: #f0fdfa;
-  border: 1px solid #99f6e4;
-  color: #115e59;
-  border-radius: 999px;
-  padding: 3px 9px;
-  font-size: 12px;
-}
-.card-code {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-.card-code strong {
-  font-size: 22px;
-  letter-spacing: 0.08em;
-  color: #0f766e;
-}
-.axes-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 6px;
-  margin-bottom: 8px;
-}
-.axis-chip {
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
-  padding: 6px 8px;
-  display: flex;
-  flex-direction: column;
-  font-size: 12px;
-}
-.swimlanes {
-  display: grid;
-  gap: 6px;
-}
-.lane-row {
-  display: grid;
-  grid-template-columns: 180px 1fr 165px;
-  align-items: center;
-  gap: 10px;
-  font-size: 12px;
-}
-.lane-who {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.lane-badge {
-  background: #e2e8f0;
-  color: #334155;
-  border-radius: 999px;
-  padding: 1px 6px;
-  font-size: 10px;
-}
-.lane-bars {
-  display: flex;
-  gap: 2px;
-  height: 14px;
-}
-.lane-cell {
-  flex: 1;
-  background: #0f766e;
-  border-radius: 2px;
-}
-.lane-span {
-  color: #64748b;
-  text-align: right;
+.titles span {
+  color: var(--ink-3);
 }
 </style>

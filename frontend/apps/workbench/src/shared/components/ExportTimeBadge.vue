@@ -10,14 +10,20 @@ defineProps<{
   >;
   timezone: string;
 }>();
+
+const TONES: Record<string, "success" | "primary" | "warning" | "info"> = {
+  high: "success",
+  inferred: "primary",
+  low: "warning",
+};
 </script>
 
 <template>
-  <span class="time-badge">
-    <span class="time-badge__time">{{ formatTs(record.export_time_ms, timezone) }}</span>
-    <span class="time-badge__pill" :data-confidence="record.export_time_confidence">
+  <span class="time-badge" :data-confidence="record.export_time_confidence">
+    <span class="figure">{{ formatTs(record.export_time_ms, timezone) }}</span>
+    <el-tag :type="TONES[record.export_time_confidence] ?? 'info'" size="small" disable-transitions>
       {{ CONFIDENCE_LABELS[record.export_time_confidence] }}
-    </span>
+    </el-tag>
     <span>{{ EXPORT_SOURCE_LABELS[record.export_time_source] }}</span>
   </span>
 </template>
@@ -28,29 +34,8 @@ defineProps<{
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
-  color: #475569;
-}
-.time-badge__time {
-  font-variant-numeric: tabular-nums;
-}
-.time-badge__pill {
-  padding: 1px 8px;
-  border-radius: 999px;
-  background: #e2e8f0;
-  color: #334155;
-  white-space: nowrap;
-}
-.time-badge__pill[data-confidence="high"] {
-  background: #dcfce7;
-  color: #166534;
-}
-.time-badge__pill[data-confidence="inferred"] {
-  background: #e0f2fe;
-  color: #075985;
-}
-.time-badge__pill[data-confidence="low"] {
-  background: #ffedd5;
-  color: #9a3412;
+  color: var(--ink-3);
+  font-size: 13px;
+  font-weight: 400;
 }
 </style>

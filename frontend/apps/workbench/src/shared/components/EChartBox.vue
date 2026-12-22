@@ -6,8 +6,10 @@ const props = withDefaults(
   defineProps<{
     option: ChartOption;
     height?: string;
+    /** What the chart shows, for people who cannot see it. */
+    label?: string;
   }>(),
-  { height: "280px" },
+  { height: "280px", label: undefined },
 );
 
 const emit = defineEmits<{
@@ -58,7 +60,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="elRef" class="echart-box" :style="{ height }" />
+  <div ref="elRef" class="echart-box" :style="{ height }" :role="label ? 'img' : undefined" :aria-label="label" />
 </template>
 
 <style scoped>

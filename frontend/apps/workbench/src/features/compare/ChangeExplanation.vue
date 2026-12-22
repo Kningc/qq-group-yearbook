@@ -6,10 +6,11 @@ import type {
   TermDeltaDto,
 } from "../../shared/api/client";
 import AvailabilityState from "../../shared/components/AvailabilityState.vue";
+import EvidenceCount from "../../shared/components/EvidenceCount.vue";
 import MemberName from "../../shared/components/MemberName.vue";
+import PageSection from "../../shared/components/PageSection.vue";
 import { formatNumber, formatPercent, formatSigned } from "../../shared/labels";
 import ContributionWaterfall from "./ContributionWaterfall.vue";
-import EvidenceCount from "./EvidenceCount.vue";
 import type { EvidenceFilter } from "./evidence";
 
 const props = defineProps<{ result: ComparePeriodsResponse; labelA: string; labelB: string }>();
@@ -35,6 +36,11 @@ const TERM_LISTS = [
   { key: "exited", name: "退出榜" },
 ] as const;
 
+const SIDES = ["a", "b"] as const;
+const MODES = [
+  { label: "总发言量", value: "total" },
+  { label: "人均发言", value: "per_capita" },
+];
 const mode = ref<"total" | "per_capita">("total");
 const group = ref<GroupContributionDto["group"]>("continuing");
 
@@ -61,225 +67,142 @@ function rankMove(change: number | null | undefined, a?: number | null, b?: numb
 </script>
 
 <template>
-  <div class="stack">
-    <section class="panel" data-testid="explanation">
-      <h3>变化来自哪些成员</h3>
-      <p class="hint">{{ exp.disclaimer }}</p>
-      <AvailabilityState
-        v-if="!dec"
-        :status="exp.availability"
-        :reason="exp.diagnostic_reason"
+  <PageSection title="变化来自哪些人" :note="exp.disclaimer" data-testid="explanation">
+    <template v-if="dec" #actions>
+      <el-segmented v-model="mode" :options="MODES" aria-label="计算方式" />
+    </template>
+    <AvailabilityState v-if="!dec" :status="exp.availability" :reason="exp.diagnostic_reason" />
+    <template v-else>
+      <ContributionWaterfall
+        :data="dec"
+        :label-a="labelA"
+        :label-b="labelB"
+        :selected="group"
+        @select="group = $event"
       />
-      <template v-else>
-        <div class="controls">
-          <button
-            type="button"
-            :class="{ 'btn-primary': mode === 'total' }"
-            :aria-pressed="mode === 'total'"
-            @click="mode = 'total'"
-          >
-            总发言量
-          </button>
-          <button
-            type="button"
-            :class="{ 'btn-primary': mode === 'per_capita' }"
-            :aria-pressed="mode === 'per_capita'"
-            @click="mode = 'per_capita'"
-          >
-            人均发言
-          </button>
-        </div>
-        <ContributionWaterfall
-          :data="dec"
-          :label-a="labelA"
-          :label-b="labelB"
-          :selected="group"
-          @select="group = $event"
-        />
-        <p class="hint">
-          三组贡献相加等于总变化 {{ formatSigned(dec.delta) }}。
-          <template v-if="mode === 'per_capita' && dec.reference === 'continuing_mean'">
-            人均口径下，低于平均水平的成员离开会抬高人均，所以“不再发言”的贡献可以为正。
+      <p class="note">
+        点中间三根柱子看具体是谁。三组贡献相加等于总变化 {{ formatSigned(dec.delta) }}。
+        <template v-if="mode === 'per_capita' && dec.reference === 'continuing_mean'">
+          按人均算时，发言低于平均的人离开会抬高人均，所以“不再发言”的贡献可以是正数。
+        </template>
+      </p>
+      <div v-if="selected" class="stack">
+        <h3 class="subhead">{{ GROUPS[selected.group].name }}：{{ GROUPS[selected.group].note }}</h3>
+        <p v-if="selected.member_count === 0" class="note">这一组没有成员。</p>
+        <el-table v-else :data="selected.top_members" data-testid="contributors">
+          <el-table-column label="成员" min-width="160">
+            <template #default="{ row }"><MemberName :member="member(row.member_key)" /></template>
+          </el-table-column>
+          <el-table-column v-for="s in SIDES" :key="s" :label="s === 'a' ? labelA : labelB" align="right" min-width="90">
+            <template #default="{ row }">
+              <EvidenceCount
+                :count="s === 'a' ? row.value_a : row.value_b"
+                :label="`${nameOf(row.member_key)}，${s === 'a' ? labelA : labelB}`"
+                @open="emit('drill', s, nameOf(row.member_key), { member_key: row.member_key })"
+              />
+            </template>
+          </el-table-column>
+          <el-table-column label="贡献" align="right" min-width="90">
+            <template #default="{ row }">{{ formatSigned(row.contribution) }}</template>
+          </el-table-column>
+          <el-table-column label="占总变化" align="right" min-width="90">
+            <template #default="{ row }">{{ formatPercent(row.share_of_delta) }}</template>
+          </el-table-column>
+          <template v-if="selected.others_count" #append>
+            <p class="note others">
+              其余 {{ selected.others_count }} 人合计贡献 {{ formatSigned(selected.others_contribution) }}
+            </p>
           </template>
-        </p>
-        <div v-if="selected" class="table-wrap">
-          <h4>{{ GROUPS[selected.group].name }}：{{ GROUPS[selected.group].note }}</h4>
-          <p v-if="selected.member_count === 0" class="hint">这一组没有成员。</p>
-          <table v-else data-testid="contributors">
-            <thead>
-              <tr>
-                <th>成员</th>
-                <th class="num">{{ labelA }}</th>
-                <th class="num">{{ labelB }}</th>
-                <th class="num">贡献</th>
-                <th class="num">占总变化</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="m in selected.top_members" :key="m.member_key">
-                <td><MemberName :member="member(m.member_key)" /></td>
-                <td class="num">
-                  <EvidenceCount
-                    :count="m.value_a"
-                    :label="`${m.display_name}，${labelA}`"
-                    @open="emit('drill', 'a', nameOf(m.member_key), { member_key: m.member_key })"
-                  />
-                </td>
-                <td class="num">
-                  <EvidenceCount
-                    :count="m.value_b"
-                    :label="`${m.display_name}，${labelB}`"
-                    @open="emit('drill', 'b', nameOf(m.member_key), { member_key: m.member_key })"
-                  />
-                </td>
-                <td class="num">{{ formatSigned(m.contribution) }}</td>
-                <td class="num">{{ formatPercent(m.share_of_delta) }}</td>
-              </tr>
-              <tr v-if="selected.others_count">
-                <td>其余 {{ selected.others_count }} 人</td>
-                <td class="num">—</td>
-                <td class="num">—</td>
-                <td class="num">{{ formatSigned(selected.others_contribution) }}</td>
-                <td class="num">—</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </template>
-    </section>
-
-    <section v-if="exp.topics" class="panel" data-testid="topics">
-      <h3>话题变化</h3>
-      <p class="hint">按每千条可分析文本中提到该词的条数比较，数字为 {{ labelA }} → {{ labelB }}。</p>
-      <AvailabilityState
-        v-if="exp.topics.availability !== 'OK'"
-        :status="exp.topics.availability"
-        :reason="exp.topics.diagnostic_reason"
-      />
-      <div v-else class="term-grid">
-        <div v-for="list in TERM_LISTS" :key="list.key" class="table-wrap">
-          <h4>{{ list.name }}</h4>
-          <p v-if="exp.topics[list.key].length === 0" class="hint">没有符合门槛的词。</p>
-          <table v-else>
-            <thead>
-              <tr>
-                <th>词</th>
-                <th class="num">提及率</th>
-                <th class="num">{{ labelA }}</th>
-                <th class="num">{{ labelB }}</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="t in exp.topics[list.key]" :key="t.term">
-                <td>{{ t.term }}</td>
-                <td class="num">{{ termChange(t) }}</td>
-                <td class="num">
-                  <EvidenceCount
-                    :count="t.count_a"
-                    :label="`${t.term}，${labelA}`"
-                    @open="emit('drill', 'a', `提到“${t.term}”`, { term: t.term })"
-                  />
-                </td>
-                <td class="num">
-                  <EvidenceCount
-                    :count="t.count_b"
-                    :label="`${t.term}，${labelB}`"
-                    @open="emit('drill', 'b', `提到“${t.term}”`, { term: t.term })"
-                  />
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+        </el-table>
       </div>
-    </section>
+    </template>
+  </PageSection>
 
-    <section v-if="exp.network" class="panel" data-testid="network">
-      <h3>互动变化</h3>
-      <AvailabilityState
-        v-if="exp.network.availability !== 'OK'"
-        :status="exp.network.availability"
-        :reason="exp.network.diagnostic_reason"
-      />
-      <div v-else class="grid-2">
-        <div class="table-wrap">
-          <h4>搭档</h4>
-          <table>
-            <thead>
-              <tr>
-                <th>成员</th>
-                <th>变化</th>
-                <th class="num">{{ labelA }}</th>
-                <th class="num">{{ labelB }}</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                v-for="p in [...exp.network.increased_pairs, ...exp.network.decreased_pairs]"
-                :key="p.member_a + p.member_b"
-              >
-                <td>
-                  <MemberName :member="member(p.member_a)" /> 与
-                  <MemberName :member="member(p.member_b)" />
-                </td>
-                <td>{{ PAIR_STATUS[p.status] }} {{ formatSigned(p.delta) }}</td>
-                <td class="num">
-                  <EvidenceCount
-                    :count="p.count_a"
-                    :label="`互动，${labelA}`"
-                    @open="
-                      emit('drill', 'a', `${nameOf(p.member_a)} 与 ${nameOf(p.member_b)}`, {
-                        pair: [p.member_a, p.member_b],
-                      })
-                    "
-                  />
-                </td>
-                <td class="num">
-                  <EvidenceCount
-                    :count="p.count_b"
-                    :label="`互动，${labelB}`"
-                    @open="
-                      emit('drill', 'b', `${nameOf(p.member_a)} 与 ${nameOf(p.member_b)}`, {
-                        pair: [p.member_a, p.member_b],
-                      })
-                    "
-                  />
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        <div class="table-wrap">
-          <h4>核心成员排名（PageRank）</h4>
-          <table>
-            <thead>
-              <tr>
-                <th>成员</th>
-                <th class="num">{{ labelA }}</th>
-                <th class="num">{{ labelB }}</th>
-                <th>升降</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="c in exp.network.core_changes" :key="c.member_key">
-                <td><MemberName :member="member(c.member_key)" /></td>
-                <td class="num">{{ c.rank_a ?? "—" }}</td>
-                <td class="num">{{ c.rank_b ?? "—" }}</td>
-                <td>{{ rankMove(c.rank_change, c.rank_a, c.rank_b) }}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+  <PageSection
+    v-if="exp.topics"
+    title="话题的变化"
+    :note="`提及率是每千条文字消息里提到这个词的条数，从${labelA}到${labelB}。`"
+    data-testid="topics"
+  >
+    <AvailabilityState :status="exp.topics.availability" :reason="exp.topics.diagnostic_reason" />
+    <div v-if="exp.topics.availability === 'OK'" class="columns">
+      <div v-for="list in TERM_LISTS" :key="list.key" class="stack">
+        <h3 class="subhead">{{ list.name }}</h3>
+        <p v-if="!exp.topics[list.key].length" class="note">没有变化足够明显的词。</p>
+        <el-table v-else :data="exp.topics[list.key]">
+          <el-table-column prop="term" label="词" min-width="100" />
+          <el-table-column label="提及率" align="right" min-width="120">
+            <template #default="{ row }">{{ termChange(row as TermDeltaDto) }}</template>
+          </el-table-column>
+          <el-table-column v-for="s in SIDES" :key="s" :label="s === 'a' ? labelA : labelB" align="right" min-width="76">
+            <template #default="{ row }">
+              <EvidenceCount
+                :count="s === 'a' ? row.count_a : row.count_b"
+                :label="`${row.term}，${s === 'a' ? labelA : labelB}`"
+                @open="emit('drill', s, `提到“${row.term}”`, { term: row.term })"
+              />
+            </template>
+          </el-table-column>
+        </el-table>
       </div>
-    </section>
-  </div>
+    </div>
+  </PageSection>
+
+  <PageSection v-if="exp.network" title="互动的变化" data-testid="network">
+    <AvailabilityState :status="exp.network.availability" :reason="exp.network.diagnostic_reason" />
+    <div v-if="exp.network.availability === 'OK'" class="columns">
+      <div class="stack">
+        <h3 class="subhead">两个人之间</h3>
+        <el-table :data="[...exp.network.increased_pairs, ...exp.network.decreased_pairs]">
+          <el-table-column label="成员" min-width="170">
+            <template #default="{ row }">
+              <MemberName :member="member(row.member_a)" plain /> 和
+              <MemberName :member="member(row.member_b)" plain />
+            </template>
+          </el-table-column>
+          <el-table-column label="变化" min-width="110">
+            <template #default="{ row }">
+              {{ PAIR_STATUS[row.status as keyof typeof PAIR_STATUS] }} {{ formatSigned(row.delta) }}
+            </template>
+          </el-table-column>
+          <el-table-column v-for="s in SIDES" :key="s" :label="s === 'a' ? labelA : labelB" align="right" min-width="76">
+            <template #default="{ row }">
+              <EvidenceCount
+                :count="s === 'a' ? row.count_a : row.count_b"
+                :label="`互动，${s === 'a' ? labelA : labelB}`"
+                @open="
+                  emit('drill', s, `${nameOf(row.member_a)} 和 ${nameOf(row.member_b)}`, {
+                    pair: [row.member_a, row.member_b],
+                  })
+                "
+              />
+            </template>
+          </el-table-column>
+        </el-table>
+      </div>
+      <div class="stack">
+        <h3 class="subhead">影响力名次</h3>
+        <el-table :data="exp.network.core_changes">
+          <el-table-column label="成员" min-width="140">
+            <template #default="{ row }"><MemberName :member="member(row.member_key)" plain /></template>
+          </el-table-column>
+          <el-table-column :label="labelA" align="right" min-width="76">
+            <template #default="{ row }">{{ row.rank_a ?? "—" }}</template>
+          </el-table-column>
+          <el-table-column :label="labelB" align="right" min-width="76">
+            <template #default="{ row }">{{ row.rank_b ?? "—" }}</template>
+          </el-table-column>
+          <el-table-column label="升降" min-width="100">
+            <template #default="{ row }">{{ rankMove(row.rank_change, row.rank_a, row.rank_b) }}</template>
+          </el-table-column>
+        </el-table>
+      </div>
+    </div>
+  </PageSection>
 </template>
 
-<style scoped src="./compare.css"></style>
 <style scoped>
-.term-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
-  gap: 18px;
+.others {
+  padding: 10px 2px;
 }
 </style>

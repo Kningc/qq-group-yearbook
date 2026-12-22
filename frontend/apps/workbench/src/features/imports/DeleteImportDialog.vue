@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
 import { api, type DeleteImpactResponse, type ImportRecordDto } from "../../shared/api/client";
+import ErrorNotice from "../../shared/components/ErrorNotice.vue";
 import ModalDialog from "../../shared/components/ModalDialog.vue";
 import { errorText } from "../../shared/labels";
 
@@ -55,7 +56,7 @@ onMounted(load);
 <template>
   <ModalDialog title="删除这份导入" @close="emit('close')">
     <strong>{{ record.source_label }}</strong>
-    <p v-if="!impact && !error">正在计算删除影响…</p>
+    <el-skeleton v-if="!impact && !error" animated :rows="4" />
     <template v-if="impact">
       <ul class="impact">
         <li>
@@ -80,34 +81,29 @@ onMounted(load);
           编辑中的报告草稿会一并删除：{{ draftPlans.map((p) => p.title).join("、") }}
         </li>
       </ul>
-      <p v-if="frozenPlans.length" class="warn">
+      <el-alert v-if="frozenPlans.length" type="warning" show-icon :closable="false">
         有 {{ frozenPlans.length }} 份冻结报告引用了这份导入：{{
           frozenPlans.map((p) => p.title).join("、")
         }}。保留时会标注“源导入已移除”。
-      </p>
-      <p v-if="uncertainPlans.length" class="warn" data-testid="uncertain-plans">
+      </el-alert>
+      <el-alert v-if="uncertainPlans.length" type="warning" show-icon :closable="false" data-testid="uncertain-plans">
         有 {{ uncertainPlans.length }} 份旧报告无法确认是否引用了这份导入：{{
           uncertainPlans.map((p) => p.title).join("、")
         }}。它们不会被自动删除，请打开逐份核对；如含需要清除的原文，请单独删除该报告。
-      </p>
+      </el-alert>
       <p class="note">磁盘上的原始导出文件不会被改动，需要时可以重新导入。</p>
     </template>
-    <p v-if="error" class="banner-err" role="alert">{{ error }}</p>
+    <ErrorNotice :message="error" />
     <template #actions>
-      <button v-if="!impact && error" type="button" :disabled="busy" @click="load">重试</button>
+      <el-button @click="emit('close')">取消</el-button>
+      <el-button v-if="!impact && error" type="primary" :disabled="busy" @click="load">重试</el-button>
       <template v-if="impact">
-        <button
-          v-if="frozenPlans.length"
-          type="button"
-          class="btn-danger"
-          :disabled="busy"
-          @click="confirm(true)"
-        >
+        <el-button v-if="frozenPlans.length" type="danger" plain :disabled="busy" @click="confirm(true)">
           删除导入和冻结报告
-        </button>
-        <button type="button" class="btn-danger" :disabled="busy" @click="confirm(false)">
+        </el-button>
+        <el-button type="danger" :disabled="busy" @click="confirm(false)">
           {{ frozenPlans.length ? "删除导入，保留冻结报告" : "删除导入" }}
-        </button>
+        </el-button>
       </template>
     </template>
   </ModalDialog>
@@ -115,18 +111,9 @@ onMounted(load);
 
 <style scoped>
 .impact {
+  display: grid;
+  gap: 6px;
   margin: 0;
   padding-left: 18px;
-}
-.warn {
-  margin: 0;
-  padding: 10px 12px;
-  border-radius: 8px;
-  background: #fffbeb;
-  color: #78350f;
-}
-.note {
-  margin: 0;
-  color: #64748b;
 }
 </style>

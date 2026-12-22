@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
 import { api, type GroupDto } from "../../shared/api/client";
+import ErrorNotice from "../../shared/components/ErrorNotice.vue";
 import ModalDialog from "../../shared/components/ModalDialog.vue";
 import { errorText } from "../../shared/labels";
 
@@ -44,36 +45,30 @@ async function remove(): Promise<void> {
 
 <template>
   <ModalDialog title="删除整个群的数据" @close="emit('close')">
-    <p>
+    <p class="flat">
       会从本机删除“{{ group.group_name }}”的全部消息、数据集、报告、词库、成员设置、AI 文案和图片说明，无法恢复。磁盘上的原始导出文件不会被改动。
     </p>
-    <label v-if="frozen?.length">
-      <input v-model="consent" type="checkbox">
+    <el-checkbox v-if="frozen?.length" v-model="consent" class="consent">
       同时删除 {{ frozen.length }} 份冻结报告：{{ frozen.join("、") }}
-    </label>
-    <label>
+    </el-checkbox>
+    <label class="labelled">
       输入群名以确认
-      <input v-model="typed" type="text" :placeholder="group.group_name">
+      <el-input v-model="typed" :placeholder="group.group_name" />
     </label>
-    <p v-if="error" class="banner-err" role="alert">{{ error }}</p>
+    <ErrorNotice :message="error" />
     <template #actions>
-      <button type="button" class="btn-danger" :disabled="!ready || busy" @click="remove">
-        删除全部数据
-      </button>
+      <el-button @click="emit('close')">取消</el-button>
+      <el-button type="danger" :disabled="!ready || busy" @click="remove">删除全部数据</el-button>
     </template>
   </ModalDialog>
 </template>
 
 <style scoped>
-p {
+.flat {
   margin: 0;
 }
-input[type="text"] {
-  display: block;
-  width: 100%;
-  margin-top: 4px;
-  padding: 8px;
-  border: 1px solid #cbd5e1;
-  border-radius: 7px;
+.consent {
+  height: auto;
+  white-space: normal;
 }
 </style>

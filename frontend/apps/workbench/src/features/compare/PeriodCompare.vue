@@ -6,7 +6,9 @@ import {
   type ComparePeriodsResponse,
   type PeriodOptionsResponse,
 } from "../../shared/api/client";
-import { errorText, SCOPE_LABELS } from "../../shared/labels";
+import ErrorNotice from "../../shared/components/ErrorNotice.vue";
+import PageSection from "../../shared/components/PageSection.vue";
+import { errorText } from "../../shared/labels";
 import { useWorkbenchStore } from "../../stores/workbench";
 import AiReadButton from "../../shared/ai/AiReadButton.vue";
 import ChangeExplanation from "./ChangeExplanation.vue";
@@ -19,12 +21,12 @@ type Preset = NonNullable<ComparePeriodsRequest["preset"]>;
 
 const PRESETS: { id: Preset; name: string }[] = [
   { id: "halves", name: "前后半期" },
-  { id: "adjacent_months", name: "相邻自然月" },
-  { id: "adjacent_weeks", name: "相邻自然周" },
-  { id: "custom", name: "自定义" },
+  { id: "adjacent_months", name: "相邻两个月" },
+  { id: "adjacent_weeks", name: "相邻两周" },
+  { id: "custom", name: "自己选" },
 ];
-const A = "基期";
-const B = "对比期";
+const A = "前一段";
+const B = "后一段";
 
 const store = useWorkbenchStore();
 const options = ref<PeriodOptionsResponse | null>(null);
@@ -32,7 +34,7 @@ const result = ref<ComparePeriodsResponse | null>(null);
 const preset = ref<Preset>("halves");
 const month = ref("");
 const week = ref("");
-const custom = reactive({ a0: "", a1: "", b0: "", b1: "" });
+const custom = reactive({ a: [] as string[], b: [] as string[] });
 const loading = ref(false);
 const error = ref<string | null>(null);
 let seq = 0;
@@ -52,7 +54,7 @@ const weeks = computed(() => {
   const all = options.value?.complete_weeks ?? [];
   return all.filter((w) => all.includes(dayBefore(w, 7)));
 });
-const customReady = computed(() => Object.values(custom).every(Boolean));
+const customReady = computed(() => custom.a.length === 2 && custom.b.length === 2);
 
 function available(id: Preset): boolean {
   return Boolean(options.value?.available_presets.includes(id));
@@ -68,8 +70,8 @@ function buildRequest(datasetId: string): ComparePeriodsRequest {
   if (preset.value === "adjacent_months") req.anchor = month.value;
   if (preset.value === "adjacent_weeks") req.anchor = week.value;
   if (preset.value === "custom") {
-    req.period_a = { start_date: custom.a0, end_date: custom.a1 };
-    req.period_b = { start_date: custom.b0, end_date: custom.b1 };
+    req.period_a = { start_date: custom.a[0], end_date: custom.a[1] };
+    req.period_b = { start_date: custom.b[0], end_date: custom.b[1] };
   }
   return req;
 }
@@ -124,8 +126,8 @@ async function loadOptions(): Promise<void> {
     options.value = res;
     month.value = months.value.at(-1) ?? "";
     week.value = weeks.value.at(-1) ?? "";
-    custom.a0 = custom.a1 = res.coverage_start ?? "";
-    custom.b0 = custom.b1 = res.coverage_end ?? "";
+    custom.a = res.coverage_start ? [res.coverage_start, res.coverage_start] : [];
+    custom.b = res.coverage_end ? [res.coverage_end, res.coverage_end] : [];
     if (!res.available_presets.includes(preset.value)) preset.value = "halves";
     loading.value = false;
     if (available(preset.value)) await run();
@@ -172,79 +174,61 @@ watch(() => store.filters.interactionScope, run);
 </script>
 
 <template>
-  <div class="stack">
-    <section class="panel">
-      <h3>选择两期</h3>
-      <p class="hint">
-        当前范围：{{ SCOPE_LABELS[toCompareScope(store.filters.interactionScope)] }}，时区
-        {{ store.filters.timezone }}。顶部的成员、消息类型和日期筛选不参与对比。
-      </p>
-      <div class="controls">
-        <button
-          v-for="p in PRESETS"
-          :key="p.id"
-          type="button"
-          :class="{ 'btn-primary': preset === p.id }"
-          :aria-pressed="preset === p.id"
-          :disabled="!available(p.id)"
-          :title="options && !available(p.id) ? '记录中没有两个相邻的完整周期' : undefined"
-          @click="choose(p.id)"
-        >
-          {{ p.name }}
-        </button>
-        <label v-if="preset === 'adjacent_months'">
-          对比月份
-          <select v-model="month" @change="run">
-            <option v-for="m in months" :key="m" :value="m">{{ previousMonth(m) }} 与 {{ m }}</option>
-          </select>
-        </label>
-        <label v-if="preset === 'adjacent_weeks'">
-          对比周（周一开始）
-          <select v-model="week" @change="run">
-            <option v-for="w in weeks" :key="w" :value="w">{{ dayBefore(w, 7) }} 与 {{ w }}</option>
-          </select>
-        </label>
+  <div class="page-stack">
+    <PageSection title="选两个时段">
+      <div class="cluster cluster--end">
+        <el-radio-group :model-value="preset" aria-label="时段" @change="choose($event as Preset)">
+          <el-radio-button
+            v-for="p in PRESETS"
+            :key="p.id"
+            :value="p.id"
+            :disabled="!available(p.id)"
+            :title="options && !available(p.id) ? '记录里没有两个相邻的完整周期' : undefined"
+          >
+            {{ p.name }}
+          </el-radio-button>
+        </el-radio-group>
+        <el-select v-if="preset === 'adjacent_months'" v-model="month" aria-label="对比月份" class="pick" @change="run">
+          <el-option v-for="m in months" :key="m" :value="m" :label="`${previousMonth(m)} 与 ${m}`" />
+        </el-select>
+        <el-select v-if="preset === 'adjacent_weeks'" v-model="week" aria-label="对比周" class="pick" @change="run">
+          <el-option v-for="w in weeks" :key="w" :value="w" :label="`${dayBefore(w, 7)} 与 ${w} 开始的一周`" />
+        </el-select>
       </div>
-      <form v-if="preset === 'custom'" class="controls custom" @submit.prevent="run">
-        <label>{{ A }}开始<input v-model="custom.a0" type="date" required></label>
-        <label>{{ A }}结束<input v-model="custom.a1" type="date" required></label>
-        <label>{{ B }}开始<input v-model="custom.b0" type="date" required></label>
-        <label>{{ B }}结束<input v-model="custom.b1" type="date" required></label>
-        <button type="submit" class="btn-primary" :disabled="!customReady || loading">开始对比</button>
+      <form v-if="preset === 'custom'" class="cluster cluster--end" @submit.prevent="run">
+        <label class="labelled">
+          {{ A }}
+          <el-date-picker v-model="custom.a" type="daterange" value-format="YYYY-MM-DD" unlink-panels range-separator="至" :clearable="false" :aria-label="A" />
+        </label>
+        <label class="labelled">
+          {{ B }}
+          <el-date-picker v-model="custom.b" type="daterange" value-format="YYYY-MM-DD" unlink-panels range-separator="至" :clearable="false" :aria-label="B" />
+        </label>
+        <el-button native-type="submit" type="primary" :disabled="!customReady" :loading="loading">开始对比</el-button>
       </form>
-      <p v-if="result" class="range" data-testid="ranges">
-        {{ A }} {{ result.period_a.start_date }} 至 {{ result.period_a.end_date }}（{{
-          result.period_a.calendar_days
-        }}
-        天，{{ result.period_a.active_days }} 天有发言）<br>
-        {{ B }} {{ result.period_b.start_date }} 至 {{ result.period_b.end_date }}（{{
-          result.period_b.calendar_days
-        }}
-        天，{{ result.period_b.active_days }} 天有发言）
-      </p>
-      <p v-if="loading" class="hint" role="status">正在对比…</p>
-      <p v-if="options && !options.coverage_start" class="hint">这份数据集没有有效发言。</p>
-    </section>
+      <dl v-if="result" class="ranges" data-testid="ranges">
+        <div v-for="(p, name) in { [A]: result.period_a, [B]: result.period_b }" :key="name">
+          <dt>{{ name }}</dt>
+          <dd>
+            {{ p.start_date }} 至 {{ p.end_date }}
+            <span class="note">共 {{ p.calendar_days }} 天，{{ p.active_days }} 天有发言</span>
+          </dd>
+        </div>
+      </dl>
+      <p v-if="options && !options.coverage_start" class="note">这份数据集里没有发言。</p>
+    </PageSection>
 
-    <p v-if="error" class="banner-err" role="alert">
-      {{ error }} <button type="button" @click="retry">重试</button>
-    </p>
+    <ErrorNotice :message="error" :retry="retry" />
+    <el-skeleton v-if="loading && !result" animated :rows="8" />
 
     <template v-if="result">
       <ComparabilityChecks :checks="result.checks" :label-a="A" :label-b="B" />
-      <MetricDeltas
-        :metrics="result.metrics"
-        :composition="result.composition"
-        :label-a="A"
-        :label-b="B"
-      />
-      <section v-if="aiRequest" class="panel">
-        <AiReadButton :request="aiRequest" label="用 AI 解读两期变化" />
-      </section>
+      <MetricDeltas :metrics="result.metrics" :composition="result.composition" :label-a="A" :label-b="B" />
+      <AiReadButton v-if="aiRequest" :request="aiRequest" label="用 AI 解读两期变化" />
       <ChangeExplanation :result="result" :label-a="A" :label-b="B" @drill="drill" />
-      <div class="grid-2">
+      <div class="columns">
         <RhythmCompare
-          title="24 小时节奏"
+          title="一天里的变化"
           axis="hour"
           :data="result.hours"
           :label-a="A"
@@ -253,7 +237,7 @@ watch(() => store.filters.interactionScope, run);
           @drill="(h, side) => drill(side, `${h}:00 至 ${h}:59`, { hour: h })"
         />
         <RhythmCompare
-          title="星期节奏"
+          title="一周里的变化"
           axis="weekday"
           :data="result.weekdays"
           :label-a="A"
@@ -266,15 +250,26 @@ watch(() => store.filters.interactionScope, run);
   </div>
 </template>
 
-<style scoped src="./compare.css"></style>
 <style scoped>
-.custom,
-.range {
-  margin-top: 12px;
+.pick {
+  width: 260px;
 }
-.range {
-  margin-bottom: 0;
-  font-size: 13px;
-  line-height: 1.7;
+.ranges {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+}
+.ranges div {
+  display: flex;
+  gap: 12px;
+}
+.ranges dt {
+  color: var(--ink-3);
+}
+.ranges dd {
+  margin: 0;
+}
+.ranges .note {
+  margin-left: 8px;
 }
 </style>

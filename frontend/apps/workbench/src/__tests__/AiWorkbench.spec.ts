@@ -1,4 +1,4 @@
-import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
+import { flushPromises, mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import AiReviewDesk from "../features/ai/AiReviewDesk.vue";
@@ -18,6 +18,8 @@ import {
   type RecapPlanDto,
 } from "../shared/api/client";
 import { useWorkbenchStore } from "../stores/workbench";
+import { button, choose, toasts } from "./helpers";
+import { router } from "./setup";
 
 const SLOTS = ["microcopy", "map", "reduce", "ondemand", "vlm"] as const;
 
@@ -155,11 +157,6 @@ const requestDetail = (b: AiBatchDto) => ({
   },
   images: [],
 });
-const button = (w: VueWrapper, text: string) => {
-  const found = w.findAll("button").find((b) => b.text().includes(text));
-  if (!found) throw new Error(`no button: ${text}`);
-  return found;
-};
 
 describe("AI workbench", () => {
   beforeEach(() => {
@@ -181,7 +178,7 @@ describe("AI workbench", () => {
     expect(w.text()).not.toContain("预览要发送的内容");
     await button(w, "去设置").trigger("click");
     await flushPromises();
-    const toggle = w.find<HTMLInputElement>('[data-testid="ai-switch"]');
+    const toggle = w.find<HTMLInputElement>('[data-testid="ai-switch"] input');
     expect(toggle.element.checked).toBe(false);
     expect(preview).not.toHaveBeenCalled();
     w.unmount();
@@ -208,7 +205,7 @@ describe("AI workbench", () => {
     vi.spyOn(api, "patchAiConfig").mockResolvedValue(config());
     const url = w.find<HTMLInputElement>('input[type="url"]');
     await url.setValue("https://typing.example/v1");
-    await w.find('[data-testid="ai-switch"]').trigger("change");
+    await w.find('[data-testid="ai-switch"] input').trigger("change");
     await flushPromises();
     expect(url.element.value).toBe("https://typing.example/v1");
   });
@@ -352,6 +349,7 @@ describe("AI workbench", () => {
     const retry = vi.spyOn(api, "retryAiJob").mockResolvedValue(broken);
     const go = vi.spyOn(api, "continueAiJob").mockResolvedValue(broken);
     const w = mount(AiPreviewDialog, { props: { initial: broken, groupId: "g1" } });
+    await flushPromises();
     expect(w.text()).toContain("已完成的 1 批会保留");
     expect(w.text()).toContain("HTTP 503");
     await button(w, "重试未完成的批次").trigger("click");
@@ -414,7 +412,7 @@ describe("AI workbench", () => {
     });
     expect(w.emitted("select")?.at(-1)).toEqual(["a2"]);
 
-    await button(w, "待处理").trigger("click");
+    await choose(w, "待处理");
     expect(w.findAll("article")).toHaveLength(2);
   });
 
@@ -424,7 +422,7 @@ describe("AI workbench", () => {
     const w = mount(AiReviewDesk, { props: { artifacts: [old], selectedId: "a1" } });
     await flushPromises();
     expect(w.text()).toContain("请到“生成”里重新生成整份");
-    expect(w.findAll("article button").every((b) => b.classes("link"))).toBe(true);
+    expect(w.findAll("article button").every((b) => b.classes("is-link"))).toBe(true);
   });
 
   it("keeps placeholders, colons, and line breaks when lines or quotes are edited", async () => {
@@ -483,7 +481,8 @@ describe("AI workbench", () => {
     await flushPromises();
     expect(preview.mock.calls[1][1]).toEqual({ mode: "ondemand", target: "event", event_id: "e2" });
     await button(w, "去设置").trigger("click");
-    expect(useWorkbenchStore().activeTab).toBe("ai");
+    await flushPromises();
+    expect(router.currentRoute.value.name).toBe("ai");
   });
 
   it("attaches verified copy to a draft, reports what was left out, and toggles columns", async () => {
@@ -521,12 +520,12 @@ describe("AI workbench", () => {
     const ensureSaved = vi.fn().mockResolvedValue("saved");
     const w = mount(StudioAiPanel, { props: { plan, ensureSaved } });
     await flushPromises();
-    expect(w.findAll("option")).toHaveLength(1);
+    expect(w.findAllComponents({ name: "ElOption" })).toHaveLength(1);
     await button(w, "放入报告").trigger("click");
     await flushPromises();
     expect(ensureSaved).toHaveBeenCalled();
     expect(attach).toHaveBeenCalledWith("p1", "a1");
-    expect(w.text()).toContain("1 段未通过核验或待复核");
+    expect(toasts()).toContain("1 段未通过核验或待复核");
     await w.findAll('input[type="checkbox"]')[2].setValue(false);
     await flushPromises();
     expect(patch).toHaveBeenCalledWith("p1", { show_theatre: false });

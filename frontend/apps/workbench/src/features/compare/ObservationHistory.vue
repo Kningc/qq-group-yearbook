@@ -1,25 +1,32 @@
 <script setup lang="ts">
-import { ref, watch } from "vue";
+import { ref } from "vue";
+import { useRouter } from "vue-router";
 import { api, type ObservationHistoryResponse } from "../../shared/api/client";
+import ErrorNotice from "../../shared/components/ErrorNotice.vue";
 import ExportTimeBadge from "../../shared/components/ExportTimeBadge.vue";
 import MemberName from "../../shared/components/MemberName.vue";
-import { errorText, FIELD_LABELS } from "../../shared/labels";
-import { formatTs } from "../../shared/time";
+import PageSection from "../../shared/components/PageSection.vue";
+import { useDatasetQuery } from "../../shared/composables/useDatasetQuery";
+import { FIELD_LABELS } from "../../shared/labels";
+import { formatMinute } from "../../shared/time";
 import { useWorkbenchStore } from "../../stores/workbench";
 
-type Point = ObservationHistoryResponse["tracks"][number]["points"][number];
+type Track = ObservationHistoryResponse["tracks"][number];
+type Point = Track["points"][number];
 
 const store = useWorkbenchStore();
-const data = ref<ObservationHistoryResponse | null>(null);
+const router = useRouter();
 const onlyDifferences = ref(true);
-const loading = ref(false);
-const error = ref<string | null>(null);
-let seq = 0;
+const { data, busy, error, reload } = useDatasetQuery(
+  "observations",
+  () => ({ onlyDifferences: onlyDifferences.value }),
+  (datasetId, p) => api.getObservationHistory(datasetId, p.onlyDifferences),
+);
 
 const MODES = {
-  ordered: "按导出时间排序的变更轨迹",
-  unordered_snapshots: "多份导入的快照对照（不分先后）",
-  single_import: "单份导入的快照",
+  ordered: "名片与头衔按时间的变化",
+  unordered_snapshots: "多份导入的对照（不分先后）",
+  single_import: "单份导入里的名片与头衔",
 } as const;
 
 function pointText(p: Point): string {
@@ -39,113 +46,67 @@ function member(key: string, name: string) {
     is_bot_confirmed: m?.is_bot_confirmed ?? false,
   };
 }
-
-async function load(): Promise<void> {
-  const datasetId = store.activeDatasetId;
-  const current = ++seq;
-  data.value = null;
-  error.value = null;
-  if (!datasetId) return;
-  loading.value = true;
-  try {
-    const res = await api.getObservationHistory(datasetId, onlyDifferences.value);
-    if (current === seq) data.value = res;
-  } catch (err) {
-    if (current === seq) error.value = errorText(err);
-  } finally {
-    if (current === seq) loading.value = false;
-  }
-}
-
-watch(() => [store.activeDatasetId, onlyDifferences.value], load, { immediate: true });
 </script>
 
 <template>
-  <section class="panel" data-testid="observations">
-    <h3>{{ data ? MODES[data.mode] : "名片与头衔观测" }}</h3>
-    <p v-if="loading" class="hint" role="status">正在读取观测…</p>
-    <p v-if="error" class="banner-err" role="alert">
-      {{ error }} <button type="button" @click="load">重试</button>
-    </p>
-    <template v-if="data">
-      <p class="hint">{{ data.disclaimer }}</p>
-      <div v-if="data.downgrade_reason" class="downgrade">
-        <span>{{ data.downgrade_reason }}</span>
-        <button type="button" @click="store.activeTab = 'imports'">去确认导出时间</button>
-      </div>
-      <p v-if="data.mode === 'single_import'" class="hint">
-        当前数据集只有一份导入。合并同群的多份导入后，可以在这里对照名片和头衔。
-      </p>
-      <label class="only"><input v-model="onlyDifferences" type="checkbox"> 只看有差异的成员</label>
-      <p v-if="data.tracks.length === 0" class="hint">
-        {{ onlyDifferences ? "各份导入之间没有名片、昵称或头衔差异。" : "没有可对照的观测。" }}
-      </p>
-      <div v-else class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>成员</th>
-              <th>字段</th>
-              <th v-for="imp in data.imports" :key="imp.import_id">
-                {{ imp.source_label }}<br>
-                <ExportTimeBadge :record="imp" :timezone="store.filters.timezone" />
-              </th>
-              <th v-if="data.mode === 'ordered'">变更观测</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="t in data.tracks" :key="t.member_key + t.field_type">
-              <td><MemberName :member="member(t.member_key, t.display_name)" /></td>
-              <td>{{ FIELD_LABELS[t.field_type] }}</td>
-              <td
-                v-for="p in t.points"
-                :key="p.import_id"
-                :class="{ absent: p.status !== 'observed' }"
-              >
-                {{ pointText(p) }}
-              </td>
-              <td v-if="data.mode === 'ordered'">
-                <p v-for="(tr, i) in t.transitions" :key="i" class="move">
-                  {{ formatTs(tr.from_observed_at_ms, store.filters.timezone) }} 至
-                  {{ formatTs(tr.to_observed_at_ms, store.filters.timezone) }} 之间：{{
-                    joined(tr.from_values)
-                  }}
-                  → {{ joined(tr.to_values) }}
-                </p>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+  <PageSection
+    :title="data ? MODES[data.mode] : '名片与头衔的变化'"
+    :note="data?.disclaimer"
+    data-testid="observations"
+  >
+    <template v-if="data" #actions>
+      <el-checkbox v-model="onlyDifferences">只看有差异的成员</el-checkbox>
     </template>
-  </section>
+    <ErrorNotice :message="error" :retry="reload" />
+    <el-skeleton v-if="!data && busy" animated :rows="6" />
+    <template v-if="data">
+      <el-alert v-if="data.downgrade_reason" type="warning" show-icon :closable="false">
+        <template #title>
+          {{ data.downgrade_reason }}
+          <el-button link type="primary" @click="router.push({ name: 'imports' })">去确认导出时间</el-button>
+        </template>
+      </el-alert>
+      <p v-if="data.mode === 'single_import'" class="note">
+        当前数据集只有一份导入。合并同一个群的多份导入后，可以在这里对照名片和头衔。
+      </p>
+      <el-empty
+        v-if="!data.tracks.length"
+        :description="onlyDifferences ? '各份导入之间没有名片、昵称或头衔差异' : '没有可以对照的记录'"
+      />
+      <el-table v-else :data="data.tracks" :row-key="(t: Track) => t.member_key + t.field_type">
+        <el-table-column label="成员" min-width="140" fixed>
+          <template #default="{ row }"><MemberName :member="member(row.member_key, row.display_name)" /></template>
+        </el-table-column>
+        <el-table-column label="字段" width="84">
+          <template #default="{ row }">{{ FIELD_LABELS[row.field_type] }}</template>
+        </el-table-column>
+        <el-table-column v-for="(imp, i) in data.imports" :key="imp.import_id" min-width="190">
+          <template #header>
+            <span class="breakable">{{ imp.source_label }}</span>
+            <ExportTimeBadge :record="imp" :timezone="store.filters.timezone" />
+          </template>
+          <template #default="{ row }">
+            <span :class="{ note: row.points[i].status !== 'observed' }">{{ pointText(row.points[i]) }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column v-if="data.mode === 'ordered'" label="变化" min-width="260">
+          <template #default="{ row }">
+            <div v-for="(tr, i) in (row as Track).transitions" :key="i">
+              {{ joined(tr.from_values) }} → {{ joined(tr.to_values) }}
+              <span class="note when">
+                {{ formatMinute(tr.from_observed_at_ms, store.filters.timezone) }} 至
+                {{ formatMinute(tr.to_observed_at_ms, store.filters.timezone) }} 之间
+              </span>
+            </div>
+          </template>
+        </el-table-column>
+      </el-table>
+    </template>
+  </PageSection>
 </template>
 
-<style scoped src="./compare.css"></style>
 <style scoped>
-.downgrade {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 12px;
-  padding: 10px 12px;
-  border-radius: 8px;
-  background: #fffbeb;
-  color: #78350f;
-  font-size: 13px;
-}
-.only {
-  display: inline-flex;
-  gap: 6px;
-  margin-bottom: 10px;
-  font-size: 13px;
-}
-.absent {
-  color: #64748b;
-}
-.move {
-  margin: 0;
+.when {
+  display: block;
 }
 </style>

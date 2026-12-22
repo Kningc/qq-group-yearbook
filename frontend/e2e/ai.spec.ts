@@ -4,7 +4,17 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { check, openWorkbench, startSeedServer, type SeedServer } from "./support/workbench";
+import {
+  check,
+  checkNoSidewaysScroll,
+  confirmBox,
+  goTo,
+  openWorkbench,
+  pick,
+  startSeedServer,
+  toggle,
+  type SeedServer,
+} from "./support/workbench";
 
 let server: SeedServer;
 test.beforeAll(async () => {
@@ -40,7 +50,7 @@ async function openOffline(browser: Browser, file: string, name: string) {
 
 test("AI drafts, review, report, and offline exports", async ({ page, browser }) => {
   const btn = (name: string, scope: Page | Locator = page) => scope.getByRole("button", { name, exact: true });
-  const nav = (name: string) => page.getByRole("button", { name: new RegExp(`^${name}`) }).click();
+  const nav = (name: string) => goTo(page, name);
   const tab = (name: string) => page.getByRole("tab", { name, exact: true }).click();
   const shot = (name: string) =>
     page.screenshot({ path: test.info().outputPath(`${name}.png`), fullPage: true });
@@ -50,19 +60,18 @@ test("AI drafts, review, report, and offline exports", async ({ page, browser })
     for (const li of await dialog.locator(".batches > li").all()) {
       if (await btn("查看内容", li).count()) await btn("查看内容", li).click();
       await li.locator("pre").first().waitFor();
-      for (const box of await li.locator('input[type="checkbox"]').all()) await box.check();
+      for (const box of await li.locator(".el-checkbox").all()) await box.click();
     }
     await dialog.getByRole("button", { name: /^发送所选/ }).click();
   };
 
   // 1. Off by default, and turning it on takes explicit settings.
-  page.on("dialog", (d) => d.accept());
   const traffic = await openWorkbench(page, server, /CANARY_REMARK|sk-e2e-secret/);
   await nav("AI 叙事");
   await page.getByTestId("ai-off").waitFor();
   check("AI is off by default", llmCalls().length === 0);
   await btn("去设置").click();
-  await page.getByTestId("ai-switch").check();
+  await page.getByTestId("ai-switch").locator(".el-switch__core").click();
   await page.getByLabel("服务地址").fill(`http://127.0.0.1:${server.llmPort}/v1`);
   await page.getByLabel("模型名称").fill("stub-model");
   await page.getByLabel("密钥").fill("sk-e2e-secret-000000");
@@ -74,7 +83,7 @@ test("AI drafts, review, report, and offline exports", async ({ page, browser })
 
   // 2. Narrative: read, confirm, then confirm the second phase.
   await tab("生成");
-  await page.getByLabel("虚构小剧场").check();
+  await toggle(page, "虚构小剧场");
   await btn("预览要发送的内容").first().click();
   await dialog.getByText("还没有发送").waitFor();
   check("nothing was sent for the preview", llmCalls().length === 0);
@@ -92,10 +101,11 @@ test("AI drafts, review, report, and offline exports", async ({ page, browser })
   check("one more request finished the narrative", llmCalls().length === maps + 1);
 
   // 3. Review desk: evidence, approval, a blocked edit, and a repaired edit.
-  await page.locator("article .link").first().click();
-  await page.locator(".drawer-panel .drawer-msg").first().waitFor();
+  await page.locator("article .evidence__link").first().click();
+  await page.locator(".message-drawer .message").first().waitFor();
   check("evidence opens the original context", true);
-  await btn("关闭", page.locator(".drawer-panel")).click();
+  await page.keyboard.press("Escape");
+  await page.locator(".message-drawer").waitFor({ state: "hidden" });
   const role = page.locator('article[data-kind="role"]');
   await btn("编辑", role).click();
   await role.getByLabel("正文").fill("足足说了 999 条。");
@@ -130,7 +140,7 @@ test("AI drafts, review, report, and offline exports", async ({ page, browser })
     body: JSON.stringify({ model: "second-model" }),
   });
   await tab("生成");
-  await page.getByLabel("确认方式").selectOption("preauthorized");
+  await page.locator(".el-radio", { hasText: "一次授权" }).click();
   await btn("预览要发送的内容").first().click();
   const steps = dialog.getByTestId("grant-steps").locator("li");
   await steps.nth(1).waitFor();
@@ -152,14 +162,14 @@ test("AI drafts, review, report, and offline exports", async ({ page, browser })
   check("card comment got its number from local statistics", true);
 
   // 5. On-demand readings next to an event and a comparison.
-  await nav("事件、传播与名场面");
+  await nav("事件与名场面");
   await btn("用 AI 解读这个事件").first().click();
   await dialog.locator("pre").first().waitFor();
   await confirmAll();
   await page.getByLabel("AI 解读结果").first().waitFor({ timeout: 15000 });
   check("event reading appears next to the event", true);
   await shot("5-event-reading");
-  await nav("对比与变化解释");
+  await nav("对比");
   await btn("用 AI 解读两期变化").click();
   await dialog.locator("pre").first().waitFor();
   check("comparison preview is ready", true);
@@ -172,26 +182,28 @@ test("AI drafts, review, report, and offline exports", async ({ page, browser })
   const before = llmCalls().length;
   await btn("预览选中的 2 张").click();
   await dialog.locator(".thumbs img").first().waitFor();
-  await dialog.getByLabel("确认发送这段文字").check();
+  await toggle(dialog, "确认发送这段文字");
   check("text alone cannot be sent", await dialog.getByRole("button", { name: /^发送所选/ }).isDisabled());
-  await dialog.getByLabel("确认发送这些图片").check();
+  await toggle(dialog, "确认发送这些图片");
   await shot("6-images-preview");
   await dialog.getByRole("button", { name: /^发送所选/ }).click();
   await page.getByText("纯色方块图样0").waitFor({ timeout: 15000 });
   check("two unique images needed one request", llmCalls().length === before + 1);
   await btn("清空图片说明（2）").click();
+  await confirmBox(page, "清空");
   await page.getByText("已清空 2 条图片说明").waitFor();
   check("captions can be cleared", (await page.getByText("纯色方块图样0").count()) === 0);
 
   // 7. Studio: attach, switch the scene off, freeze, export.
   await nav("回顾工坊");
-  await page.getByRole("button", { name: /新建回顾计划/ }).click();
+  await btn("新建报告").click();
+  await btn("生成", dialog).click();
+  await tab("AI 文案");
   const panel = page.getByTestId("studio-ai");
   for (const kind of ["深度叙事", "卡片短评"]) {
-    const option = panel.locator("option", { hasText: `${kind} ·` }).first();
-    await panel.getByLabel("选择文案").selectOption(await option.getAttribute("value"));
+    await pick(page, panel, "选择文案", `${kind} ·`);
     await btn("放入报告", panel).click();
-    await panel.getByText(/^已放入 \d+ 段/).waitFor();
+    await page.getByText(/^已放入 \d+ 段/).first().waitFor();
     await page.waitForTimeout(300);
   }
   const canvas = page.locator(".preview-canvas");
@@ -199,13 +211,14 @@ test("AI drafts, review, report, and offline exports", async ({ page, browser })
   check("three zones are visible", (await canvas.locator("#zone-facts, #zone-interpretation, #zone-creative").count()) === 3);
   check("scene lines are marked as invented", (await canvas.innerText()).includes("以下台词全部虚构"));
   await shot("7-studio");
-  await panel.getByLabel("小剧场").uncheck();
+  await toggle(panel, "小剧场");
   await canvas.getByText("以下台词全部虚构").waitFor({ state: "detached" });
   check("the theatre can be switched off", (await canvas.locator('[data-kind="award"]').count()) > 0);
-  await panel.getByLabel("小剧场").check();
+  await toggle(panel, "小剧场");
   await canvas.getByText("以下台词全部虚构").waitFor();
-  await btn("一键冻结报告").click();
-  await page.getByText("报告已成功冻结").waitFor();
+  await btn("冻结").click();
+  await confirmBox(page, "冻结");
+  await page.getByText("报告已冻结，统计不会再变").waitFor();
 
   const group = (await (await fetch(`${server.apiBase}/api/groups`)).json())[0].group_id;
   const plans = await (await fetch(`${server.apiBase}/api/groups/${group}/plans`)).json();
@@ -260,13 +273,12 @@ test("AI drafts, review, report, and offline exports", async ({ page, browser })
   await nav("AI 叙事");
   await tab("文案复核");
   await page.setViewportSize({ width: 900, height: 900 });
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
-  check(`no horizontal overflow at 900px (${overflow})`, overflow <= 0);
+  await checkNoSidewaysScroll(page);
   await page.setViewportSize({ width: 1440, height: 1000 });
   await nav("导入与数据集");
   await btn("删除整个群").click();
   await dialog.getByLabel("输入群名以确认").fill("合成叙事群");
-  await dialog.locator('input[type="checkbox"]').check();
+  await dialog.locator(".el-checkbox").click();
   await btn("删除全部数据", dialog).click();
   await page.getByText("已删除“合成叙事群”的全部数据").waitFor();
   check("group is gone", (await (await fetch(`${server.apiBase}/api/groups`)).json()).length === 0);
