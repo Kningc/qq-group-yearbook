@@ -17,6 +17,7 @@ from app.domain.recap_models import (
     RecapVersionPins,
 )
 from app.recap.theme_registry import DEFAULT_THEME_REGISTRY
+from app.recap.wording import MODULE_COPY, default_epilogue, default_subtitle
 
 _OMIT_STATUSES: frozenset[AvailabilityStatus] = frozenset(
     {
@@ -41,9 +42,6 @@ class PeriodAdaptation:
 def classify_period_adaptation(
     span_calendar_days: int,
     complete_months: int,
-    *,
-    first_date: str | None = None,
-    last_date: str | None = None,
 ) -> PeriodAdaptation:
     """Adapt recap structure automatically to dataset calendar span & full-month coverage.
 
@@ -52,12 +50,11 @@ def classify_period_adaptation(
       automatically omitting cross-year & year-over-year modules.
     - >=300 days & >=10 complete months -> `annual` (年度回顾).
     """
-    date_span = f"{first_date} 至 {last_date}" if (first_date and last_date) else "当前分析区间"
     if span_calendar_days >= 300 and complete_months >= 10:
         return PeriodAdaptation(
             period_mode="annual",
             period_badge="年度回顾",
-            default_subtitle=f"{date_span} · 共 {span_calendar_days} 个自然日年度志",
+            default_subtitle=default_subtitle(span_calendar_days, annual=True),
             reason=(
                 f"覆盖 {span_calendar_days} 自然日且含 {complete_months} 个完整自然月，"
                 "启用年度回顾模板"
@@ -67,8 +64,8 @@ def classify_period_adaptation(
     if span_calendar_days >= 75:
         return PeriodAdaptation(
             period_mode="stage",
-            period_badge="阶段 / 季度回顾",
-            default_subtitle=f"{date_span} · {span_calendar_days} 天阶段纪实",
+            period_badge="阶段回顾",
+            default_subtitle=default_subtitle(span_calendar_days),
             reason=(
                 f"覆盖 {span_calendar_days} 个自然日（完整自然月 {complete_months} 个），"
                 "自动采用阶段/季度回顾形态并省略跨年与年度同比板块"
@@ -78,8 +75,8 @@ def classify_period_adaptation(
     if span_calendar_days >= 25:
         return PeriodAdaptation(
             period_mode="monthly",
-            period_badge="月度阶段回顾",
-            default_subtitle=f"{date_span} · {span_calendar_days} 天群聊月志",
+            period_badge="月度回顾",
+            default_subtitle=default_subtitle(span_calendar_days),
             reason=(
                 f"覆盖 {span_calendar_days} 个自然日，"
                 "自动采用月度阶段回顾形态并省略跨年与年度同比板块"
@@ -88,8 +85,8 @@ def classify_period_adaptation(
         )
     return PeriodAdaptation(
         period_mode="short",
-        period_badge="短期精华回顾",
-        default_subtitle=f"{date_span} · {span_calendar_days} 天精华片段",
+        period_badge="近期回顾",
+        default_subtitle=default_subtitle(span_calendar_days),
         reason=(
             f"覆盖 {span_calendar_days} 个自然日，自动采用短期精华形态并省略跨年与长期分段板块"
         ),
@@ -103,7 +100,7 @@ def _metric_availability(
     metrics = snapshot_payload.get("metrics") or {}
     entry = metrics.get(metric_id)
     if not isinstance(entry, Mapping):
-        return AvailabilityStatus.NOT_COMPUTED, "指标尚未计算"
+        return AvailabilityStatus.NOT_COMPUTED, "还没有统计"
     raw_avail = str(entry.get("availability", AvailabilityStatus.NOT_COMPUTED.value))
     try:
         avail = AvailabilityStatus(raw_avail)
@@ -145,82 +142,31 @@ def build_adaptive_modules(
             hl_avail = AvailabilityStatus(hl_avail_raw)
         except ValueError:
             hl_avail = AvailabilityStatus.INSUFFICIENT_SAMPLE
-        hl_reason = "当前区间未检出高密度名场面且无人工钉选"
+        hl_reason = "这段时间没有特别热闹的聊天，也没有收藏片段"
 
     annual_avail = (
         AvailabilityStatus.OK
         if adaptation.supports_annual_comparison
         else AvailabilityStatus.NOT_APPLICABLE
     )
-    annual_reason = (
-        None
-        if adaptation.supports_annual_comparison
-        else "非完整年度区间，自动省略跨年与年度同比板块"
-    )
+    annual_reason = None if adaptation.supports_annual_comparison else "记录不满一年"
 
-    specs: list[tuple[str, str, str, AvailabilityStatus, str | None]] = [
-        ("group-overview", "核心总览", "六层计数漏斗、活跃人数与双口径日均", ov_avail, ov_reason),
-        (
-            "time-rhythm",
-            "时间节奏",
-            "24×7 作息热力图、逐日曲线、高峰与节奏分段",
-            rhythm_avail,
-            rhythm_reason,
-        ),
-        (
-            "topics-words",
-            "话题与热词兴衰",
-            "高频热词、每千条提及率与话题波动",
-            word_avail,
-            word_reason,
-        ),
-        (
-            "memes-repeats",
-            "群梗与复读接龙",
-            "多人接龙、短梗、数字梗与接龙风云榜",
-            meme_avail,
-            meme_reason,
-        ),
-        (
-            "emotes-stickers",
-            "表情与热门表情包墙",
-            "四类表情总览与热门自定义贴纸墙",
-            emote_avail,
-            emote_reason,
-        ),
-        (
-            "social-network",
-            "互动网络与核心搭档",
-            "明确互动分区、社群与双向高频搭档",
-            social_avail,
-            social_reason,
-        ),
-        (
-            "events-highlights",
-            "名场面与事件回放",
-            "阶段高光时刻、钉选事件与记忆锚点",
-            hl_avail,
-            hl_reason,
-        ),
-        (
-            "group-records",
-            "群纪录与趣味榜单",
-            "最忙日/分钟、最长发言、连图与破冰榜",
-            rec_avail,
-            rec_reason,
-        ),
-        (
-            "annual-comparison",
-            "跨年与年度同比",
-            "全年十二月演进与跨年活跃度对比",
-            annual_avail,
-            annual_reason,
-        ),
-        ("epilogue", "回顾结语", "属于这段群聊记忆的收官寄语", AvailabilityStatus.OK, None),
+    specs: list[tuple[str, AvailabilityStatus, str | None]] = [
+        ("group-overview", ov_avail, ov_reason),
+        ("time-rhythm", rhythm_avail, rhythm_reason),
+        ("topics-words", word_avail, word_reason),
+        ("memes-repeats", meme_avail, meme_reason),
+        ("emotes-stickers", emote_avail, emote_reason),
+        ("social-network", social_avail, social_reason),
+        ("events-highlights", hl_avail, hl_reason),
+        ("group-records", rec_avail, rec_reason),
+        ("annual-comparison", annual_avail, annual_reason),
+        ("epilogue", AvailabilityStatus.OK, None),
     ]
 
     modules: list[RecapModuleConfig] = []
-    for mod_id, title, subtitle, avail, reason in specs:
+    for mod_id, avail, reason in specs:
+        title, subtitle = MODULE_COPY[mod_id]
         omit = avail in _OMIT_STATUSES
         modules.append(
             RecapModuleConfig(
@@ -258,22 +204,12 @@ def create_default_plan(
     DEFAULT_THEME_REGISTRY.get_theme(theme_id)
     span_days = int(snapshot_payload.get("span_calendar_days", 0))
     complete_months = len(snapshot_payload.get("complete_months") or [])
-    first_date = snapshot_payload.get("first_date")
-    last_date = snapshot_payload.get("last_date")
 
-    adaptation = classify_period_adaptation(
-        span_days,
-        complete_months,
-        first_date=str(first_date) if first_date else None,
-        last_date=str(last_date) if last_date else None,
-    )
+    adaptation = classify_period_adaptation(span_days, complete_months)
     modules = build_adaptive_modules(snapshot_payload, adaptation, pinned_count=len(pinned_ids))
 
     plan_id = PlanId(f"plan_{uuid.uuid4().hex[:12]}")
     default_title = f"{group_name} · {adaptation.period_badge}"
-    default_epilogue = (
-        f"以上数据完全由本地离线记录统计生成，记录了 {group_name} 在这段时间里的共同回响。"
-    )
     eff_privacy = privacy_options or RecapPrivacyOptions()
     pins = version_pins.model_copy(update={"theme_plan_version": f"{theme_id}@v1"})
 
@@ -284,7 +220,7 @@ def create_default_plan(
         snapshot_id=snapshot_id,
         title=(title or "").strip() or default_title,
         subtitle=(subtitle if subtitle is not None else adaptation.default_subtitle).strip(),
-        epilogue=(epilogue if epilogue is not None else default_epilogue).strip(),
+        epilogue=(epilogue if epilogue is not None else default_epilogue(group_name)).strip(),
         period_mode=adaptation.period_mode,
         theme_id=theme_id,
         status=SnapshotStatus.EDITING,

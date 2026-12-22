@@ -149,7 +149,7 @@ function makePreview(status: "editing" | "frozen" = "editing"): StudioPreviewRes
       epilogue: plan.epilogue,
       periodLabel: "2026-01-01 至 2026-04-10（100 自然日 / 91 活跃日）",
       periodMode: "stage",
-      periodBadge: "阶段 / 季度回顾",
+      periodBadge: "阶段回顾",
       status,
       frozen: status === "frozen",
       sourceImportsRemoved: false,
@@ -177,7 +177,7 @@ function makePreview(status: "editing" | "frozen" = "editing"): StudioPreviewRes
           nightSharePct: 12.5,
           behaviorCode: "ENTJ",
           periodLabel: "2026-01-01 至 2026-04-10",
-          periodBadge: "阶段 / 季度回顾",
+          periodBadge: "阶段回顾",
           epilogue: "感谢鲍勃。",
           cards: [
             {
@@ -197,7 +197,7 @@ function makePreview(status: "editing" | "frozen" = "editing"): StudioPreviewRes
       manualCopyWarnings: ["自定义文案「回顾结语」疑似包含已隐藏成员的名称关键词"],
       aiReviewFlags: [],
       posterSummary: {
-        periodBadge: "阶段 / 季度回顾",
+        periodBadge: "阶段回顾",
         validMessages: 20091,
         speakerCount: 22,
         activeDays: 91,
@@ -274,7 +274,7 @@ describe("RecapStudioView", () => {
 
     // Switch to personal perspective in top bar
     await choose(wrapper, "个人");
-    expect(wrapper.text()).toContain("鲍勃 · 个人专属回顾");
+    expect(wrapper.text()).toContain("个人阶段回顾");
 
     // Freeze plan -> calls freeze API & reloads frozen preview
     await confirmFreeze(wrapper);

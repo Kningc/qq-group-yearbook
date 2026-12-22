@@ -680,7 +680,7 @@ def test_frozen_report_follows_rename_hide_and_anonymous_mode(
     text, bundle = export()
     assert "爱丽丝 起了头" in text and "爱丽丝，下次见" in text
     assert "谢谢 爱丽丝" in "".join(drawn)
-    assert "AI 解读 · 非统计事实" in drawn
+    assert "AI 解读，不是统计结果" in drawn
     stage = next(s for s in bundle["aiSections"] if s["kind"] == "stage")
     total = bundle["posterSummary"]["validMessages"]
     assert f"一共 {total} 条" in stage["text"]

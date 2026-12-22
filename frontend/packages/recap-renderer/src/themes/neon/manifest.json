@@ -1,7 +1,7 @@
 {
   "id": "neon",
   "name": "暗黑霓虹",
-  "description": "深空曜石底色配青色与紫罗兰霓虹光感，为夜猫群与游戏/二次元社群打造的氛围暗色刊物。",
+  "description": "深色底配青色和紫色，适合晚上看。",
   "version": "1.0.0",
   "tone": "nocturnal_synth",
   "metric_slots": [
@@ -63,27 +63,27 @@
   "poster_presets": [
     {
       "id": "group-card",
-      "name": "群聊回顾经典海报 (3:4)",
+      "name": "群海报（3:4）",
       "scope": "group",
       "width": 1080,
       "height": 1440,
-      "description": "适合群内直接转发的紧凑高清总结卡片，含核心 KPI、热词与热门表情包墙。"
+      "description": "适合直接发到群里，有消息数、常聊的词和热门表情包。"
     },
     {
       "id": "group-long",
-      "name": "群聊回顾长图年鉴 (9:16)",
+      "name": "群长图（9:16）",
       "scope": "group",
       "width": 1080,
       "height": 1920,
-      "description": "完整章回长图，包含总览、时段峰值、热门梗、核心搭档、名场面与表情包实图。"
+      "description": "比群海报更长，能放下更多内容。"
     },
     {
       "id": "personal-card",
-      "name": "成员个人专属海报 (3:4)",
+      "name": "个人海报（3:4）",
       "scope": "personal",
       "width": 1080,
       "height": 1440,
-      "description": "展示个人发言总览、头衔快照、词汇指纹、高频贴纸、亲密搭档与行为四字母卡。"
+      "description": "一位群友的消息数、常说的词、常用表情包和聊得最多的人。"
     }
   ],
   "tokens": {

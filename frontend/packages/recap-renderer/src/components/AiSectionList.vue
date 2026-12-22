@@ -52,8 +52,8 @@ const KIND_NAMES: Record<string, string> = {
         依据 {{ s.evidenceCount }} 条聊天记录<template v-if="s.evidenceLabels.length">
           （{{ s.evidenceLabels.join("、") }}{{ s.evidenceCount > s.evidenceLabels.length ? " 等" : "" }}）
         </template>
-        <template v-if="s.reviewed"> · 已人工复核</template>
-        <template v-if="s.edited"> · 人工编辑过</template>
+        <template v-if="s.reviewed"> · 有人核对过</template>
+        <template v-if="s.edited"> · 有人改过</template>
       </small>
     </section>
   </div>
@@ -62,10 +62,10 @@ const KIND_NAMES: Record<string, string> = {
 <style scoped>
 .ai-list {
   display: grid;
-  gap: 18px;
+  gap: 28px;
 }
 .ai-list--compact {
-  gap: 6px;
+  gap: 8px;
 }
 .ai-item {
   break-inside: avoid;
@@ -73,53 +73,45 @@ const KIND_NAMES: Record<string, string> = {
   overflow-wrap: anywhere;
 }
 .ai-kind {
-  margin: 0 0 8px;
-  font-size: 13px;
+  margin: 0 0 6px;
+  font-size: 14px;
+  font-weight: 600;
   color: var(--accent-secondary);
 }
 .ai-title {
   margin: 0 0 4px;
   font-family: var(--font-heading);
-  font-size: 17px;
+  font-size: 19px;
   line-height: 1.4;
 }
 .ai-subject {
-  margin-left: 8px;
+  margin-left: 10px;
   font-family: var(--font-body);
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 400;
   color: var(--muted);
 }
 .ai-text {
   margin: 0;
-  font-size: 14px;
 }
-.ai-quote {
-  margin: 10px 0 0;
-  padding: 8px 12px;
-  background: var(--surface);
-  border-radius: 8px;
+.ai-quote,
+.ai-lines {
+  margin: 12px 0 0;
+  padding-left: 14px;
+  border-left: 2px solid var(--border);
 }
 .ai-quote blockquote {
   margin: 0;
-  font-size: 14px;
 }
 .ai-quote figcaption,
 .ai-proof,
-.ai-fiction {
-  font-size: 12px;
+.ai-lines .ai-fiction {
+  font-size: 13px;
   color: var(--muted);
 }
 .ai-proof {
   display: block;
-  margin-top: 6px;
-}
-.ai-lines {
-  margin-top: 10px;
-  padding: 10px 14px;
-  background: var(--surface);
-  border-radius: 8px;
-  font-size: 14px;
+  margin-top: 8px;
 }
 .ai-lines p {
   margin: 4px 0;

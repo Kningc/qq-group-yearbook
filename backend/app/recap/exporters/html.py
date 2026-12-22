@@ -135,7 +135,9 @@ def render_offline_html(
         initial_view=initial_view,
         initial_person_id=initial_person_id,
     )
-    page_title = f"{bundle.group_title} · {bundle.period_badge}"
+    page_title = bundle.group_title
+    if bundle.period_badge not in page_title:
+        page_title = f"{page_title} · {bundle.period_badge}"
     if initial_view == "personal" and initial_person_id:
         match = next(
             (p for p in bundle.personal_bundles if p.get("personId") == initial_person_id),
@@ -180,6 +182,8 @@ def _render_clean_fallback_html(
         c_title = html.escape(str(card.get("title", "")))
         c_summary = html.escape(str(card.get("summaryText", "")))
         c_avail = html.escape(str(card.get("availability", "OK")))
+        if c_avail not in ("OK", "VALID_ZERO"):
+            continue
         kpi_parts = [
             f'<div class="kpi"><span class="kpi-label">'
             f"{html.escape(str(k.get('label', '')))}</span>"
@@ -187,7 +191,7 @@ def _render_clean_fallback_html(
             for k in (card.get("kpis") or [])
         ]
         rank_parts = [
-            f'<li><span class="rank">#{int(r.get("rank", 0))}</span> '
+            f"<li>"
             f"<strong>{html.escape(str(r.get('label', '')))}</strong> — "
             f"{html.escape(str(r.get('value', '')))} "
             f"<small>{html.escape(str(r.get('extra', '')))}</small></li>"

@@ -1,11 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import AiSectionList from "./components/AiSectionList.vue";
-import BehaviorLetterCard from "./components/BehaviorLetterCard.vue";
-import DailySparkChart from "./components/DailySparkChart.vue";
-import HeatmapGrid from "./components/HeatmapGrid.vue";
-import StickerWall from "./components/StickerWall.vue";
-import type { PersonalSceneBundle, SceneBundle, SceneSeriesPoint } from "./contracts/scene";
+import SceneChapter from "./components/SceneChapter.vue";
+import type { PersonalSceneBundle, SceneBundle } from "./contracts/scene";
+import { isShown, missingText } from "./text";
 import { BUILTIN_THEMES, resolveThemeManifest } from "./themes/manifests";
 
 const props = withDefaults(
@@ -15,12 +13,15 @@ const props = withDefaults(
     selectedPersonId?: string | null;
     allowThemeSwitch?: boolean;
     allowViewSwitch?: boolean;
+    /** Exported files hide the notes that only help whoever is editing the report. */
+    forReaders?: boolean;
   }>(),
   {
     viewMode: undefined,
     selectedPersonId: undefined,
     allowThemeSwitch: true,
     allowViewSwitch: true,
+    forReaders: false,
   },
 );
 
@@ -38,7 +39,7 @@ const localPersonId = ref<string | null>(
     null,
 );
 const localThemeId = ref<string>(props.bundle.themeId || "yearbook");
-const showPinsDrawer = ref(false);
+const root = ref<HTMLElement | null>(null);
 
 watch(
   () => props.bundle.themeId,
@@ -99,6 +100,7 @@ const themeCssVars = computed(() => {
     "--accent-soft": t.accentSoft,
     "--badge-bg": t.badgeBg,
     "--badge-text": t.badgeText,
+    "--on-accent": t.isDark ? t.bg : "#ffffff",
     "--font-heading": t.fontHeading,
     "--font-body": t.fontBody,
   };
@@ -126,18 +128,6 @@ function setTheme(tid: string): void {
   emit("update:themeId", tid);
 }
 
-function seriesMax(points: SceneSeriesPoint[]): number {
-  const peak = points.reduce((acc, p) => Math.max(acc, p.value), 0);
-  return peak > 0 ? peak : 1;
-}
-
-function tierLabel(tier: string): string {
-  if (tier === "recorded_fact") return "记录事实";
-  if (tier === "algorithmic_inference") return "算法推测";
-  if (tier === "ai_interpretation") return "AI 解读";
-  return "AI 创作";
-}
-
 /** AI copy never mixes with fact chapters: interpretation and creation get their own zones. */
 const narrative = computed(() =>
   effectiveView.value === "group" ? (props.bundle.aiSections ?? []) : [],
@@ -149,775 +139,488 @@ const personalAi = computed(() =>
 );
 const coverageNote = computed(() => interpretation.value.find((s) => s.coverageNote)?.coverageNote);
 
-const versionPinEntries = computed(() => {
-  const pins = props.bundle.versionPins;
-  if (!pins || typeof pins !== "object") return [];
-  return Object.entries(pins);
+/** A closing chapter left in last place follows the AI zones, so the report still ends with it. */
+const closing = computed(() => {
+  const last = displayedCards.value.at(-1);
+  return last?.kind === "epilogue" && isShown(last) ? last : null;
 });
+const chapters = computed(() => displayedCards.value.filter((c) => isShown(c) && c !== closing.value));
+const leftOut = computed(() => displayedCards.value.filter((c) => !isShown(c)));
+
+const contents = computed(() => [
+  ...chapters.value.map((c) => ({ id: `chapter-${c.id}`, title: c.title })),
+  ...(interpretation.value.length ? [{ id: "zone-interpretation", title: "AI 解读" }] : []),
+  ...(creative.value.length ? [{ id: "zone-creative", title: "AI 创作" }] : []),
+]);
+
+const badge = computed(() => props.bundle.periodBadge ?? "");
+const eyebrow = computed(() => {
+  if (effectiveView.value === "personal") return `个人${badge.value || "回顾"}`;
+  return badge.value && !props.bundle.groupTitle.includes(badge.value) ? badge.value : "QQ 群年鉴";
+});
+/** Each part stays on one line where it fits; the separator stays with the part before it. */
+const titleParts = computed(() =>
+  props.bundle.groupTitle.split(" · ").map((part, i, all) => (i < all.length - 1 ? `${part} ·` : part)),
+);
+const editorNotes = computed(() =>
+  props.forReaders ? [] : [...(props.bundle.privacyWarnings ?? []), ...(props.bundle.aiReviewFlags ?? [])],
+);
+
+/** Scrolls by script: a `#` link would change the route when the workbench shows the preview. */
+function goTo(id: string): void {
+  const target = root.value?.querySelector<HTMLElement>(`[id="${id}"]`);
+  target?.scrollIntoView({ block: "start" });
+  target?.focus({ preventScroll: true });
+}
 </script>
 
 <template>
-  <section class="recap-scene" :data-theme="effectiveThemeId" :style="themeCssVars">
-    <!-- Top interactive toolbar (hidden in print) -->
-    <div v-if="allowViewSwitch || allowThemeSwitch" class="recap-toolbar no-print">
-      <div v-if="allowViewSwitch" class="toolbar-group" role="tablist" aria-label="回顾视角切换">
-        <button
-          type="button"
-          class="tool-pill"
-          :class="{ 'tool-pill--active': effectiveView === 'group' }"
-          @click="setView('group')"
-        >
-          群全局视角
-        </button>
-        <button
-          v-if="personalList.length"
-          type="button"
-          class="tool-pill"
-          :class="{ 'tool-pill--active': effectiveView === 'personal' }"
-          @click="setView('personal')"
-        >
-          成员个人视角 ({{ personalList.length }})
-        </button>
-        <select
-          v-if="effectiveView === 'personal' && personalList.length"
-          class="person-select"
-          aria-label="选择个人视角成员"
-          :value="activePerson?.personId ?? ''"
-          @change="setPerson(($event.target as HTMLSelectElement).value)"
-        >
-          <option v-for="p in personalList" :key="p.personId" :value="p.personId">
-            {{ p.displayName }}（#{{ p.rank }} · {{ p.validMessageCount }} 条）
-          </option>
-        </select>
+  <section
+    ref="root"
+    class="recap-scene"
+    :class="{ 'recap-scene--page': forReaders }"
+    :data-theme="effectiveThemeId"
+    :style="themeCssVars"
+  >
+    <div class="sheet">
+      <div v-if="allowViewSwitch || allowThemeSwitch" class="recap-toolbar no-print">
+        <div v-if="allowViewSwitch && personalList.length" class="tools" role="group" aria-label="看谁的回顾">
+          <button
+            type="button"
+            class="tool-pill"
+            :aria-pressed="effectiveView === 'group'"
+            @click="setView('group')"
+          >
+            全群回顾
+          </button>
+          <button
+            type="button"
+            class="tool-pill"
+            :aria-pressed="effectiveView === 'personal'"
+            @click="setView('personal')"
+          >
+            个人回顾
+          </button>
+          <select
+            v-if="effectiveView === 'personal'"
+            class="person-select"
+            aria-label="选择群友"
+            :value="activePerson?.personId ?? ''"
+            @change="setPerson(($event.target as HTMLSelectElement).value)"
+          >
+            <option v-for="p in personalList" :key="p.personId" :value="p.personId">
+              {{ p.displayName }}（{{ p.validMessageCount.toLocaleString() }} 条）
+            </option>
+          </select>
+        </div>
+        <div v-if="allowThemeSwitch" class="tools tools--themes" role="group" aria-label="换个样式">
+          <button
+            v-for="t in BUILTIN_THEMES"
+            :key="t.id"
+            type="button"
+            class="theme-dot"
+            :aria-pressed="effectiveThemeId === t.id"
+            @click="setTheme(t.id)"
+          >
+            {{ t.name }}
+          </button>
+        </div>
       </div>
 
-      <div v-if="allowThemeSwitch" class="toolbar-group" aria-label="主题切换">
-        <button
-          v-for="t in BUILTIN_THEMES"
-          :key="t.id"
-          type="button"
-          class="theme-dot"
-          :class="{ 'theme-dot--active': effectiveThemeId === t.id }"
-          @click="setTheme(t.id)"
-        >
-          {{ t.name }}
-        </button>
-      </div>
-    </div>
-
-    <!-- Cover Header -->
-    <header class="recap-cover">
-      <div class="recap-cover__meta">
-        <span class="recap-eyebrow">QQ GROUP YEARBOOK · {{ bundle.periodBadge || "离线群聊回顾" }}</span>
-        <span v-if="bundle.frozen" class="recap-badge">已冻结快照</span>
-        <span v-else class="recap-badge recap-badge--soft">编辑中预览</span>
-        <span v-if="bundle.sourceImportsRemoved" class="recap-badge recap-badge--warn">源导入已移除</span>
-        <button
-          v-if="versionPinEntries.length"
-          type="button"
-          class="pins-toggle no-print"
-          @click="showPinsDrawer = !showPinsDrawer"
-        >
-          {{ showPinsDrawer ? "收起 9 项指纹" : "查看 9 项版本指纹" }}
-        </button>
-      </div>
-
-      <template v-if="effectiveView === 'personal' && activePerson">
-        <h1>{{ activePerson.displayName }} · 个人专属回顾</h1>
-        <p class="recap-subtitle">
-          <span v-if="activePerson.titleSnapshot" class="title-chip">
-            头衔快照：{{ activePerson.titleSnapshot }}
-          </span>
-          <span>{{ bundle.groupTitle }}</span>
+      <header class="recap-cover">
+        <p class="eyebrow">
+          {{ eyebrow }}<span v-if="!bundle.frozen" class="draft">草稿</span>
         </p>
-        <p class="recap-period">{{ activePerson.periodLabel }}</p>
-      </template>
-
-      <template v-else>
-        <h1>{{ bundle.groupTitle }}</h1>
-        <p v-if="bundle.subtitle" class="recap-subtitle">{{ bundle.subtitle }}</p>
-        <p class="recap-period">{{ bundle.periodLabel }}</p>
-      </template>
-
-      <dl v-if="showPinsDrawer && versionPinEntries.length" class="pins-grid">
-        <div v-for="[k, v] in versionPinEntries" :key="k" class="pin-item">
-          <dt>{{ k }}</dt>
-          <dd>{{ typeof v === "object" ? JSON.stringify(v) : String(v) }}</dd>
-        </div>
-      </dl>
-
-      <ul v-if="bundle.privacyWarnings && bundle.privacyWarnings.length" class="recap-warnings">
-        <li v-for="(warn, idx) in bundle.privacyWarnings" :key="`pw-${idx}`">{{ warn }}</li>
-      </ul>
-      <ul v-if="bundle.aiReviewFlags && bundle.aiReviewFlags.length" class="recap-warnings recap-warnings--review">
-        <li v-for="(flag, idx) in bundle.aiReviewFlags" :key="`af-${idx}`">{{ flag }}</li>
-      </ul>
-    </header>
-
-    <p v-if="narrative.length" class="zone-legend">
-      本报告分三栏：<a href="#zone-facts">记录事实</a>
-      <template v-if="interpretation.length">、<a href="#zone-interpretation">AI 解读</a></template>
-      <template v-if="creative.length">、<a href="#zone-creative">AI 创作</a></template>
-    </p>
-
-    <aside v-if="personalAi.length" class="ai-zone" data-tier="ai_interpretation">
-      <header><h2>AI 解读</h2><p>根据本人统计生成，已人工复核，不属于统计事实。</p></header>
-      <AiSectionList :sections="personalAi" compact />
-    </aside>
-
-    <!-- Scene Chapters -->
-    <h2 v-if="narrative.length" id="zone-facts" class="zone-title">记录事实</h2>
-    <div class="recap-cards">
-      <article
-        v-for="(card, cardIdx) in displayedCards"
-        :key="card.id"
-        class="recap-card"
-        :data-availability="card.availability"
-        :data-evidence="card.evidenceTier"
-      >
-        <div class="recap-card__head">
-          <div>
-            <span class="chapter-num">CHAPTER {{ String(cardIdx + 1).padStart(2, "0") }}</span>
-            <h2>{{ card.title }}</h2>
-            <p v-if="card.subtitle" class="card-subtitle">{{ card.subtitle }}</p>
-          </div>
-          <span class="recap-tier">{{ tierLabel(card.evidenceTier) }}</span>
-        </div>
-
-        <template v-if="card.availability === 'OK' || card.availability === 'VALID_ZERO'">
-          <p class="recap-summary">{{ card.summaryText }}</p>
-
-          <blockquote v-if="card.aiCopy" class="recap-ai-copy">
-            <span class="ai-tag">手写短评</span>
-            <p>{{ card.aiCopy }}</p>
-          </blockquote>
-
-          <div v-if="card.aiSections && card.aiSections.length" class="recap-ai-copy" data-tier="ai_interpretation">
-            <span class="ai-tag">AI 解读 · 只依据本卡统计</span>
-            <AiSectionList :sections="card.aiSections" compact />
-          </div>
-
-          <p v-if="card.note" class="recap-note">编者按：{{ card.note }}</p>
-
-          <div v-if="card.kpis && card.kpis.length" class="recap-kpis">
-            <div v-for="kpi in card.kpis" :key="kpi.label" class="recap-kpi">
-              <span class="recap-kpi__label">{{ kpi.label }}</span>
-              <strong class="recap-kpi__value">{{ kpi.value }}</strong>
-            </div>
-          </div>
-
-          <HeatmapGrid
-            v-if="card.heatmap24x7 && card.heatmap24x7.length"
-            :matrix="card.heatmap24x7"
-            class="viz-gap"
-          />
-
-          <DailySparkChart
-            v-if="card.dailySeries && card.dailySeries.length"
-            :points="card.dailySeries"
-            caption="逐日发言趋势"
-            class="viz-gap"
-          />
-
-          <DailySparkChart
-            v-if="card.trajectory && card.trajectory.weeks.length"
-            :points="card.trajectory.weeks"
-            :caption="`参与轨迹泳道 · ${card.trajectory.statusZh}（${card.trajectory.firstDate} 至 ${card.trajectory.lastDate}）`"
-            class="viz-gap"
-          />
-
-          <div v-if="card.segments && card.segments.length" class="seg-strip">
-            <div v-for="(s, idx) in card.segments" :key="idx" class="seg-pill">
-              <strong>{{ s.labelZh }}</strong>
-              <span>{{ s.startDate }} ~ {{ s.endDate }} · 日均 {{ s.avgDaily }}</span>
-            </div>
-          </div>
-
-          <div v-if="card.series && card.series.length" class="recap-bars" role="img" :aria-label="card.title">
-            <div
-              v-for="pt in card.series"
-              :key="pt.label"
-              class="recap-bar-col"
-              :title="`${pt.label}: ${pt.value}`"
-            >
-              <div class="recap-bar-track">
-                <div
-                  class="recap-bar-fill"
-                  :style="{ height: `${Math.max(4, Math.round((pt.value / seriesMax(card.series)) * 100))}%` }"
-                />
-              </div>
-              <span class="recap-bar-label">{{ pt.label.replace("时", "") }}</span>
-            </div>
-          </div>
-
-          <div v-if="card.risingTerms && card.risingTerms.length" class="rising-strip">
-            <span v-for="rt in card.risingTerms" :key="rt.label" class="rising-chip">
-              ↗ {{ rt.label }} (+{{ rt.delta.toFixed(1) }})
-            </span>
-          </div>
-
-          <div v-if="card.repeatChains && card.repeatChains.length" class="chain-list">
-            <div v-for="(ch, idx) in card.repeatChains" :key="idx" class="chain-row">
-              <strong>「{{ ch.text }}」</strong>
-              <span>{{ ch.length }} 连击 · {{ ch.uniqueUsers }} 人接龙</span>
-            </div>
-          </div>
-
-          <StickerWall v-if="card.stickers && card.stickers.length" :stickers="card.stickers" />
-
-          <BehaviorLetterCard v-if="card.behaviorCard" :card="card.behaviorCard" />
-
-          <div v-if="card.highlights && card.highlights.length" class="hl-list">
-            <div v-for="(hl, idx) in card.highlights" :key="idx" class="hl-item">
-              <div class="hl-head">
-                <span class="hl-badge">{{ hl.badge }}</span>
-                <strong>{{ hl.title }}</strong>
-              </div>
-              <p class="hl-sum">{{ hl.summary }}</p>
-              <ul v-if="hl.quotes && hl.quotes.length" class="hl-quotes">
-                <li v-for="(q, qIdx) in hl.quotes" :key="qIdx">
-                  <strong>{{ q.sender }}</strong>
-                  <small v-if="q.tsLabel">{{ q.tsLabel }}</small>
-                  <span>{{ q.text }}</span>
-                </li>
-              </ul>
-            </div>
-          </div>
-
-          <ol v-if="card.rankings && card.rankings.length" class="recap-rankings">
-            <li v-for="(item, idx) in card.rankings" :key="`${item.label}-${idx}`" class="recap-rank-row">
-              <span class="recap-rank-num">#{{ item.rank }}</span>
-              <span class="recap-rank-label">{{ item.label }}</span>
-              <span v-if="item.extra" class="recap-rank-extra">{{ item.extra }}</span>
-              <strong class="recap-rank-val">{{ item.value.toLocaleString() }}</strong>
-            </li>
-          </ol>
-
-          <p v-if="card.disclaimer" class="recap-disclaimer">{{ card.disclaimer }}</p>
+        <template v-if="effectiveView === 'personal' && activePerson">
+          <h1>{{ activePerson.displayName }}</h1>
+          <p v-if="activePerson.titleSnapshot" class="recap-subtitle">
+            群头衔「{{ activePerson.titleSnapshot }}」
+          </p>
+          <p class="recap-period">{{ bundle.groupTitle }}</p>
+          <p class="recap-period">{{ activePerson.periodLabel }}</p>
         </template>
+        <template v-else>
+          <h1>
+            <template v-for="(part, i) in titleParts" :key="i">
+              {{ " " }}<span>{{ part }}</span>
+            </template>
+          </h1>
+          <p v-if="bundle.subtitle" class="recap-subtitle">{{ bundle.subtitle }}</p>
+          <p class="recap-period">{{ bundle.periodLabel }}</p>
+        </template>
+      </header>
 
-        <p v-else class="recap-unavailable">状态：{{ card.availability }}</p>
-      </article>
-    </div>
+      <ul v-if="editorNotes.length" class="editor-notes no-print" aria-label="给编辑的提醒">
+        <li v-for="note in editorNotes" :key="note">{{ note }}</li>
+      </ul>
 
-    <section
-      v-if="interpretation.length"
-      id="zone-interpretation"
-      class="ai-zone"
-      data-tier="ai_interpretation"
-    >
-      <header>
-        <h2>AI 解读</h2>
-        <p>
-          由模型根据聊天片段写成，可能有误读；数字来自本地统计。<template v-if="coverageNote">
-            {{ coverageNote }}。
-          </template>
+      <nav v-if="contents.length > 2" class="contents no-print" aria-label="目录">
+        <button v-for="c in contents" :key="c.id" type="button" @click="goTo(c.id)">{{ c.title }}</button>
+      </nav>
+
+      <aside v-if="personalAi.length" class="ai-zone" data-tier="ai_interpretation">
+        <header><h2>AI 解读</h2><p>AI 根据这位群友的统计写成，有人核对过，但不是统计结果。</p></header>
+        <AiSectionList :sections="personalAi" compact />
+      </aside>
+
+      <header v-if="narrative.length" class="zone-head">
+        <h2 id="zone-facts">记录事实</h2>
+        <p>这一部分的数字直接从聊天记录里数出来，没有用 AI。</p>
+      </header>
+      <div class="recap-cards">
+        <SceneChapter v-for="card in chapters" :key="card.id" :card="card" class="recap-card" />
+      </div>
+
+      <section
+        v-if="interpretation.length"
+        id="zone-interpretation"
+        class="ai-zone"
+        data-tier="ai_interpretation"
+        tabindex="-1"
+      >
+        <header>
+          <h2>AI 解读</h2>
+          <p>
+            AI 读过聊天记录后写的，可能理解错；里面的数字来自统计。<template v-if="coverageNote">
+              {{ coverageNote }}。
+            </template>
+          </p>
+        </header>
+        <AiSectionList :sections="interpretation" />
+      </section>
+
+      <section
+        v-if="creative.length"
+        id="zone-creative"
+        class="ai-zone"
+        data-tier="ai_creative"
+        tabindex="-1"
+      >
+        <header>
+          <h2>AI 创作</h2>
+          <p>颁奖和小剧场是编的，只为好玩。</p>
+        </header>
+        <AiSectionList :sections="creative" />
+      </section>
+
+      <SceneChapter v-if="closing" :card="closing" class="closing" />
+      <p v-if="effectiveView === 'personal' && activePerson" class="closing closing--line">
+        {{ activePerson.epilogue }}
+      </p>
+
+      <section v-if="leftOut.length" class="left-out" aria-label="没有写出来的部分">
+        <p
+          v-for="card in leftOut"
+          :key="card.id"
+          :data-availability="card.availability"
+          :data-evidence="card.evidenceTier"
+        >
+          没有写“{{ card.title }}”：{{ missingText(card.availability) }}。
         </p>
-      </header>
-      <AiSectionList :sections="interpretation" />
-    </section>
+      </section>
 
-    <section v-if="creative.length" id="zone-creative" class="ai-zone" data-tier="ai_creative">
-      <header>
-        <h2>AI 创作</h2>
-        <p>颁奖与小剧场只为好玩，不是事实记录。</p>
-      </header>
-      <AiSectionList :sections="creative" />
-    </section>
-
-    <footer v-if="effectiveView === 'personal' && activePerson" class="recap-footer">
-      <p>{{ activePerson.epilogue }}</p>
-      <small>QQ Group Yearbook · 离线本地生成 · 零外网依赖</small>
-    </footer>
-    <footer v-else class="recap-footer">
-      <small>QQ Group Yearbook · {{ themeManifest.name }}主题 · 离线本地生成 · 零外网依赖</small>
-    </footer>
+      <footer class="recap-footer">
+        <p>系统提示和撤回的消息不算在内。有些群友可能用编号代替，或者没有出现。</p>
+        <p>由 QQ 群年鉴在本机生成，断网也能看。</p>
+      </footer>
+    </div>
   </section>
 </template>
 
 <style scoped>
 .recap-scene {
+  container-type: inline-size;
+  box-sizing: border-box;
   background: var(--bg);
   color: var(--ink);
   font-family: var(--font-body);
-  padding: 28px;
-  border-radius: 18px;
-  line-height: 1.65;
+  font-size: 16px;
+  line-height: 1.7;
   border: 1px solid var(--border);
+  border-radius: 12px;
+  -webkit-text-size-adjust: 100%;
+}
+.recap-scene--page {
+  min-height: 100vh;
+  border: 0;
+  border-radius: 0;
+}
+.recap-scene :deep(*) {
+  box-sizing: border-box;
+}
+.sheet {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 16px 20px 40px;
 }
 
+.recap-toolbar,
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
 .recap-toolbar {
-  display: flex;
   justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-  padding-bottom: 16px;
-  margin-bottom: 18px;
-  border-bottom: 1px dashed var(--border);
+  margin: 0 -10px;
 }
-.toolbar-group {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
+.tools--themes {
+  margin-left: auto;
 }
-.tool-pill,
-.theme-dot,
-.pins-toggle {
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--ink);
-  border-radius: 999px;
-  padding: 5px 12px;
-  font-size: 12px;
-  font-weight: 600;
+.recap-toolbar button,
+.contents button {
+  min-height: 40px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 14px;
   cursor: pointer;
 }
-.tool-pill--active,
-.theme-dot--active {
+.recap-toolbar button:hover,
+.contents button:hover {
+  color: var(--accent);
+}
+.recap-toolbar .tool-pill[aria-pressed="true"] {
   background: var(--accent);
-  color: #ffffff;
-  border-color: var(--accent);
+  color: var(--on-accent);
+}
+.recap-toolbar .theme-dot[aria-pressed="true"] {
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 6px;
 }
 .person-select {
-  height: 30px;
+  width: 200px;
+  min-height: 40px;
   padding: 0 10px;
-  border-radius: 8px;
   border: 1px solid var(--border);
+  border-radius: 8px;
   background: var(--surface);
   color: var(--ink);
-  font-size: 12px;
+  font: inherit;
+  font-size: 16px;
+}
+button:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .recap-cover {
-  border-bottom: 2px solid var(--border);
-  padding-bottom: 20px;
-  margin-bottom: 24px;
+  padding: 56px 0 40px;
 }
-.recap-cover__meta {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 10px;
+.recap-cover p {
+  margin: 0;
 }
-.recap-eyebrow {
-  font-size: 11px;
-  letter-spacing: 0.14em;
-  font-weight: 700;
+.eyebrow {
   color: var(--accent);
+  font-size: 15px;
+  font-weight: 600;
 }
-.recap-badge {
-  background: var(--accent-soft);
-  color: var(--accent);
-  padding: 2px 9px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 700;
-}
-.recap-badge--soft {
-  background: var(--surface-alt);
-  color: var(--muted);
-}
-.recap-badge--warn {
+.draft {
+  margin-left: 10px;
+  padding: 1px 8px;
+  border-radius: 4px;
   background: var(--badge-bg);
   color: var(--badge-text);
+  font-size: 13px;
 }
 .recap-cover h1 {
-  margin: 0;
-  font-size: 28px;
-  line-height: 1.25;
+  margin: 10px 0 14px;
   font-family: var(--font-heading);
+  font-size: 38px;
+  line-height: 1.25;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
 }
-.recap-subtitle {
-  margin: 6px 0 0;
-  font-size: 15px;
-  color: var(--ink);
-  opacity: 0.88;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
+/* Breaks a long title at its separator before breaking inside a name. */
+.recap-cover h1 span {
+  display: inline-block;
 }
-.title-chip {
-  font-size: 12px;
-  padding: 2px 9px;
-  border-radius: 999px;
-  background: var(--badge-bg);
-  color: var(--badge-text);
-  font-weight: 600;
+.recap-cover .recap-subtitle {
+  margin-bottom: 6px;
+  font-size: 19px;
 }
 .recap-period {
-  margin: 6px 0 0;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 15px;
 }
 
-.pins-grid {
-  margin: 12px 0 0;
-  padding: 12px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 8px;
-  font-size: 11px;
-}
-.pin-item dt {
-  color: var(--muted);
-  font-weight: 600;
-}
-.pin-item dd {
-  margin: 2px 0 0;
-  word-break: break-all;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-}
-
-.recap-warnings {
-  margin: 12px 0 0;
-  padding: 9px 14px;
+.editor-notes {
+  margin: 0 0 24px;
+  padding: 12px 16px;
+  border-radius: 8px;
   background: var(--badge-bg);
-  border: 1px solid var(--border);
-  border-radius: 10px;
   color: var(--badge-text);
-  font-size: 12px;
+  font-size: 14px;
   list-style: none;
-  display: grid;
-  gap: 4px;
 }
 
-.recap-cards {
+.contents {
   display: grid;
-  gap: 20px;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 24px;
+  margin-bottom: 56px;
+  padding: 8px 0;
+  border: solid var(--border);
+  border-width: 1px 0;
 }
-.recap-card {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  padding: 22px;
-  break-inside: avoid;
+.contents button {
+  padding: 0;
+  color: var(--ink);
+  font-size: 15px;
+  text-align: left;
 }
-.recap-card__head {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 12px;
-  margin-bottom: 10px;
+
+.zone-head,
+.ai-zone > header {
+  margin-bottom: 32px;
 }
-.chapter-num {
-  display: block;
-  font-size: 10px;
-  letter-spacing: 0.14em;
-  color: var(--accent-secondary);
-  font-weight: 700;
-}
-.recap-card__head h2 {
-  margin: 2px 0 0;
-  font-size: 20px;
-  font-family: var(--font-heading);
-}
-.card-subtitle {
-  margin: 2px 0 0;
-  font-size: 12px;
-  color: var(--muted);
-}
-.recap-tier {
-  font-size: 11px;
-  color: var(--muted);
-  border: 1px solid var(--border);
-  padding: 2px 9px;
-  border-radius: 999px;
-  white-space: nowrap;
-}
-.recap-summary {
-  margin: 0 0 14px;
-  font-size: 14px;
-}
-.recap-ai-copy {
-  margin: 0 0 14px;
-  padding: 10px 14px;
-  border-left: 3px solid var(--accent-secondary);
-  background: var(--surface-alt);
-  border-radius: 0 10px 10px 0;
-}
-.recap-ai-copy p {
-  margin: 4px 0 0;
-  font-size: 13px;
-}
-.ai-tag {
-  font-size: 10px;
-  font-weight: 700;
-  color: var(--accent-secondary);
-  letter-spacing: 0.08em;
-}
-.zone-legend {
-  margin: 0 0 18px;
-  font-size: 13px;
-  color: var(--muted);
-}
-.zone-legend a {
-  color: var(--accent);
-}
-.zone-title {
-  margin: 0 0 14px;
-  font-size: 20px;
-  font-family: var(--font-heading);
-}
-.ai-zone {
-  margin: 24px 0;
-  padding: 22px;
-  border-radius: 16px;
-  background: var(--surface-alt);
-  border: 1px solid var(--border);
-}
-.ai-zone[data-tier="ai_creative"] {
-  background: transparent;
-  border: 2px dashed var(--accent-secondary);
-}
-.ai-zone header {
-  margin-bottom: 16px;
-}
+.zone-head h2,
 .ai-zone h2 {
   margin: 0;
-  font-size: 20px;
-  font-family: var(--font-heading);
-}
-.ai-zone header p {
-  margin: 4px 0 0;
-  font-size: 13px;
-  color: var(--muted);
-}
-.recap-note {
-  margin: 0 0 12px;
-  font-size: 13px;
-  color: var(--muted);
-  font-style: italic;
-}
-
-.recap-kpis {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  gap: 10px;
-  margin-bottom: 14px;
-}
-.recap-kpi {
-  background: var(--surface-alt);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 10px 12px;
-}
-.recap-kpi__label {
-  display: block;
-  font-size: 11px;
-  color: var(--muted);
-}
-.recap-kpi__value {
-  font-size: 18px;
   color: var(--accent);
-  font-variant-numeric: tabular-nums;
+  font-size: 17px;
 }
-
-.viz-gap {
-  margin-bottom: 14px;
-}
-.seg-strip {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 14px;
-}
-.seg-pill {
-  background: var(--surface-alt);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 6px 10px;
-  font-size: 12px;
-  display: flex;
-  gap: 8px;
-  align-items: center;
-}
-.seg-pill strong {
-  color: var(--accent);
-}
-.seg-pill span {
+.zone-head p,
+.ai-zone > header p {
+  margin: 2px 0 0;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 14px;
 }
-
-.recap-bars {
-  display: flex;
-  align-items: flex-end;
-  gap: 4px;
-  height: 112px;
-  padding: 10px 6px 4px;
-  background: var(--surface-alt);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  margin-bottom: 14px;
-}
-.recap-bar-col {
-  flex: 1;
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  align-items: center;
-  gap: 4px;
-}
-/* Holds the bar apart from its label, which would otherwise squash the tallest bars. */
-.recap-bar-track {
-  flex: 1;
-  min-height: 0;
-  width: 100%;
-  display: flex;
-  align-items: flex-end;
-}
-.recap-bar-fill {
-  width: 100%;
-  background: var(--accent);
-  border-radius: 4px 4px 0 0;
-  opacity: 0.88;
-}
-.recap-bar-label {
-  font-size: 10px;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.rising-strip {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 12px;
-}
-.rising-chip {
-  font-size: 12px;
-  padding: 3px 10px;
-  border-radius: 999px;
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-weight: 600;
-}
-
-.chain-list {
+.recap-cards {
   display: grid;
-  gap: 6px;
-  margin-bottom: 14px;
+  gap: 72px;
 }
-.chain-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 8px 12px;
-  border-radius: 8px;
-  background: var(--surface-alt);
-  font-size: 13px;
-}
-.chain-row span {
-  font-size: 12px;
-  color: var(--muted);
+.recap-card {
+  min-width: 0;
 }
 
-.hl-list {
-  display: grid;
-  gap: 12px;
-  margin-bottom: 12px;
-}
-.hl-item {
-  background: var(--surface-alt);
-  border: 1px solid var(--border);
+.ai-zone {
+  margin: 72px 0 0;
+  padding: 24px 20px;
   border-radius: 12px;
-  padding: 12px 14px;
-}
-.hl-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 4px;
-}
-.hl-badge {
-  font-size: 10px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: var(--badge-bg);
-  color: var(--badge-text);
-  font-weight: 700;
-}
-.hl-sum {
-  margin: 0;
-  font-size: 13px;
-  color: var(--muted);
-}
-.hl-quotes {
-  margin: 8px 0 0;
-  padding: 8px 0 0;
-  border-top: 1px dashed var(--border);
-  list-style: none;
-  display: grid;
-  gap: 6px;
-  font-size: 12px;
-}
-.hl-quotes li {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.hl-quotes small {
-  color: var(--muted);
-}
-
-.recap-rankings {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-  display: grid;
-  gap: 6px;
-}
-.recap-rank-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 12px;
   background: var(--surface-alt);
-  border-radius: 8px;
-  font-size: 13px;
+  outline: none;
 }
-.recap-rank-num {
-  font-weight: 700;
-  color: var(--accent);
-  width: 28px;
-  font-variant-numeric: tabular-nums;
+aside.ai-zone {
+  margin: 0 0 56px;
 }
-.recap-rank-label {
-  font-weight: 600;
-  flex: 1;
+.ai-zone > header {
+  margin-bottom: 24px;
 }
-.recap-rank-extra {
-  color: var(--muted);
-  font-size: 12px;
+.ai-zone h2 {
+  color: var(--accent-secondary);
 }
-.recap-rank-val {
-  font-variant-numeric: tabular-nums;
+.ai-zone + .ai-zone {
+  margin-top: 24px;
+}
+.ai-zone[data-tier="ai_creative"] {
+  background: none;
+  border: 2px dashed var(--accent-secondary);
 }
 
-.recap-disclaimer {
-  margin: 12px 0 0;
-  font-size: 12px;
-  color: var(--muted);
+.closing {
+  margin: 72px 0 0;
 }
-.recap-unavailable {
+.closing--line {
+  font-family: var(--font-heading);
+  font-size: 22px;
+}
+.left-out {
+  margin-top: 56px;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 14px;
+}
+.left-out p,
+.recap-footer p {
+  margin: 0;
 }
 .recap-footer {
-  margin-top: 24px;
-  padding-top: 14px;
+  margin-top: 56px;
+  padding-top: 16px;
   border-top: 1px solid var(--border);
-  text-align: center;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
+}
+
+/* 纸质年鉴: a bound book, with a centred title page and chapter openings. */
+[data-theme="yearbook"] .recap-cover {
+  margin: 24px 0 40px;
+  padding: 48px 16px;
+  border: solid var(--ink);
+  border-width: 3px 0 1px;
+  text-align: center;
+}
+[data-theme="yearbook"] .recap-cards {
+  counter-reset: chapter;
+}
+[data-theme="yearbook"] .recap-card {
+  counter-increment: chapter;
+}
+[data-theme="yearbook"] .recap-card :deep(> header) {
+  text-align: center;
+}
+[data-theme="yearbook"] .recap-card :deep(> header)::before {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--accent-secondary);
+  font-family: var(--font-heading);
+  font-size: 20px;
+  content: counter(chapter, cjk-ideographic);
+}
+[data-theme="yearbook"] .closing {
+  text-align: center;
+}
+
+/* 暗黑霓虹: the accent colours carry the headings instead of rules. */
+[data-theme="neon"] .recap-cover h1 {
+  color: var(--accent);
+}
+[data-theme="neon"] .recap-card :deep(h2) {
+  color: var(--accent-secondary);
+}
+
+@container (min-width: 600px) {
+  .sheet {
+    padding: 24px 40px 56px;
+  }
+  .recap-cover h1 {
+    font-size: 52px;
+  }
+  .contents {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .ai-zone {
+    padding: 32px;
+  }
+}
+
+/* 现代纪实: a magazine grid with headings in the margin. */
+@container (min-width: 820px) {
+  [data-theme="editorial"] .sheet {
+    max-width: 1000px;
+  }
+  [data-theme="editorial"] .recap-cover {
+    padding: 88px 0 64px;
+  }
+  [data-theme="editorial"] .recap-cover h1 {
+    font-size: 64px;
+  }
+  [data-theme="editorial"] .recap-card {
+    display: grid;
+    grid-template-columns: 220px minmax(0, 1fr);
+    gap: 48px;
+    padding-top: 24px;
+    border-top: 1px solid var(--border);
+  }
 }
 
 @media print {
@@ -925,8 +628,9 @@ const versionPinEntries = computed(() => {
     display: none !important;
   }
   .recap-scene {
-    border: none;
-    padding: 0;
+    border: 0;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
 }
 </style>

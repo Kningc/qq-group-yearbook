@@ -10,8 +10,8 @@ function makeBundle(overrides: Partial<SceneBundle> = {}): SceneBundle {
     themeId: "yearbook",
     groupTitle: "合成测试群",
     subtitle: "百日阶段纪实",
-    periodLabel: "2026-01-01 至 2026-04-10（100 自然日 / 91 活跃日）",
-    periodBadge: "阶段 / 季度回顾",
+    periodLabel: "2026 年 1 月 1 日 – 4 月 10 日，共 100 天，其中 91 天有人说话",
+    periodBadge: "阶段回顾",
     frozen: true,
     sourceImportsRemoved: false,
     versionPins: {
@@ -94,7 +94,7 @@ function makeBundle(overrides: Partial<SceneBundle> = {}): SceneBundle {
         topWords: ["星灯社", "接龙"],
         topPartner: "卡罗尔",
         periodLabel: "2026-01-01 至 2026-04-10",
-        periodBadge: "阶段 / 季度回顾",
+        periodBadge: "阶段回顾",
         epilogue: "感谢鲍勃。",
         cards: [
           {
@@ -128,7 +128,7 @@ function makeBundle(overrides: Partial<SceneBundle> = {}): SceneBundle {
       },
     ],
     posterSummary: {
-      periodBadge: "阶段 / 季度回顾",
+      periodBadge: "阶段回顾",
       validMessages: 1200,
       speakerCount: 18,
       activeDays: 91,
@@ -142,14 +142,43 @@ function makeBundle(overrides: Partial<SceneBundle> = {}): SceneBundle {
 }
 
 describe("SceneRenderer", () => {
-  it("renders group header, frozen badge, heatmap, sticker wall, and availability-aware cards", () => {
+  it("renders the group header, charts, and stickers, and says plainly why a chapter is left out", () => {
     const wrapper = mount(SceneRenderer, { props: { bundle: makeBundle() } });
     expect(wrapper.text()).toContain("合成测试群");
-    expect(wrapper.text()).toContain("已冻结快照");
+    expect(wrapper.find(".draft").exists()).toBe(false);
     expect(wrapper.text()).toContain("1,200");
-    expect(wrapper.text()).toContain("缺图占位");
+    expect(wrapper.text()).toContain("没有图片");
     expect(wrapper.find("img.sticker-img").exists()).toBe(true);
-    expect(wrapper.find('[data-availability="MISSING_FIELD"]').text()).toContain("MISSING_FIELD");
+    expect(wrapper.find('[data-availability="MISSING_FIELD"]').text()).toBe(
+      "没有写“视频时长”：导出的聊天记录里没有这部分内容。",
+    );
+    expect(wrapper.findAll(".recap-card")).toHaveLength(3);
+    expect(wrapper.text()).not.toMatch(/CHAPTER|指纹|MISSING_FIELD|abc123/);
+    expect(wrapper.find("[role='img']").attributes("aria-label")).toContain("条");
+  });
+
+  it("shows editing notes in the workbench preview but not in exported files", () => {
+    const bundle = makeBundle({ frozen: false, privacyWarnings: ["已隐藏 1 位成员"], aiReviewFlags: ["请核对"] });
+    const preview = mount(SceneRenderer, { props: { bundle } });
+    expect(preview.find(".editor-notes").text()).toContain("已隐藏 1 位成员");
+    expect(preview.find(".draft").text()).toBe("草稿");
+    const exported = mount(SceneRenderer, { props: { bundle, forReaders: true } });
+    expect(exported.text()).not.toMatch(/已隐藏|请核对/);
+  });
+
+  it("ends with the closing chapter, after any AI zone", () => {
+    const bundle = makeBundle();
+    bundle.cards.push({
+      id: "epilogue",
+      kind: "epilogue",
+      title: "写在最后",
+      availability: "OK",
+      evidenceTier: "recorded_fact",
+      summaryText: "我们接着聊。",
+    });
+    const wrapper = mount(SceneRenderer, { props: { bundle } });
+    expect(wrapper.find(".recap-cards").text()).not.toContain("我们接着聊");
+    expect(wrapper.find(".closing").text()).toContain("我们接着聊");
   });
 
   it("switches themes locally without recomputation and switches between group and personal perspectives", async () => {
@@ -165,12 +194,12 @@ describe("SceneRenderer", () => {
     // Switch to personal perspective
     const personalBtn = wrapper
       .findAll("button.tool-pill")
-      .find((b) => b.text().includes("成员个人视角"));
+      .find((b) => b.text() === "个人回顾");
     expect(personalBtn).toBeDefined();
     await personalBtn!.trigger("click");
 
-    expect(wrapper.text()).toContain("鲍勃 · 个人专属回顾");
-    expect(wrapper.text()).toContain("头衔快照：复读宗师");
+    expect(wrapper.text()).toContain("个人阶段回顾");
+    expect(wrapper.text()).toContain("群头衔「复读宗师」");
     expect(wrapper.text()).toContain("ENFJ");
     expect(wrapper.text()).toContain("绝非心理人格测评");
   });
@@ -228,6 +257,7 @@ describe("AI copy zones", () => {
     const creation = wrapper.find("#zone-creative");
     expect(wrapper.find("#zone-facts").text()).toBe("记录事实");
     expect(facts.text()).not.toContain("围着剧本");
+    expect(wrapper.find(".contents").text()).toContain("AI 解读AI 创作");
     expect(reading.text()).toContain("AI 阅读了 300 / 1,200 条");
     expect(reading.text()).toContain("依据 5 条聊天记录");
     expect(reading.find("blockquote").text()).toBe("剧本杀开场了");
@@ -239,7 +269,7 @@ describe("AI copy zones", () => {
   it("shows no AI zone when a report has none or the creative part is switched off", () => {
     const none = mount(SceneRenderer, { props: { bundle: makeBundle() } });
     expect(none.find(".ai-zone").exists()).toBe(false);
-    expect(none.find(".zone-legend").exists()).toBe(false);
+    expect(none.find("#zone-facts").exists()).toBe(false);
     const factsOnly = mount(SceneRenderer, { props: { bundle: makeBundle({ aiSections: [ai({})] }) } });
     expect(factsOnly.find("#zone-creative").exists()).toBe(false);
   });
@@ -250,11 +280,11 @@ describe("AI copy zones", () => {
     bundle.personalBundles![0].aiSections = [ai({ kind: "closing", slot: "personal", text: "下次见。" })];
     bundle.posterSummary = { ...bundle.posterSummary, aiLines: ["下一页，继续写。"] };
     const group = mount(SceneRenderer, { props: { bundle } });
-    expect(group.findAll(".recap-card")[0].text()).toContain("AI 解读 · 只依据本卡统计");
+    expect(group.findAll(".recap-card")[0].text()).toContain("AI 解读，只依据这一章的数字");
     expect(group.text()).not.toContain("下次见。");
     const personal = mount(SceneRenderer, { props: { bundle, viewMode: "personal" } });
     expect(personal.find(".ai-zone").text()).toContain("下次见。");
     const poster = mount(PosterPreviewCard, { props: { bundle, scope: "group" } });
-    expect(poster.find(".poster-ai").text()).toContain("AI 解读 · 非统计事实");
+    expect(poster.find(".poster-ai").text()).toContain("AI 解读，不是统计结果");
   });
 });

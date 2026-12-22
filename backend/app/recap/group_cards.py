@@ -14,6 +14,15 @@ from app.recap.privacy_guard import (
     resolve_safe_share_title,
     sanitize_share_text,
 )
+from app.recap.wording import (
+    EMOTE_KINDS,
+    SEGMENT_TEXT,
+    day_text,
+    event_title,
+    hour_text,
+    number_text,
+    spans_years,
+)
 
 _MAX_SHORT_MEME_LEN = 12
 
@@ -43,6 +52,7 @@ def build_group_card(
     """Build a single privacy-safe group scene card for the given plan module."""
     metrics = payload.get("metrics") or {}
     composite = payload.get("composite") or {}
+    with_year = spans_years(payload)
     base: dict[str, Any] = {
         "id": mod.id,
         "title": title,
@@ -68,7 +78,7 @@ def build_group_card(
                 "label": _safe_name(privacy_ctx, str(p["member_key"])),
                 "value": int(p["valid_message_count"]),
                 "extra": (
-                    f"{p['active_days']} 活跃日"
+                    f"{p['active_days']} 天说过话"
                     + (
                         f" · {safe_t}"
                         if (
@@ -90,27 +100,19 @@ def build_group_card(
             **base,
             "kind": "overview",
             "summaryText": (
-                f"共沉淀有效发言 {funnel.get('valid_message_count', 0):,} 条，"
-                f"覆盖 {ov.get('active_days', 0)}/{ov.get('span_calendar_days', 0)} 日，"
-                f"自然日日均 {ov.get('avg_per_calendar_day', 0)} 条、"
-                f"活跃日日均 {ov.get('avg_per_active_day', 0)} 条。"
+                f"{ov.get('span_calendar_days', 0)} 天里，"
+                f"有 {ov.get('active_days', 0)} 天群里有人说话。"
             ),
             "kpis": [
-                {"label": "有效发言", "value": f"{funnel.get('valid_message_count', 0):,}"},
+                {"label": "消息", "value": f"{funnel.get('valid_message_count', 0):,} 条"},
+                {"label": "说过话的人", "value": f"{ov.get('speaker_count', 0)} 位"},
                 {
-                    "label": "可分析文本",
-                    "value": f"{funnel.get('analyzable_text_message_count', 0):,}",
+                    "label": "平均每天",
+                    "value": f"{number_text(ov.get('avg_per_calendar_day'))} 条",
                 },
-                {"label": "观察发言人数", "value": f"{ov.get('speaker_count', 0)}"},
-                {
-                    "label": "活跃日 / 自然日",
-                    "value": f"{ov.get('active_days', 0)} / {ov.get('span_calendar_days', 0)}",
-                },
-                {"label": "自然日日均", "value": f"{ov.get('avg_per_calendar_day', 0)}"},
-                {"label": "活跃日日均", "value": f"{ov.get('avg_per_active_day', 0)}"},
             ],
             "rankings": top_speakers,
-            "disclaimer": ov.get("active_rate_note"),
+            "disclaimer": "只数得到说过话的人，一直潜水的群友不在内。",
         }
 
     if mod.id == "time-rhythm":
@@ -118,7 +120,6 @@ def build_group_card(
         dl = (metrics.get("time.daily") or {}).get("data") or {}
         seg = (metrics.get("time.segmentation") or {}).get("data") or {}
         b_day = dl.get("busiest_day") or {}
-        b_min = dl.get("busiest_minute") or {}
         night_pct = round(
             float((rh.get("periods") or {}).get("night", {}).get("share", 0)) * 100, 1
         )
@@ -128,18 +129,17 @@ def build_group_card(
             **base,
             "kind": "time_rhythm",
             "summaryText": (
-                f"群聊最热时段集中在 {rh.get('peak_hour', 0):02d}:00，"
-                f"最忙自然日为 {b_day.get('date', '-')}（{b_day.get('count', 0)} 条），"
-                f"最忙一分钟飙升至 {b_min.get('count', 0)} 条。"
+                f"{hour_text(int(rh.get('peak_hour', 0)))}多最热闹。"
+                + (
+                    f"消息最多的一天是 {day_text(b_day['date'], with_year=with_year)}，"
+                    f"一共 {b_day.get('count', 0):,} 条。"
+                    if b_day.get("date")
+                    else ""
+                )
             ),
             "kpis": [
-                {"label": "高峰时段", "value": f"{rh.get('peak_hour', 0):02d}:00"},
-                {
-                    "label": "最忙自然日",
-                    "value": f"{b_day.get('date', '-')} ({b_day.get('count', 0)})",
-                },
-                {"label": "最忙一分钟", "value": f"{b_min.get('count', 0)} 条"},
-                {"label": "深夜 / 周末占比", "value": f"{night_pct}% / {weekend_pct}%"},
+                {"label": "凌晨发的消息（0–6 点）", "value": f"{night_pct}%"},
+                {"label": "周末发的消息", "value": f"{weekend_pct}%"},
             ],
             "series": [
                 {"label": f"{h:02d}时", "value": int(v)}
@@ -151,7 +151,9 @@ def build_group_card(
             ],
             "segments": [
                 {
-                    "labelZh": str(s.get("label_zh", "")),
+                    "labelZh": SEGMENT_TEXT.get(
+                        str(s.get("label_zh", "")), str(s.get("label_zh", ""))
+                    ),
                     "startDate": str(s.get("start_date", "")),
                     "endDate": str(s.get("end_date", "")),
                     "avgDaily": float(s.get("avg_daily_messages", 0.0)),
@@ -163,15 +165,12 @@ def build_group_card(
     if mod.id == "topics-words":
         wd = (metrics.get("word.overview") or {}).get("data") or {}
         tp = (metrics.get("topic.trends") or {}).get("data") or {}
-        dens = wd.get("density") or {}
         cloud = [
             {
                 "rank": idx,
                 "label": str(item["term"]),
                 "value": int(item["doc_freq"]),
-                "extra": (
-                    f"千条提及 {item.get('mention_rate', 0)} · {item.get('unique_users', 0)} 人"
-                ),
+                "extra": f"{item.get('unique_users', 0)} 人说过",
             }
             for idx, item in enumerate(
                 [
@@ -191,15 +190,10 @@ def build_group_card(
             **base,
             "kind": "topics",
             "summaryText": (
-                f"共解析 {dens.get('analyzable_text_count', 0):,} 条正文，"
-                f"分词 {dens.get('total_tokens', 0):,} 次，"
-                f"词表 {dens.get('unique_tokens', 0):,} 词。"
+                f"被提到最多的是「{cloud[0]['label']}」，有 {cloud[0]['value']:,} 条消息说到它。"
+                if cloud
+                else "这段时间没有特别突出的词。"
             ),
-            "kpis": [
-                {"label": "可分析文本", "value": f"{dens.get('analyzable_text_count', 0):,}"},
-                {"label": "独立词项", "value": f"{dens.get('unique_tokens', 0):,}"},
-                {"label": "篇均词数", "value": f"{dens.get('avg_tokens_per_text', 0)}"},
-            ],
             "rankings": cloud,
             "risingTerms": rising,
         }
@@ -221,7 +215,7 @@ def build_group_card(
                     "rank": len(hot_memes) + 1,
                     "label": sanitize_share_text(raw_txt, privacy_ctx),
                     "value": int(item["count"]),
-                    "extra": f"{item.get('unique_users', 0)} 人 · {item.get('rounds', 0)} 轮",
+                    "extra": f"{item.get('unique_users', 0)} 人说过",
                 }
             )
             if len(hot_memes) >= 10:
@@ -238,7 +232,7 @@ def build_group_card(
                 or len(raw_txt) > _MAX_SHORT_MEME_LEN
                 or contains_sensitive_share_term(raw_txt, privacy_ctx)
             ):
-                safe_label = f"多人复读接龙 #{idx}（已隐去长句原文）"
+                safe_label = f"第 {idx} 长的接龙（原话没有放出来）"
             else:
                 safe_label = sanitize_share_text(raw_txt, privacy_ctx)
             chains.append({"text": safe_label, "length": length, "uniqueUsers": uniq_users})
@@ -247,15 +241,11 @@ def build_group_card(
             **base,
             "kind": "memes",
             "summaryText": (
-                f"共捕获多人复读接龙 {rep.get('chain_count', 0)} 轮（已剔除单人刷屏），"
-                f"最长接龙达 {rep.get('longest_chain', 0)} 条，入榜热门短梗 {len(hot_memes)} 个。"
+                f"大家一起复读了 {rep.get('chain_count', 0)} 回，"
+                f"最长的一回连着 {rep.get('longest_chain', 0)} 条。"
+                if rep.get("chain_count")
+                else "这段时间没有出现多人复读。"
             ),
-            "kpis": [
-                {"label": "多人接龙轮数", "value": f"{rep.get('chain_count', 0)}"},
-                {"label": "最长接龙", "value": f"{rep.get('longest_chain', 0)} 条"},
-                {"label": "热门短梗", "value": f"{len(hot_memes)} 个"},
-                {"label": "数字梗", "value": f"{len(mm.get('numeric') or [])} 个"},
-            ],
             "rankings": hot_memes,
             "repeatChains": chains,
         }
@@ -278,25 +268,26 @@ def build_group_card(
                 "rank": int(item["rank"]),
                 "label": str(item["cluster"]),
                 "value": int(item["count"]),
-                "extra": "Unicode Emoji",
             }
             for item in ((em.get("emoji") or {}).get("top_emojis") or [])[:8]
         ]
-        # Strictly zero local-disk Class-B diagnostics inside shareable bundles!
-        fact_note = "排行榜名次 100% 依据聊天记录统计生成；未内嵌或缺失实图的贴纸自动展示缺图占位。"
+        # Never explain why an image is missing: local-disk details stay out of shared reports.
+        fact_note = (
+            "没有图片的表情包只写次数，不影响名次。"
+            if any(not st["dataUri"] for st in stickers)
+            else None
+        )
         return {
             **base,
             "kind": "sticker_wall",
             "summaryText": (
-                f"四类表情共使用 {em.get('total_emote_count', 0):,} 次，"
-                f"贴纸 {em.get('sticker_count', 0):,} 次"
-                f"（{pack.get('unique_md5_count', 0)} 种）。"
+                f"一共发了 {em.get('total_emote_count', 0):,} 个表情，"
+                f"其中表情包有 {pack.get('unique_md5_count', 0):,} 种。"
             ),
             "kpis": [
-                {"label": "自定义贴纸", "value": f"{em.get('sticker_count', 0):,}"},
-                {"label": "QQ 内置表情", "value": f"{em.get('qq_face_count', 0):,}"},
-                {"label": "商城表情", "value": f"{em.get('market_face_count', 0):,}"},
-                {"label": "Unicode Emoji", "value": f"{em.get('unicode_emoji_count', 0):,}"},
+                {"label": label, "value": f"{em[key]:,}"}
+                for label, key in EMOTE_KINDS
+                if em.get(key)
             ],
             "stickers": stickers,
             "rankings": top_emojis,
@@ -307,7 +298,7 @@ def build_group_card(
         sc = (metrics.get("social.interactions") or {}).get("data") or {}
         net = (metrics.get("social.network") or {}).get("data") or {}
         part = sc.get("partition") or {}
-        net_sum = net.get("summary") or {}
+        communities = int((net.get("summary") or {}).get("community_count", 0))
         visible_pairs = [
             p
             for p in (sc.get("top_mutual_pairs") or [])
@@ -322,7 +313,7 @@ def build_group_card(
                     f"{_safe_name(privacy_ctx, str(p['member_b']))}"
                 ),
                 "value": int(p["total"]),
-                "extra": f"{p['a_to_b']} / {p['b_to_a']}",
+                "extra": f"前者主动 {p['a_to_b']} 次，后者主动 {p['b_to_a']} 次",
             }
             for idx, p in enumerate(visible_pairs[:10], start=1)
         ]
@@ -330,19 +321,21 @@ def build_group_card(
             **base,
             "kind": "social",
             "summaryText": (
-                f"明确互动总计 {part.get('all', 0):,} 次（纯成员 {part.get('human_only', 0):,}、"
-                f"人机 {part.get('bot_human', 0):,}、机器间 {part.get('bot_bot', 0):,}），"
-                f"识别 {net_sum.get('community_count', 0)} 个互动社群。"
+                f"群友之间互相 @ 和引用回复了 {part.get('human_only', 0):,} 次。"
+                + (
+                    f"从谁常和谁说话来看，大致有 {communities} 个小圈子。"
+                    if communities > 1
+                    else ""
+                )
             ),
-            "kpis": [
-                {"label": "全部明确互动", "value": f"{part.get('all', 0):,}"},
-                {"label": "纯成员互动", "value": f"{part.get('human_only', 0):,}"},
-                {"label": "人机互动", "value": f"{part.get('bot_human', 0):,}"},
-                {
-                    "label": "社群 / 闭合三角",
-                    "value": f"{net_sum.get('community_count', 0)} / {net_sum.get('closed_triangles', 0)}",  # noqa: E501
-                },
-            ],
+            "kpis": (
+                [
+                    {"label": "群友之间", "value": f"{part.get('human_only', 0):,} 次"},
+                    {"label": "和机器人", "value": f"{part.get('bot_human', 0):,} 次"},
+                ]
+                if part.get("bot_human")
+                else []
+            ),
             "rankings": top_pairs,
         }
 
@@ -351,7 +344,7 @@ def build_group_card(
         hl_list = (composite.get("highlights") or {}).get("items") or []
         items: list[dict[str, Any]] = [
             {
-                "badge": "人工钉选",
+                "badge": "收藏",
                 "title": p["title"],
                 "summary": p["summary"],
                 "quotes": p["quotes"],
@@ -361,11 +354,14 @@ def build_group_card(
         for ev in ev_list[:5]:
             items.append(
                 {
-                    "badge": "高密度事件",
-                    "title": sanitize_share_text(str(ev.get("title", "高热讨论窗口")), privacy_ctx),
+                    "badge": "热闹时刻",
+                    "title": sanitize_share_text(
+                        event_title(str(ev.get("title", ""))), privacy_ctx
+                    ),
                     "summary": (
-                        f"{ev.get('time_label', '')} · {ev.get('message_count', 0)} 条 · "
-                        f"{ev.get('unique_speakers', 0)} 人 · {ev.get('thread_count', 1)} 并行话题"
+                        f"{day_text(ev.get('time_label'), with_year=with_year)}"
+                        f"{str(ev.get('time_label', ''))[10:]}，"
+                        f"{ev.get('unique_speakers', 0)} 个人聊了 {ev.get('message_count', 0)} 条"
                     ),
                     "quotes": [],
                 }
@@ -374,20 +370,31 @@ def build_group_card(
             for hl in hl_list[:5]:
                 items.append(
                     {
-                        "badge": "名场面候选",
-                        "title": sanitize_share_text(str(hl.get("title", "名场面")), privacy_ctx),
-                        "summary": sanitize_share_text(str(hl.get("summary", "")), privacy_ctx),
+                        "badge": "热闹时刻",
+                        "title": sanitize_share_text(
+                            event_title(str(hl.get("title", ""))), privacy_ctx
+                        ),
+                        "summary": "，".join(str(hl.get("summary", "")).split(" · ")[:2]),
                         "quotes": [],
                     }
                 )
+        items = items[:8]
+        saved = min(len(selected_pins), len(items))
+        busy = len(items) - saved
+        found = "，".join(
+            text
+            for count, text in (
+                (saved, f"{saved} 个收藏的片段"),
+                (busy, f"{busy} 次特别热闹的聊天"),
+            )
+            if count
+        )
         return {
             **base,
             "kind": "highlights",
             "evidenceTier": EvidenceTier.ALGORITHMIC_INFERENCE.value,
-            "summaryText": (
-                f"共收录 {len(selected_pins)} 个钉选名场面与 {len(ev_list[:5])} 个高峰事件。"
-            ),
-            "highlights": items[:8],
+            "summaryText": f"{found}。" if found else "这段时间没有特别热闹的聊天。",
+            "highlights": items,
         }
 
     if mod.id == "group-records":
@@ -398,9 +405,8 @@ def build_group_card(
         longest_author = (
             _safe_name(privacy_ctx, longest_mk)
             if _visible_member(privacy_ctx, longest_mk)
-            else "匿名群友"
+            else "一位群友"
         )
-        b_day = rec.get("busiest_day") or {}
         b_min = rec.get("busiest_minute") or {}
         burst = rec.get("image_burst") or {}
         revivals = [
@@ -408,7 +414,6 @@ def build_group_card(
                 "rank": idx,
                 "label": _safe_name(privacy_ctx, str(r["member_key"])),
                 "value": int(r["count"]),
-                "extra": "沉寂后率先破冰",
             }
             for idx, r in enumerate(
                 [
@@ -423,23 +428,17 @@ def build_group_card(
             **base,
             "kind": "records",
             "summaryText": (
-                f"单条最长发言 {longest.get('char_count', 0)} 字（{longest_author}），"
-                f"最长连续发图 {burst.get('max_consecutive_messages', 0)} 条，"
-                f"最长静默 {life.get('longest_silence_hours', 0)} 小时。"
+                f"最长的一条消息有 {longest.get('char_count', 0):,} 个字，来自{longest_author}。"
             ),
             "kpis": [
+                {"label": "一分钟里最多", "value": f"{b_min.get('count', 0)} 条"},
                 {
-                    "label": "最忙自然日",
-                    "value": f"{b_day.get('date', '-')} ({b_day.get('count', 0)})",
-                },
-                {"label": "最忙自然分钟", "value": f"{b_min.get('count', 0)} 条"},
-                {
-                    "label": "最长单条消息",
-                    "value": f"{longest.get('char_count', 0)} 字 ({longest_author})",
-                },
-                {
-                    "label": "最长连续发图",
+                    "label": "连着发图最多",
                     "value": f"{burst.get('max_consecutive_messages', 0)} 条",
+                },
+                {
+                    "label": "最久没人说话",
+                    "value": f"{number_text(life.get('longest_silence_hours'))} 小时",
                 },
             ],
             "rankings": revivals,
@@ -448,10 +447,16 @@ def build_group_card(
     if mod.id == "annual-comparison":
         rh = (metrics.get("time.rhythm") or {}).get("data") or {}
         monthly = rh.get("monthly") or []
+        top = max(monthly, key=lambda m: int(m["count"]), default=None)
         return {
             **base,
             "kind": "annual",
-            "summaryText": f"全年共覆盖 {len(monthly)} 个自然月，展现各月发言波动轨迹。",
+            "summaryText": (
+                f"聊得最多的是 {top['month'][:4]} 年 {int(top['month'][5:7])} 月，"
+                f"有 {int(top['count']):,} 条消息。"
+                if top
+                else "每个月的消息数。"
+            ),
             "series": [{"label": str(m["month"]), "value": int(m["count"])} for m in monthly],
         }
 
@@ -459,7 +464,7 @@ def build_group_card(
         return {
             **base,
             "kind": "epilogue",
-            "summaryText": epilogue_text or "感谢每一位群友在这一阶段留下的声音与默契。",
+            "summaryText": epilogue_text or "谢谢每一位说过话的群友，我们接着聊。",
         }
 
     return None

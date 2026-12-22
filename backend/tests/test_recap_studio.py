@@ -410,12 +410,12 @@ def test_sync_freeze_9_pin_immutability_and_deleted_source_import(tmp_path: Path
 
     survived_preview = client.get(f"/api/plans/{pid}/preview").json()["bundle"]
     assert survived_preview["sourceImportsRemoved"] is True
-    assert any("源导入已移除" in w for w in survived_preview["privacyWarnings"])
+    assert any("原始聊天记录已删除" in w for w in survived_preview["privacyWarnings"])
 
     # HTML / ZIP / Poster exports STILL work cleanly even after source import removal
     html_res = client.post(f"/api/plans/{pid}/export/html", json={})
     assert html_res.status_code == 200
-    assert "源导入已移除" in html_res.text
+    assert "原始聊天记录已删除" in html_res.text
 
 
 def test_live_privacy_override_placeholders_manual_scan_canary_and_xss(tmp_path: Path) -> None:

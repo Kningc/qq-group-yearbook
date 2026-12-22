@@ -17,6 +17,7 @@ from app.recap.exporters.poster_canvas import (
     wrap_text,
 )
 from app.recap.theme_registry import DEFAULT_THEME_REGISTRY
+from app.recap.wording import hour_text
 
 
 def render_poster_png(
@@ -60,7 +61,7 @@ def render_poster_png(
         else:
             person = bundle.personal_bundles[0] if bundle.personal_bundles else None
         if person is None:
-            raise NotFoundError("没有可导出的成员个人视角（可能已关闭个人入口或该成员已隐藏）")
+            raise NotFoundError("没有可以导出的个人回顾：可能关闭了个人回顾，或者这位成员已隐藏")
         y = _draw_personal_poster(
             canvas,
             draw,
@@ -89,12 +90,9 @@ def render_poster_png(
     # Footer provenance stamp
     footer_y = h - 78
     draw.line((margin, footer_y - 14, w - margin, footer_y - 14), fill=pal.border, width=2)
-    status_str = "已冻结离线快照" if bundle.frozen else "回顾工坊预览"
-    if bundle.source_imports_removed:
-        status_str += " · 源导入已移除"
-    footer_left = f"QQ GROUP YEARBOOK · {theme.name} · {status_str}"
+    footer_left = "QQ 群年鉴" if bundle.frozen else "QQ 群年鉴 · 草稿"
     draw.text((margin, footer_y), footer_left, fill=pal.muted, font=f_meta)
-    footer_right = "本地离线统计生成 · 零外网依赖"
+    footer_right = "数字来自群聊天记录，在本机统计"
     rw = int(draw.textlength(footer_right, font=f_meta))
     draw.text((w - margin - rw, footer_y), footer_right, fill=pal.muted, font=f_meta)
 
@@ -135,10 +133,10 @@ def _draw_group_poster(
 
     # 4 KPI cards (2x2)
     kpis = [
-        ("有效发言", f"{int(ps.get('validMessages', 0)):,}"),
-        ("观察发言人数", f"{int(ps.get('speakerCount', 0))} 人"),
-        ("活跃 / 自然日", f"{int(ps.get('activeDays', 0))} / {int(ps.get('spanCalendarDays', 0))}"),
-        ("最热活跃时段", f"{int(ps.get('peakHour', 0)):02d}:00"),
+        ("消息", f"{int(ps.get('validMessages', 0)):,} 条"),
+        ("说过话的人", f"{int(ps.get('speakerCount', 0))} 位"),
+        ("有人说话的日子", f"{int(ps.get('activeDays', 0))} 天"),
+        ("最热闹的时候", hour_text(int(ps.get("peakHour", 0)))),
     ]
     gap = 18
     kw = (w - gap) // 2
@@ -157,7 +155,7 @@ def _draw_group_poster(
     # Hot words pills
     words = list(ps.get("topWords") or [])[:8]
     if words:
-        draw.text((x, y), "阶段高频词云", fill=pal.ink, font=f_sec)
+        draw.text((x, y), "大家在聊什么", fill=pal.ink, font=f_sec)
         y += 40
         cx, cy = x, y
         for term in words:
@@ -185,7 +183,7 @@ def _draw_group_poster(
         draw.rounded_rectangle(
             (x, y, x + col_w, y + box_h), radius=18, fill=pal.surface, outline=pal.border, width=2
         )
-        draw.text((x + 20, y + 18), "活跃发言排行", fill=pal.ink, font=f_sec)
+        draw.text((x + 20, y + 18), "说话最多的群友", fill=pal.ink, font=f_sec)
         sy = y + 60
         for idx, sp in enumerate(speakers, start=1):
             label = f"#{idx}  {sp.get('name', '')}"
@@ -204,7 +202,7 @@ def _draw_group_poster(
             outline=pal.border,
             width=2,
         )
-        draw.text((px + 20, y + 18), "高频互动搭档", fill=pal.ink, font=f_sec)
+        draw.text((px + 20, y + 18), "聊得最多的两个人", fill=pal.ink, font=f_sec)
         py = y + 60
         for idx, pr in enumerate(pairs, start=1):
             label = f"#{idx}  {pr.get('label', '')}"
@@ -231,21 +229,22 @@ def _draw_group_poster(
     # Embedded top stickers row (real images when enabled, graceful placeholders otherwise)
     stickers = list(ps.get("topStickers") or [])
     if stickers and y + 290 < h - 100:
-        draw.text((x, y), "热门表情包墙", fill=pal.ink, font=f_sec)
+        draw.text((x, y), "发得最多的表情包", fill=pal.ink, font=f_sec)
         y += 40
         y = draw_sticker_row(canvas, draw, stickers, x=x, y=y, width=w, pal=pal, f_meta=f_meta)
 
     # Epilogue / highlights card if space permits
     if bundle.epilogue and y + 110 < h - 90:
+        lines = wrap_text(draw, bundle.epilogue, f_body, w - 44, max_lines=3)
         draw.rounded_rectangle(
-            (x, y, x + w, min(h - 104, y + 132)),
+            (x, y, x + w, min(h - 104, y + 36 + 34 * len(lines))),
             radius=18,
             fill=pal.surface,
             outline=pal.border,
             width=2,
         )
-        ey = y + 22
-        for line in wrap_text(draw, bundle.epilogue, f_body, w - 44, max_lines=3):
+        ey = y + 18
+        for line in lines:
             draw.text((x + 22, ey), line, fill=pal.muted, font=f_body)
             ey += 34
         y = ey + 16
@@ -267,7 +266,7 @@ def _draw_personal_poster(
 ) -> int:
     f_eyebrow, f_title, f_sub, f_sec, f_kpi_val, f_body, f_meta = fonts
 
-    badge_txt = f"  个人专属回顾 · {bundle.period_badge}  "
+    badge_txt = f"  个人{bundle.period_badge}  "
     bw = int(draw.textlength(badge_txt, font=f_eyebrow)) + 16
     draw.rounded_rectangle((x, y, x + bw, y + 36), radius=18, fill=pal.badge_bg)
     draw.text((x + 8, y + 6), badge_txt, fill=pal.badge_text, font=f_eyebrow)
@@ -281,7 +280,7 @@ def _draw_personal_poster(
     title_snap = person.get("titleSnapshot")
     sub_line = f"{bundle.group_title} · {bundle.period_label}"
     if title_snap:
-        sub_line = f"头衔快照：{title_snap}  ｜  {sub_line}"
+        sub_line = f"群头衔「{title_snap}」 · {sub_line}"
     for line in wrap_text(draw, sub_line, f_sub, w, max_lines=2):
         draw.text((x, y), line, fill=pal.muted, font=f_sub)
         y += 34
@@ -289,13 +288,13 @@ def _draw_personal_poster(
 
     # Personal 4 KPI cards
     kpis = [
-        ("有效发言", f"{int(person.get('validMessageCount', 0)):,}"),
-        ("群内排名", f"#{int(person.get('rank', 0))}"),
+        ("消息", f"{int(person.get('validMessageCount', 0)):,} 条"),
+        ("消息数排名", f"第 {int(person.get('rank', 0))} 名"),
         (
-            "活跃 / 最长连签",
-            f"{int(person.get('activeDays', 0))}天 / {int(person.get('longestStreakDays', 0))}天",
+            "说过话的日子",
+            f"{int(person.get('activeDays', 0))} 天",
         ),
-        ("常出没时段", f"{int(person.get('peakHour', 0)):02d}:00"),
+        ("最常出现的时候", hour_text(int(person.get("peakHour", 0)))),
     ]
     gap = 18
     kw = (w - gap) // 2
@@ -320,14 +319,16 @@ def _draw_personal_poster(
         )
         draw.text(
             (x + 24, y + 18),
-            "群聊行为四字母卡（趣味互动偏好 · 非心理测评）",
+            "聊天习惯四字母（图个好玩，不是性格测试）",
             fill=pal.muted,
             font=f_meta,
         )
         draw.text((x + 24, y + 52), str(beh["code"]), fill=pal.accent, font=f_title)
-        axes_desc = "  ·  ".join(
-            f"{a.get('title', '')}:{a.get('letter', '')}" for a in (beh.get("axes") or [])
-        )
+        sides = [
+            str(a["leftLabel"] if a.get("letter") == str(a["leftLabel"])[:1] else a["rightLabel"])
+            for a in (beh.get("axes") or [])
+        ]
+        axes_desc = "  ·  ".join(sides)
         for idx_l, line in enumerate(wrap_text(draw, axes_desc, f_body, w - 48, max_lines=2)):
             draw.text((x + 24, y + 114 + idx_l * 30), line, fill=pal.ink, font=f_body)
         y += box_h + 24
@@ -340,11 +341,11 @@ def _draw_personal_poster(
         draw.rounded_rectangle(
             (x, y, x + w, y + box_h), radius=18, fill=pal.surface, outline=pal.border, width=2
         )
-        word_str = " / ".join(words) if words else "样本量未达个人词汇指纹门槛"
-        draw.text((x + 24, y + 18), "个人专属高频词", fill=pal.muted, font=f_meta)
+        word_str = " / ".join(words) if words else "说的话还不够多，看不出特点"
+        draw.text((x + 24, y + 18), "常挂在嘴边的词", fill=pal.muted, font=f_meta)
         for line in wrap_text(draw, word_str, f_body, w - 48, max_lines=1):
             draw.text((x + 24, y + 48), line, fill=pal.ink, font=f_body)
-        partner_str = f"最亲密互动搭档：{partner}" if partner else "暂无公开互动搭档记录"
+        partner_str = f"聊得最多的是{partner}" if partner else "这段时间没有特别常聊的群友"
         draw.text((x + 24, y + 96), partner_str, fill=pal.accent_secondary, font=f_body)
         y += box_h + 24
 
@@ -363,7 +364,7 @@ def _draw_personal_poster(
     # Personal top stickers
     stickers = list(person.get("topStickers") or [])
     if stickers and y + 260 < h - 95:
-        draw.text((x, y), "常用表情包", fill=pal.ink, font=f_sec)
+        draw.text((x, y), "常用的表情包", fill=pal.ink, font=f_sec)
         y += 40
         y = draw_sticker_row(canvas, draw, stickers, x=x, y=y, width=w, pal=pal, f_meta=f_meta)
 

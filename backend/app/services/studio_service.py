@@ -38,6 +38,7 @@ from app.recap.planner import (
 )
 from app.recap.redactor import ShareRedactorImpl
 from app.recap.theme_registry import DEFAULT_THEME_REGISTRY
+from app.recap.wording import refresh_default_copy
 from app.services.events_media_service import EventsMediaService
 from app.services.network_service import NetworkEvolutionService
 from app.services.studio_snapshot_builder import (
@@ -267,8 +268,6 @@ class StudioService:
         adaptation = classify_period_adaptation(
             span_days,
             complete_months,
-            first_date=str(payload["first_date"]) if payload.get("first_date") else None,
-            last_date=str(payload["last_date"]) if payload.get("last_date") else None,
         )
         fresh_modules = build_adaptive_modules(
             payload, adaptation, pinned_count=len(plan.pinned_ids)
@@ -446,6 +445,7 @@ class StudioService:
         return ds, group
 
     def _refresh_removed_flag(self, plan: RecapPlan) -> RecapPlan:
+        plan = refresh_default_copy(plan)
         live_imports = {
             str(imp.import_id)
             for imp in self._group_repo.list_imports(plan.group_id)

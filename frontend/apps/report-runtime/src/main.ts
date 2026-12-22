@@ -10,9 +10,8 @@ declare global {
 const fallbackBundle: SceneBundle = {
   schemaVersion: "2.0.0",
   themeId: "yearbook",
-  groupTitle: "离线回顾预览",
-  periodLabel: "等待注入 SceneBundle",
-  periodBadge: "阶段回顾",
+  groupTitle: "群聊回顾",
+  periodLabel: "没有读到回顾内容，请重新导出一次",
   frozen: true,
   cards: [],
 };
@@ -36,5 +35,6 @@ createApp({
       bundle,
       allowThemeSwitch: true,
       allowViewSwitch: true,
+      forReaders: true,
     }),
 }).mount("#app");

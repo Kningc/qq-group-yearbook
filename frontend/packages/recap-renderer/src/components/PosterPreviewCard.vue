@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import type { PersonalSceneBundle, SceneBundle } from "../contracts/scene";
+import { hourText } from "../text";
 import { resolveThemeManifest } from "../themes/manifests";
 
 const props = defineProps<{
@@ -38,7 +39,7 @@ const ps = computed(() => props.bundle.posterSummary ?? {});
     <div class="poster-body">
       <div class="poster-badge-row">
         <span class="poster-badge">
-          {{ scope === "personal" ? `个人专属海报 · ${bundle.periodBadge ?? "阶段回顾"}` : (bundle.periodBadge ?? "群聊回顾") }}
+          {{ scope === "personal" ? `个人${bundle.periodBadge ?? "回顾"}` : (bundle.periodBadge ?? "群聊回顾") }}
         </span>
         <span class="poster-theme-tag">{{ theme.name }}</span>
       </div>
@@ -46,19 +47,19 @@ const ps = computed(() => props.bundle.posterSummary ?? {});
       <template v-if="scope === 'personal' && person">
         <h2 class="poster-title">{{ person.displayName }}</h2>
         <p class="poster-sub">
-          <span v-if="person.titleSnapshot">头衔快照：{{ person.titleSnapshot }} · </span>
+          <span v-if="person.titleSnapshot">群头衔「{{ person.titleSnapshot }}」 · </span>
           {{ bundle.groupTitle }} · {{ bundle.periodLabel }}
         </p>
 
         <div class="poster-kpis">
-          <div class="pk"><span>有效发言</span><strong>{{ person.validMessageCount.toLocaleString() }}</strong></div>
-          <div class="pk"><span>群内排名</span><strong>#{{ person.rank }}</strong></div>
-          <div class="pk"><span>活跃 / 连签</span><strong>{{ person.activeDays }}天 / {{ person.longestStreakDays }}天</strong></div>
-          <div class="pk"><span>常出没时段</span><strong>{{ String(person.peakHour).padStart(2, "0") }}:00</strong></div>
+          <div class="pk"><span>消息</span><strong>{{ person.validMessageCount.toLocaleString() }} 条</strong></div>
+          <div class="pk"><span>消息数排名</span><strong>第 {{ person.rank }} 名</strong></div>
+          <div class="pk"><span>说过话的日子</span><strong>{{ person.activeDays }} 天</strong></div>
+          <div class="pk"><span>最常出现的时候</span><strong>{{ hourText(person.peakHour) }}</strong></div>
         </div>
 
         <div v-if="person.behaviorCode" class="poster-beh">
-          <span>行为四字母卡（趣味互动偏好 · 非心理测评）</span>
+          <span>聊天习惯四字母（图个好玩，不是性格测试）</span>
           <strong>{{ person.behaviorCode }}</strong>
         </div>
 
@@ -66,18 +67,18 @@ const ps = computed(() => props.bundle.posterSummary ?? {});
           <span v-for="w in person.topWords" :key="w" class="word-chip">{{ w }}</span>
         </div>
 
-        <p v-if="person.topPartner" class="poster-partner">最亲密互动搭档：{{ person.topPartner }}</p>
+        <p v-if="person.topPartner" class="poster-partner">聊得最多的是{{ person.topPartner }}</p>
 
         <div v-if="person.aiLines && person.aiLines.length" class="poster-ai">
-          <small>AI 解读 · 非统计事实</small>
+          <small>AI 解读，不是统计结果</small>
           <p v-for="(line, idx) in person.aiLines" :key="`ai-${idx}`">{{ line }}</p>
         </div>
 
         <div v-if="person.topStickers && person.topStickers.length" class="poster-stickers">
           <div v-for="(st, idx) in person.topStickers.slice(0, 4)" :key="`${st.md5}-${idx}`" class="pst">
-            <img v-if="st.dataUri" :src="st.dataUri" :alt="`常用贴纸 ${idx + 1}`">
-            <span v-else class="pst-ph">缺图</span>
-            <small>#{{ idx + 1 }} · {{ st.count }}</small>
+            <img v-if="st.dataUri" :src="st.dataUri" :alt="`常用表情包 ${idx + 1}`">
+            <span v-else class="pst-ph">没有图片</span>
+            <small>{{ st.count }} 次</small>
           </div>
         </div>
 
@@ -89,10 +90,10 @@ const ps = computed(() => props.bundle.posterSummary ?? {});
         <p class="poster-sub">{{ bundle.periodLabel }}</p>
 
         <div class="poster-kpis">
-          <div class="pk"><span>有效发言</span><strong>{{ (ps.validMessages ?? 0).toLocaleString() }}</strong></div>
-          <div class="pk"><span>观察发言人</span><strong>{{ ps.speakerCount ?? 0 }} 人</strong></div>
-          <div class="pk"><span>活跃 / 自然日</span><strong>{{ ps.activeDays ?? 0 }} / {{ ps.spanCalendarDays ?? 0 }}</strong></div>
-          <div class="pk"><span>高峰时段</span><strong>{{ String(ps.peakHour ?? 0).padStart(2, "0") }}:00</strong></div>
+          <div class="pk"><span>消息</span><strong>{{ (ps.validMessages ?? 0).toLocaleString() }} 条</strong></div>
+          <div class="pk"><span>说过话的人</span><strong>{{ ps.speakerCount ?? 0 }} 位</strong></div>
+          <div class="pk"><span>有人说话的日子</span><strong>{{ ps.activeDays ?? 0 }} 天</strong></div>
+          <div class="pk"><span>最热闹的时候</span><strong>{{ hourText(ps.peakHour ?? 0) }}</strong></div>
         </div>
 
         <div v-if="ps.topWords && ps.topWords.length" class="poster-words">
@@ -101,7 +102,7 @@ const ps = computed(() => props.bundle.posterSummary ?? {});
 
         <div v-if="(ps.topSpeakers && ps.topSpeakers.length) || (ps.topPairs && ps.topPairs.length)" class="poster-cols">
           <div class="poster-col">
-            <h4>活跃发言排行</h4>
+            <h4>说话最多的群友</h4>
             <ol class="poster-rank-list">
               <li v-for="(sp, idx) in (ps.topSpeakers ?? []).slice(0, 4)" :key="`sp-${idx}`">
                 <span>#{{ idx + 1 }} {{ sp.name }}</span>
@@ -110,7 +111,7 @@ const ps = computed(() => props.bundle.posterSummary ?? {});
             </ol>
           </div>
           <div class="poster-col">
-            <h4>高频互动搭档</h4>
+            <h4>聊得最多的两个人</h4>
             <ol class="poster-rank-list">
               <li v-for="(pr, idx) in (ps.topPairs ?? []).slice(0, 4)" :key="`pr-${idx}`">
                 <span>#{{ idx + 1 }} {{ pr.label }}</span>
@@ -121,15 +122,15 @@ const ps = computed(() => props.bundle.posterSummary ?? {});
         </div>
 
         <div v-if="ps.aiLines && ps.aiLines.length" class="poster-ai">
-          <small>AI 解读 · 非统计事实</small>
+          <small>AI 解读，不是统计结果</small>
           <p v-for="(line, idx) in ps.aiLines" :key="`ai-${idx}`">{{ line }}</p>
         </div>
 
         <div v-if="ps.topStickers && ps.topStickers.length" class="poster-stickers">
           <div v-for="(st, idx) in ps.topStickers.slice(0, 4)" :key="`${st.md5}-${idx}`" class="pst">
-            <img v-if="st.dataUri" :src="st.dataUri" :alt="`贴纸 ${idx + 1}`">
-            <span v-else class="pst-ph">缺图</span>
-            <small>#{{ idx + 1 }} · {{ st.count }}</small>
+            <img v-if="st.dataUri" :src="st.dataUri" :alt="`热门表情包 ${idx + 1}`">
+            <span v-else class="pst-ph">没有图片</span>
+            <small>{{ st.count }} 次</small>
           </div>
         </div>
 
@@ -137,8 +138,8 @@ const ps = computed(() => props.bundle.posterSummary ?? {});
       </template>
 
       <footer class="poster-foot">
-        <span>QQ GROUP YEARBOOK · {{ bundle.frozen ? "已冻结快照" : "工坊预览" }}</span>
-        <span>本地离线生成 · 零外网依赖</span>
+        <span>QQ 群年鉴{{ bundle.frozen ? "" : " · 草稿" }}</span>
+        <span>数字来自群聊天记录，在本机统计</span>
       </footer>
     </div>
   </article>

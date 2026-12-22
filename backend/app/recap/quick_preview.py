@@ -11,6 +11,7 @@ from app.domain.enums import AvailabilityStatus, DisplayMode, EvidenceTier
 from app.domain.ids import MemberKey
 from app.domain.metrics import MetricResult
 from app.governance.identity import IdentityPresenter
+from app.recap.wording import EMOTE_KINDS, day_text, hour_text, number_text, period_text
 
 
 def build_quick_preview_bundle(
@@ -38,17 +39,14 @@ def build_quick_preview_bundle(
     funnel = ov.get("funnel") or {}
     first_date = ov.get("first_date")
     last_date = ov.get("last_date")
-    period_label = (
-        f"{first_date} 至 {last_date}（{ov.get('span_calendar_days', 0)} 自然日 / "
-        f"{ov.get('active_days', 0)} 活跃日）"
-        if first_date and last_date
-        else "暂无有效发言记录"
+    period_label = period_text(
+        first_date, last_date, int(ov.get("span_calendar_days", 0)), int(ov.get("active_days", 0))
     )
 
     cards: list[dict[str, Any]] = [
         {
             "id": "group-overview",
-            "title": "群聊概览",
+            "title": "我们聊了多少",
             "availability": (
                 overview_res.availability.value
                 if overview_res
@@ -56,24 +54,18 @@ def build_quick_preview_bundle(
             ),
             "evidenceTier": EvidenceTier.RECORDED_FACT.value,
             "summaryText": (
-                f"共记录有效发言 {funnel.get('valid_message_count', 0):,} 条，"
-                f"观察到 {ov.get('speaker_count', 0)} 位发言成员，"
-                f"自然日日均 {ov.get('avg_per_calendar_day', 0)} 条、"
-                f"活跃日日均 {ov.get('avg_per_active_day', 0)} 条。"
+                f"{ov.get('span_calendar_days', 0)} 天里，"
+                f"有 {ov.get('active_days', 0)} 天群里有人说话。"
             ),
             "kpis": [
-                {"label": "有效发言", "value": f"{funnel.get('valid_message_count', 0):,}"},
+                {"label": "消息", "value": f"{funnel.get('valid_message_count', 0):,} 条"},
+                {"label": "说过话的人", "value": f"{ov.get('speaker_count', 0)} 位"},
                 {
-                    "label": "可分析文本",
-                    "value": f"{funnel.get('analyzable_text_message_count', 0):,}",
-                },
-                {"label": "观察发言人数", "value": f"{ov.get('speaker_count', 0)}"},
-                {
-                    "label": "活跃日 / 自然日",
-                    "value": f"{ov.get('active_days', 0)} / {ov.get('span_calendar_days', 0)}",
+                    "label": "平均每天",
+                    "value": f"{number_text(ov.get('avg_per_calendar_day'))} 条",
                 },
             ],
-            "disclaimer": ov.get("active_rate_note"),
+            "disclaimer": "只数得到说过话的人，一直潜水的群友不在内。",
         }
     ]
 
@@ -87,7 +79,7 @@ def build_quick_preview_bundle(
     cards.append(
         {
             "id": "time-rhythm",
-            "title": "时间节奏",
+            "title": "什么时候最热闹",
             "availability": (
                 rhythm_res.availability.value
                 if rhythm_res
@@ -95,20 +87,19 @@ def build_quick_preview_bundle(
             ),
             "evidenceTier": EvidenceTier.RECORDED_FACT.value,
             "summaryText": (
-                f"全天最活跃时段为 {rh.get('peak_hour', 0):02d}:00，"
-                f"最忙自然日为 {busiest_day.get('date', '-')}"
-                f"（{busiest_day.get('count', 0)} 条），"
-                f"最忙自然分钟达 {busiest_min.get('count', 0)} 条。"
+                f"{hour_text(int(rh.get('peak_hour', 0)))}多最热闹。"
+                + (
+                    f"消息最多的一天是 {day_text(busiest_day['date'], with_year=True)}，"
+                    f"一共 {busiest_day.get('count', 0):,} 条。"
+                    if busiest_day.get("date")
+                    else ""
+                )
             ),
             "series": [{"label": f"{h:02d}时", "value": int(v)} for h, v in enumerate(hourly_vals)],
             "kpis": [
-                {
-                    "label": "最忙自然日",
-                    "value": f"{busiest_day.get('date', '-')} ({busiest_day.get('count', 0)})",
-                },
-                {"label": "最忙自然分钟", "value": f"{busiest_min.get('count', 0)} 条"},
-                {"label": "深夜发言占比", "value": f"{night_pct}%"},
-                {"label": "周末发言占比", "value": f"{weekend_pct}%"},
+                {"label": "一分钟里最多", "value": f"{busiest_min.get('count', 0)} 条"},
+                {"label": "凌晨发的消息（0–6 点）", "value": f"{night_pct}%"},
+                {"label": "周末发的消息", "value": f"{weekend_pct}%"},
             ],
         }
     )
@@ -121,9 +112,9 @@ def build_quick_preview_bundle(
             "label": safe_name(str(p["member_key"])),
             "value": int(p["valid_message_count"]),
             "extra": (
-                f"{p['active_days']} 活跃日"
+                f"{p['active_days']} 天说过话"
                 + (
-                    f" · 头衔：{p['latest_title']}"
+                    f" · {p['latest_title']}"
                     if (p.get("latest_title") and str(p["member_key"]) not in hidden_keys)
                     else ""
                 )
@@ -134,18 +125,16 @@ def build_quick_preview_bundle(
     cards.append(
         {
             "id": "member-ranking",
-            "title": "核心发言成员排行",
+            "title": "谁说得最多",
             "availability": (
                 person_res.availability.value
                 if person_res
                 else AvailabilityStatus.NOT_COMPUTED.value
             ),
             "evidenceTier": EvidenceTier.RECORDED_FACT.value,
-            "summaryText": (
-                f"展示有效发言 Top {len(top_members)}（隐藏成员已自动切换为匿名代号）。"
-            ),
+            "summaryText": (f"消息最多的 {len(top_members)} 位群友，隐藏的成员用编号代替。"),
             "rankings": top_members,
-            "disclaimer": (pr.get("title_snapshot") or {}).get("disclaimer"),
+            "disclaimer": "群头衔以导出聊天记录那天为准。",
         }
     )
 
@@ -154,34 +143,31 @@ def build_quick_preview_bundle(
     top_pairs = [
         {
             "rank": int(p["rank"]),
-            "label": f"{safe_name(str(p['member_a']))} ↔ {safe_name(str(p['member_b']))}",
+            "label": f"{safe_name(str(p['member_a']))} × {safe_name(str(p['member_b']))}",
             "value": int(p["total"]),
-            "extra": f"{p['a_to_b']} / {p['b_to_a']}",
+            "extra": f"前者主动 {p['a_to_b']} 次，后者主动 {p['b_to_a']} 次",
         }
         for p in (sc.get("top_mutual_pairs") or [])[:8]
     ]
     cards.append(
         {
             "id": "social-summary",
-            "title": "明确互动摘要",
+            "title": "谁和谁聊得最多",
             "availability": (
                 social_res.availability.value
                 if social_res
                 else AvailabilityStatus.NOT_COMPUTED.value
             ),
             "evidenceTier": EvidenceTier.RECORDED_FACT.value,
-            "summaryText": (
-                f"去重明确互动总计 {part.get('all', 0):,} 次"
-                f"（纯成员 {part.get('human_only', 0):,}，"
-                f"人机 {part.get('bot_human', 0):,}，"
-                f"机器间 {part.get('bot_bot', 0):,}）。"
+            "summaryText": (f"群友之间互相 @ 和引用回复了 {part.get('human_only', 0):,} 次。"),
+            "kpis": (
+                [
+                    {"label": "群友之间", "value": f"{part.get('human_only', 0):,} 次"},
+                    {"label": "和机器人", "value": f"{part.get('bot_human', 0):,} 次"},
+                ]
+                if part.get("bot_human")
+                else []
             ),
-            "kpis": [
-                {"label": "全部互动", "value": f"{part.get('all', 0):,}"},
-                {"label": "纯成员互动", "value": f"{part.get('human_only', 0):,}"},
-                {"label": "人机互动", "value": f"{part.get('bot_human', 0):,}"},
-                {"label": "有向互动对", "value": f"{sc.get('directed_pair_count', 0)}"},
-            ],
             "rankings": top_pairs,
         }
     )
@@ -192,39 +178,29 @@ def build_quick_preview_bundle(
             "rank": int(item["rank"]),
             "label": str(item["cluster"]),
             "value": int(item["count"]),
-            "extra": "Unicode Emoji",
         }
         for item in (em.get("emoji") or {}).get("top_emojis", [])[:8]
     ]
     cards.append(
         {
             "id": "emote-summary",
-            "title": "基础表情与贴纸统计",
+            "title": "最爱用的表情",
             "availability": (
                 emote_res.availability.value if emote_res else AvailabilityStatus.NOT_COMPUTED.value
             ),
             "evidenceTier": EvidenceTier.RECORDED_FACT.value,
-            "summaryText": (
-                f"四类表情共使用 {em.get('total_emote_count', 0):,} 次："
-                f"贴纸 {em.get('sticker_count', 0):,}、"
-                f"QQ 内置 {em.get('qq_face_count', 0):,}、"
-                f"商城 {em.get('market_face_count', 0):,}、"
-                f"Emoji {em.get('unicode_emoji_count', 0):,}。"
-            ),
+            "summaryText": (f"一共发了 {em.get('total_emote_count', 0):,} 个表情。"),
             "kpis": [
-                {"label": "自定义贴纸", "value": f"{em.get('sticker_count', 0):,}"},
-                {"label": "QQ 内置表情", "value": f"{em.get('qq_face_count', 0):,}"},
-                {"label": "商城表情", "value": f"{em.get('market_face_count', 0):,}"},
-                {"label": "Unicode Emoji", "value": f"{em.get('unicode_emoji_count', 0):,}"},
+                {"label": label, "value": f"{em[key]:,}"}
+                for label, key in EMOTE_KINDS
+                if em.get(key)
             ],
             "rankings": top_emojis,
         }
     )
 
     hidden_count = sum(1 for m in members if m.hide_in_share)
-    warnings = (
-        [f"已按最新隐私策略对 {hidden_count} 位成员启用匿名代号遮蔽"] if hidden_count > 0 else []
-    )
+    warnings = [f"已隐藏 {hidden_count} 位成员，用编号代替他们的名字"] if hidden_count > 0 else []
 
     return ShareSafeBundle(
         schema_version="1.0.0",

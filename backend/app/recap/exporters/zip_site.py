@@ -44,7 +44,7 @@ def _decode_data_uri(data_uri: str) -> tuple[str, bytes] | None:
 
 def _render_members_directory_html(bundle: ShareSafeBundle) -> str:
     """Render an offline static member index page linking only to visible member pages."""
-    title = html.escape(f"{bundle.group_title} · 成员个人回顾目录", quote=True)
+    title = html.escape(f"{bundle.group_title} · 群友的个人回顾", quote=True)
     items: list[str] = []
     for p in bundle.personal_bundles:
         pid = str(p.get("personId", ""))
@@ -58,7 +58,7 @@ def _render_members_directory_html(bundle: ShareSafeBundle) -> str:
         items.append(
             f'<li><a href="./{html.escape(pid, quote=True)}.html">'
             f"<strong>{name}</strong>{badge}"
-            f"<span>{cnt:,} 条发言 · {days} 活跃日</span></a></li>"
+            f"<span>{cnt:,} 条消息 · {days} 天说过话</span></a></li>"
         )
 
     return (
@@ -86,9 +86,9 @@ def _render_members_directory_html(bundle: ShareSafeBundle) -> str:
         "</style>\n"
         "</head>\n"
         "<body>\n"
-        '  <a class="back" href="../index.html">← 返回群聊主回顾</a>\n'
-        f"  <h1>{html.escape(bundle.group_title)} · 成员个人回顾</h1>\n"
-        f'  <p class="sub">{html.escape(bundle.period_label)}（已隐藏成员不生成个人页面）</p>\n'
+        '  <a class="back" href="../index.html">← 回到全群回顾</a>\n'
+        f"  <h1>{html.escape(bundle.group_title)} · 群友的个人回顾</h1>\n"
+        f'  <p class="sub">{html.escape(bundle.period_label)}</p>\n'
         f"  <ul>{''.join(items)}</ul>\n"
         "</body>\n"
         "</html>\n"
@@ -158,15 +158,13 @@ def build_static_site_zip(
 
         # 5. Offline deployment & privacy readme
         readme = (
-            f"{bundle.group_title} ({bundle.period_badge})\n"
-            f"覆盖区间：{bundle.period_label}\n"
-            f"主题：{bundle.theme_id} | 状态：{'已冻结快照' if bundle.frozen else '编辑中预览'}\n\n"
-            "使用方式：\n"
-            "1. 直接双击 index.html 即可在无网环境下打开完整交互式群聊回顾。\n"
-            "2. 也可将整个解压目录上传至任意静态托管服务"
-            "（GitHub Pages / Cloudflare Pages / Nginx）。\n"
-            "3. 隐私保障：本静态包仅包含白名单聚合指标，"
-            "不含备注、QQ 号、UID、宿主机路径及已隐藏成员个人页。\n"
+            f"{bundle.group_title}{'' if bundle.frozen else '（草稿）'}\n"
+            f"{bundle.period_label}\n\n"
+            "怎么看：双击 index.html，不用联网。\n"
+            "想放到网上：把整个文件夹传到任意静态网站托管"
+            "（GitHub Pages、Cloudflare Pages、Nginx 等）。\n"
+            "隐私：里面没有备注、QQ 号、账号标识和电脑上的文件路径，"
+            "也没有隐藏成员的个人页面。\n"
         )
         _write_text("README.txt", readme)
 

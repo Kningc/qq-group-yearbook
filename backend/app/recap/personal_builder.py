@@ -13,6 +13,7 @@ from app.recap.privacy_guard import (
     resolve_safe_share_name,
     resolve_safe_share_title,
 )
+from app.recap.wording import STATUS_TEXT, hour_text, number_text
 
 
 def build_personal_bundles(
@@ -21,7 +22,6 @@ def build_personal_bundles(
     privacy_ctx: LivePrivacyContext,
     period_label: str,
     period_badge: str,
-    group_title: str,
     enable_personal_views: bool,
     embedded_assets: Mapping[str, str],
 ) -> tuple[list[dict[str, Any]], dict[str, str]]:
@@ -37,7 +37,7 @@ def build_personal_bundles(
     metrics = snapshot_payload.get("metrics") or {}
     person_data = (metrics.get("person.profiles") or {}).get("data") or {}
     profiles = list(person_data.get("profiles") or [])
-    title_disclaimer = (person_data.get("title_snapshot") or {}).get("disclaimer")
+    title_disclaimer = "群头衔以导出聊天记录那天为准。"
 
     traj_data = (metrics.get("life.trajectory") or {}).get("data") or {}
     week_labels = list(traj_data.get("week_labels") or [])
@@ -48,7 +48,6 @@ def build_personal_bundles(
 
     beh_res = metrics.get("play.behavior_card") or {}
     beh_data = beh_res.get("data") or {}
-    beh_disclaimer = beh_data.get("disclaimer")
     beh_by_mk = {str(c["member_key"]): c for c in (beh_data.get("cards") or [])}
 
     social_data = (metrics.get("social.interactions") or {}).get("data") or {}
@@ -146,7 +145,7 @@ def build_personal_bundles(
                 "rank": idx,
                 "label": resolve_safe_share_name(privacy_ctx, str(p["partner_key"])),
                 "value": int(p["total"]),
-                "extra": f"发起 {p['sent']} · 收到 {p['recv']}",
+                "extra": f"主动 {p['sent']} 次，收到 {p['recv']} 次",
             }
             for idx, p in enumerate(raw_partners, start=1)
         ]
@@ -165,13 +164,22 @@ def build_personal_bundles(
             for idx, em in enumerate((raw.get("top_emojis") or [])[:6], start=1)
         ]
 
+        sent = [
+            f" {int(prof[key]):,} {text}"
+            for key, text in (
+                ("sticker_count", "次表情包"),
+                ("face_count", "次 QQ 和商城表情"),
+                ("emoji_count", "个 emoji"),
+            )
+            if prof.get(key)
+        ]
+
         # Personal vocab fingerprint (exclude any account tokens or hidden member names)
         vocab_terms = [
             {
                 "rank": idx,
                 "label": str(t["term"]),
                 "value": int(t.get("member_tf", 0)),
-                "extra": f"Log-Odds z={float(t.get('z_score', 0.0)):.2f}",
             }
             for idx, t in enumerate(
                 [
@@ -188,10 +196,10 @@ def build_personal_bundles(
         if beh is not None:
             axes_raw = beh.get("axes") or {}
             axis_meta = [
-                ("EI", "活跃密度", "E 高频输出", "I 沉稳克制"),
-                ("NS", "话题广度", "N 广泛发散", "S 聚焦深耕"),
-                ("FT", "互动倾向", "F 积极呼应", "T 独立表达"),
-                ("JP", "作息规律", "J 节奏规律", "P 随性出没"),
+                ("EI", "话多话少", "E 一开口就停不下", "I 点到为止"),
+                ("NS", "用词", "N 花样多", "S 有固定说法"),
+                ("FT", "和人互动", "F 常接话、常被接", "T 多半自己说"),
+                ("JP", "出现时间", "J 比较固定", "P 随缘出现"),
             ]
             axes_list = []
             for key, title_zh, left_desc, right_desc in axis_meta:
@@ -215,46 +223,45 @@ def build_personal_bundles(
                 "code": str(beh.get("code", "")),
                 "hasBoundaryTie": bool(beh.get("has_boundary_tie", False)),
                 "axes": axes_list,
-                "disclaimer": beh_disclaimer
-                or "仅基于群内相对分位的互动偏好趣味标签，绝非心理人格测评。",
+                "disclaimer": "只是和群里其他人比聊天习惯，图个好玩，不是性格测试。",
             }
 
         cards: list[dict[str, Any]] = [
             {
                 "id": "personal-overview",
                 "kind": "personal_overview",
-                "title": "个人发言总览与参与轨迹",
-                "subtitle": f"在 {group_title} 的阶段活跃档案",
+                "title": "说了多少",
+                "subtitle": "消息数和每周的起伏",
                 "availability": AvailabilityStatus.OK.value,
                 "evidenceTier": EvidenceTier.RECORDED_FACT.value,
                 "summaryText": (
-                    f"共发出有效消息 {int(prof.get('valid_message_count', 0)):,} 条"
-                    f"（群内第 #{int(prof.get('rank', 0))}），"
-                    f"活跃 {int(prof.get('active_days', 0))} 天，"
-                    f"最长连续出勤 {int(prof.get('longest_streak_days', 0))} 天。"
+                    f"发了 {int(prof.get('valid_message_count', 0)):,} 条消息，"
+                    f"在群里排第 {int(prof.get('rank', 0))}。"
                 ),
                 "kpis": [
-                    {"label": "有效发言", "value": f"{int(prof.get('valid_message_count', 0)):,}"},
-                    {"label": "活跃天数", "value": f"{int(prof.get('active_days', 0))} 天"},
+                    {"label": "说过话的日子", "value": f"{int(prof.get('active_days', 0))} 天"},
                     {
-                        "label": "最长连签",
+                        "label": "最多连着来",
                         "value": f"{int(prof.get('longest_streak_days', 0))} 天",
                     },
                     {
-                        "label": "篇均字数",
-                        "value": f"{float(prof.get('avg_chars_per_analyzable', 0.0)):.1f} 字",
+                        "label": "平均每条",
+                        "value": f"{number_text(prof.get('avg_chars_per_analyzable'))} 个字",
                     },
                     {
-                        "label": "发起 / 收到互动",
-                        "value": (
-                            f"{int(prof.get('interactions_sent', 0))} / "
-                            f"{int(prof.get('interactions_recv', 0))}"
-                        ),
+                        "label": "主动 @ 或回复别人",
+                        "value": f"{int(prof.get('interactions_sent', 0)):,} 次",
+                    },
+                    {
+                        "label": "被别人 @ 或回复",
+                        "value": f"{int(prof.get('interactions_recv', 0)):,} 次",
                     },
                 ],
                 "trajectory": (
                     {
-                        "statusZh": str(lane.get("status_zh", "")),
+                        "statusZh": STATUS_TEXT.get(
+                            str(lane.get("status_zh", "")), str(lane.get("status_zh", ""))
+                        ),
                         "firstDate": str(lane.get("first_date", "")),
                         "lastDate": str(lane.get("last_date", "")),
                         "maxGapDays": int(lane.get("max_gap_days", 0)),
@@ -273,24 +280,21 @@ def build_personal_bundles(
             {
                 "id": "personal-rhythm",
                 "kind": "time_rhythm",
-                "title": "个人作息节奏",
-                "subtitle": "24 小时活跃分布",
+                "title": "什么时候在群里",
+                "subtitle": "一天 24 小时的消息分布",
                 "availability": AvailabilityStatus.OK.value,
                 "evidenceTier": EvidenceTier.RECORDED_FACT.value,
                 "summaryText": (
-                    f"最常出没时段为 {peak_hr:02d}:00，深夜（00–05 时）发言占比 {night_pct}%。"
+                    f"{hour_text(peak_hr)}多最常出现，"
+                    f"凌晨 0 点到 6 点发的消息占 {number_text(night_pct)}%。"
                 ),
-                "kpis": [
-                    {"label": "最活跃小时", "value": f"{peak_hr:02d}:00"},
-                    {"label": "深夜发言占比", "value": f"{night_pct}%"},
-                ],
                 "series": [{"label": f"{h:02d}时", "value": int(v)} for h, v in enumerate(hourly)],
             },
             {
                 "id": "personal-vocab",
                 "kind": "ranking",
-                "title": "个人词汇指纹",
-                "subtitle": "基于平滑对数优势比（Log-Odds）识别的专属高频词",
+                "title": "常挂在嘴边的词",
+                "subtitle": "和群里其他人比，说得特别多的词",
                 "availability": (
                     AvailabilityStatus.OK.value
                     if vocab_terms
@@ -298,36 +302,32 @@ def build_personal_bundles(
                 ),
                 "evidenceTier": EvidenceTier.ALGORITHMIC_INFERENCE.value,
                 "summaryText": (
-                    f"相较全群语料，最具个人辨识度的 Top {len(vocab_terms)} 表达。"
+                    f"最有个人特色的是「{vocab_terms[0]['label']}」。"
                     if vocab_terms
-                    else "个人有效文本不足 30 条或全群发言人不足 3 人，暂不生成词汇指纹。"
+                    else "说的话还不够多，看不出特点。"
                 ),
                 "rankings": vocab_terms,
             },
             {
                 "id": "personal-emotes",
                 "kind": "sticker_wall",
-                "title": "最常用表情与贴纸",
-                "subtitle": "自定义表情包与 Unicode Emoji 偏好",
+                "title": "常用的表情",
+                "subtitle": "发得最多的表情包和 emoji",
                 "availability": (
                     AvailabilityStatus.OK.value
                     if (stickers or top_emojis)
                     else AvailabilityStatus.VALID_ZERO.value
                 ),
                 "evidenceTier": EvidenceTier.RECORDED_FACT.value,
-                "summaryText": (
-                    f"共发出贴纸 {int(prof.get('sticker_count', 0))} 次、"
-                    f"QQ/商城表情 {int(prof.get('face_count', 0))} 次、"
-                    f"Emoji {int(prof.get('emoji_count', 0))} 次。"
-                ),
+                "summaryText": (f"发了{'、'.join(sent)}。" if sent else "这段时间没有发过表情。"),
                 "stickers": stickers,
                 "rankings": top_emojis,
             },
             {
                 "id": "personal-partners",
                 "kind": "ranking",
-                "title": "最亲密互动搭档",
-                "subtitle": "基于明确 @ 与引用回复统计（已自动隐去隐藏成员）",
+                "title": "和谁聊得最多",
+                "subtitle": "按互相 @ 和引用回复的次数算",
                 "availability": (
                     AvailabilityStatus.OK.value
                     if partner_rankings
@@ -335,9 +335,9 @@ def build_personal_bundles(
                 ),
                 "evidenceTier": EvidenceTier.RECORDED_FACT.value,
                 "summaryText": (
-                    f"与你互动最频繁的 {len(partner_rankings)} 位群友。"
+                    f"聊得最多的是{partner_rankings[0]['label']}。"
                     if partner_rankings
-                    else "当前区间内暂无可展示的公开互动搭档记录。"
+                    else "这段时间没有特别常聊的群友。"
                 ),
                 "rankings": partner_rankings,
             },
@@ -348,13 +348,12 @@ def build_personal_bundles(
                 {
                     "id": "personal-behavior-card",
                     "kind": "behavior_card",
-                    "title": "群聊行为四字母卡",
-                    "subtitle": "去测评化的群内互动偏好趣味名片",
+                    "title": "聊天习惯四字母",
+                    "subtitle": "和群里其他人比出来的，图个好玩",
                     "availability": AvailabilityStatus.OK.value,
                     "evidenceTier": EvidenceTier.ALGORITHMIC_INFERENCE.value,
-                    "summaryText": f"当前阶段的群聊互动偏好组合为「{behavior_card['code']}」。",
+                    "summaryText": f"这段时间的组合是 {behavior_card['code']}。",
                     "behaviorCard": behavior_card,
-                    "disclaimer": behavior_card["disclaimer"],
                 }
             )
 
@@ -377,7 +376,7 @@ def build_personal_bundles(
                 "topStickers": stickers[:4],
                 "periodLabel": period_label,
                 "periodBadge": period_badge,
-                "epilogue": f"感谢 {display_name} 在 {group_title} 留下的每一条回响。",
+                "epilogue": f"谢谢{display_name}这段时间在群里说过的每一句话。",
                 "cards": cards,
             }
         )

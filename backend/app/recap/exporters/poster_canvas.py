@@ -145,7 +145,7 @@ def draw_sticker_row(
             py = y + pad + (box - img.height) // 2
             canvas.paste(img, (px, py), img)
         else:
-            ph_lines = wrap_text(draw, "缺图占位", f_meta, box, max_lines=1)
+            ph_lines = wrap_text(draw, "没有图片", f_meta, box, max_lines=1)
             if ph_lines:
                 tw = int(draw.textlength(ph_lines[0], font=f_meta))
                 draw.text(
@@ -154,7 +154,7 @@ def draw_sticker_row(
                     fill=pal.muted,
                     font=f_meta,
                 )
-        cnt_lbl = f"#{idx + 1} · {int(st.get('count', 0))} 次"
+        cnt_lbl = f"{int(st.get('count', 0))} 次"
         cw = int(draw.textlength(cnt_lbl, font=f_meta))
         draw.text(
             (tx + (tile_w - cw) // 2, y + tile_w + 6),
@@ -184,7 +184,7 @@ def draw_ai_card(
         return y
     draw.rounded_rectangle((x, y, x + width, y + height), radius=18, fill=pal.surface_alt)
     draw.rectangle((x, y + 18, x + 6, y + height - 18), fill=pal.accent_secondary)
-    draw.text((x + 28, y + 16), "AI 解读 · 非统计事实", fill=pal.accent_secondary, font=f_meta)
+    draw.text((x + 28, y + 16), "AI 解读，不是统计结果", fill=pal.accent_secondary, font=f_meta)
     for i, line in enumerate(wrapped):
         draw.text((x + 28, y + 46 + i * 32), line, fill=pal.ink, font=f_body)
     return y + height + 22

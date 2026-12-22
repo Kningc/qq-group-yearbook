@@ -26,6 +26,7 @@ from app.recap.privacy_guard import (
     scan_manual_copy_privacy,
 )
 from app.recap.quick_preview import build_quick_preview_bundle as _build_quick_preview
+from app.recap.wording import period_text
 
 
 class ShareRedactorImpl:
@@ -78,17 +79,8 @@ class ShareRedactorImpl:
         span_days = int(payload.get("span_calendar_days") or ov.get("span_calendar_days", 0))
         active_days = int(payload.get("active_days") or ov.get("active_days", 0))
         complete_months = len(payload.get("complete_months") or [])
-        adaptation = classify_period_adaptation(
-            span_days,
-            complete_months,
-            first_date=str(first_date) if first_date else None,
-            last_date=str(last_date) if last_date else None,
-        )
-        period_label = (
-            f"{first_date} 至 {last_date}（{span_days} 自然日 / {active_days} 活跃日）"
-            if first_date and last_date
-            else "暂无有效发言记录"
-        )
+        adaptation = classify_period_adaptation(span_days, complete_months)
+        period_label = period_text(first_date, last_date, span_days, active_days)
 
         candidate_md5s = self._collect_top_sticker_md5s(payload)
         embedded_assets, embedded_bytes = embed_controlled_stickers(
@@ -196,7 +188,6 @@ class ShareRedactorImpl:
             privacy_ctx=privacy_ctx,
             period_label=period_label,
             period_badge=adaptation.period_badge,
-            group_title=resolved_title,
             enable_personal_views=priv_opts.enable_personal_views,
             embedded_assets=embedded_assets,
         )
@@ -206,20 +197,18 @@ class ShareRedactorImpl:
         privacy_warnings: list[str] = []
         if privacy_ctx.hidden_keys:
             privacy_warnings.append(
-                f"已按最新隐私策略隐藏 {len(privacy_ctx.hidden_keys)} 位成员"
-                "（榜单、搭档、个人入口与占位文案已同步生效）"
+                f"已隐藏 {len(privacy_ctx.hidden_keys)} 位成员，"
+                "榜单、搭档和个人回顾里都不会出现他们的名字"
             )
         if priv_opts.anonymous_mode:
-            privacy_warnings.append("已开启全员匿名代号模式，所有成员显示名均已替换为匿名编号")
+            privacy_warnings.append("已开启全员匿名，所有名字都换成了编号")
         if plan.status == SnapshotStatus.FROZEN and privacy_ctx.privacy_changed_since_snapshot:
-            privacy_warnings.append(
-                "冻结报告统计数值保持锁定不变，最新隐私变更已实时覆盖并可能触发局部重排"
-            )
+            privacy_warnings.append("冻结后改过隐私设置：数字不变，名字和榜单按最新设置显示")
         removed_flag = (
             source_imports_removed or plan.source_imports_removed or snapshot.source_imports_removed
         )
         if removed_flag:
-            privacy_warnings.append("源导入已移除：当前内容基于已冻结的离线快照呈现")
+            privacy_warnings.append("原始聊天记录已删除，这里显示的是冻结时保存的统计")
 
         poster_summary = build_poster_summary(
             payload=payload,

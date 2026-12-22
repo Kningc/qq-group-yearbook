@@ -1,102 +1,103 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import type { SceneSeriesPoint } from "../contracts/scene";
+import { crossesYears, dayText } from "../text";
 
-const props = defineProps<{
-  points: SceneSeriesPoint[];
-  caption?: string;
-}>();
+const props = withDefaults(
+  defineProps<{ points: SceneSeriesPoint[]; caption?: string; weekly?: boolean }>(),
+  { caption: "每天的消息数", weekly: false },
+);
 
-const width = 680;
-const height = 116;
-const padX = 8;
-const padY = 12;
+const W = 680;
+const H = 110;
+const max = computed(() => Math.max(1, ...props.points.map((p) => p.value)));
+const withYear = computed(() => crossesYears(props.points[0]?.label, props.points.at(-1)?.label));
+const active = ref<number | null>(null);
 
-const maxVal = computed(() => {
-  const m = props.points.reduce((acc, p) => Math.max(acc, p.value), 0);
-  return m > 0 ? m : 1;
+const xOf = (i: number) => (props.points.length < 2 ? W / 2 : (i / (props.points.length - 1)) * W);
+const yOf = (v: number) => H - (v / max.value) * (H - 4);
+const line = computed(() =>
+  props.points.map((p, i) => `${i ? "L" : "M"}${xOf(i).toFixed(1)},${yOf(p.value).toFixed(1)}`).join(" "),
+);
+const area = computed(() => `${line.value} L${xOf(props.points.length - 1)},${H} L${xOf(0)},${H} Z`);
+
+const peak = computed(() =>
+  props.points.reduce((best, p, i) => (p.value > props.points[best].value ? i : best), 0),
+);
+const nameOf = (i: number) =>
+  dayText(props.points[i].label, withYear.value) + (props.weekly ? "起的一周" : "");
+const readout = computed(() => {
+  const i = active.value ?? peak.value;
+  const text = `${nameOf(i)} ${props.points[i].value.toLocaleString()} 条`;
+  return active.value === null ? `最多：${text}` : text;
 });
 
-const coords = computed(() => {
-  const n = props.points.length;
-  if (n === 0) return [];
-  const innerW = width - padX * 2;
-  const innerH = height - padY * 2;
-  return props.points.map((pt, idx) => {
-    const x = n === 1 ? width / 2 : padX + (idx / (n - 1)) * innerW;
-    const y = padY + innerH - (pt.value / maxVal.value) * innerH;
-    return { x: Number(x.toFixed(1)), y: Number(y.toFixed(1)), pt };
-  });
-});
-
-const linePath = computed(() => {
-  if (!coords.value.length) return "";
-  return coords.value.map((c, idx) => `${idx === 0 ? "M" : "L"}${c.x},${c.y}`).join(" ");
-});
-
-const areaPath = computed(() => {
-  if (!coords.value.length) return "";
-  const base = height - padY;
-  const first = coords.value[0];
-  const last = coords.value[coords.value.length - 1];
-  return `${linePath.value} L${last.x},${base} L${first.x},${base} Z`;
-});
+function track(e: PointerEvent): void {
+  const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
+  const ratio = Math.min(1, Math.max(0, (e.clientX - box.left) / box.width));
+  active.value = Math.round(ratio * (props.points.length - 1));
+}
 </script>
 
 <template>
-  <div v-if="points.length" class="spark-wrap">
-    <div class="spark-meta">
-      <span>{{ caption || "趋势曲线" }}</span>
-      <span>峰值 {{ maxVal.toLocaleString() }} 条</span>
+  <figure v-if="points.length" class="chart">
+    <figcaption>
+      <h3>{{ caption }}</h3>
+      <span>{{ readout }}</span>
+    </figcaption>
+    <div class="plot" @pointermove="track" @pointerdown="track" @pointerleave="active = null">
+      <svg
+        :viewBox="`0 0 ${W} ${H}`"
+        preserveAspectRatio="none"
+        role="img"
+        :aria-label="`${caption}，${readout}`"
+      >
+        <path :d="area" class="area" />
+        <path :d="line" class="line" vector-effect="non-scaling-stroke" />
+      </svg>
+      <span v-if="active !== null" class="cursor" :style="{ left: `${(xOf(active) / W) * 100}%` }" />
     </div>
-    <svg
-      class="spark-svg"
-      :viewBox="`0 0 ${width} ${height}`"
-      preserveAspectRatio="none"
-      role="img"
-      :aria-label="caption || '趋势曲线'"
-    >
-      <path :d="areaPath" class="spark-area" />
-      <path :d="linePath" class="spark-line" />
-    </svg>
-    <div class="spark-axis">
-      <span>{{ points[0]?.label }}</span>
-      <span>{{ points[Math.floor(points.length / 2)]?.label }}</span>
-      <span>{{ points[points.length - 1]?.label }}</span>
+    <div class="axis" aria-hidden="true">
+      <span>{{ dayText(points[0].label, withYear) }}</span>
+      <span v-if="points.length > 1">{{ dayText(points[points.length - 1].label, withYear) }}</span>
     </div>
-  </div>
+  </figure>
 </template>
 
 <style scoped>
-.spark-wrap {
-  padding: 12px;
-  background: var(--surface-alt);
-  border: 1px solid var(--border);
-  border-radius: 10px;
+.plot {
+  position: relative;
+  border-bottom: 1px solid var(--border);
 }
-.spark-meta,
-.spark-axis {
-  display: flex;
-  justify-content: space-between;
-  font-size: 11px;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-.spark-svg {
-  width: 100%;
-  height: 92px;
+.plot svg {
   display: block;
-  margin: 6px 0 4px;
+  width: 100%;
+  height: 110px;
 }
-.spark-area {
+.area {
   fill: var(--accent);
-  opacity: 0.16;
+  opacity: 0.14;
 }
-.spark-line {
+.line {
   fill: none;
   stroke: var(--accent);
-  stroke-width: 2.2;
+  stroke-width: 2px;
   stroke-linejoin: round;
   stroke-linecap: round;
+}
+.cursor {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--muted);
+  pointer-events: none;
+}
+.axis {
+  display: flex;
+  justify-content: space-between;
+  padding-top: 4px;
+  color: var(--muted);
+  font-size: 12px;
 }
 </style>
