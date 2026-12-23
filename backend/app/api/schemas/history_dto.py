@@ -51,6 +51,9 @@ class DatasetHistoryResponse(BaseModel):
     overlap_rate: float
     conflict_message_count: int
     window_excluded_record_count: int
+    #: First and last message of the chosen imports, also outside of the time window.
+    first_ts_ms: int | None = None
+    last_ts_ms: int | None = None
     imports: list[ImportRecordDto]
     contributions: list[ImportContributionDto]
     overlaps: list[ImportOverlapDto]

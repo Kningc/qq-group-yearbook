@@ -71,6 +71,9 @@ export function msToZonedInput(ms: number, timeZone: string): string {
   return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}:${p.second}`;
 }
 
+/** "2026-01-31" as the calendar shows it in the given zone. */
+export const zonedDay = (ms: number, timeZone: string) => msToZonedInput(ms, timeZone).slice(0, 10);
+
 export function formatTs(ms: number | null | undefined, timeZone: string): string {
   if (ms === null || ms === undefined) return "未知";
   return msToZonedInput(ms, timeZone).replace("T", " ");

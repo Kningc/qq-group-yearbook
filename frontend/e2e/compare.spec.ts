@@ -45,7 +45,7 @@ test("history, comparison, and deletion", async ({ page }) => {
     "six-layer funnel is exact",
     (await funnel.allInnerTexts()).join() === "360,360,120,240,239,239",
   );
-  await builder.getByLabel("合并后的名称").fill("合并记录");
+  await builder.getByLabel("数据集名称").fill("合并记录");
   await shot("1-merge-builder");
   await builder.getByRole("button", { name: /创建数据集/ }).click();
   await page.getByText("已创建数据集“合并记录”").waitFor();
@@ -189,4 +189,29 @@ test("history, comparison, and deletion", async ({ page }) => {
   check(`no unexpected HTTP failure ${traffic.badResponses.join("; ")}`, traffic.badResponses.length === 0);
   check("server is still running", server.isRunning());
   check("no exception in the server log", !/Traceback|Exception|\bERROR\b/.test(server.log()));
+});
+
+test("a dataset can cover one period only", async ({ page }) => {
+  await openWorkbench(page, server, /REMARK/);
+  await goTo(page, "导入与数据集");
+  const datasets = page.getByTestId("datasets");
+  await datasets.getByRole("button", { name: "截取一段时间" }).first().click();
+  const form = page.getByTestId("merge-builder");
+  const reach = await form.getByText(/这些导入的消息从/).innerText();
+  const [first = "", last = ""] = reach.match(/\d{4}-\d\d-\d\d/g) ?? [];
+  check("the form says how far the messages reach", first && first < last);
+  const day = (iso: string, plus: number) =>
+    new Date(Date.parse(`${iso}T00:00:00Z`) + plus * 86_400_000).toISOString().slice(0, 10);
+  const [from, to] = [day(first, 2), day(first, 5)];
+  await form.getByPlaceholder("全部时间").first().fill(from);
+  await form.getByPlaceholder("全部时间").last().fill(to);
+  await page.keyboard.press("Enter");
+  await form.getByText(/条记录在所选时间之外/).waitFor();
+  await page.screenshot({ path: test.info().outputPath("period.png"), fullPage: true });
+  await form.getByRole("button", { name: "创建数据集" }).click();
+  await page.getByText(`只看 ${from} 到 ${to}`).waitFor();
+  await goTo(page, "概览");
+  await page.getByText("这个数据集只取了一段时间").waitFor();
+  const text = await page.locator("main").innerText();
+  check("the statistics stay inside the period", text.includes(from) && text.includes("共 4 天"));
 });

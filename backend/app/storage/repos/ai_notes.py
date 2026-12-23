@@ -14,11 +14,12 @@ class SqliteAiNoteRepository:
     def __init__(self, db: SqliteDatabase) -> None:
         self._db = db
 
-    def get(self, group_id: str, kind: AiKind, target_id: str) -> AiNote | None:
+    def get(self, group_id: str, kind: AiKind, target_id: str, scope: str) -> AiNote | None:
         with self._db.read_connection() as conn:
             row = conn.execute(
-                "SELECT note_json FROM ai_notes WHERE group_id = ? AND kind = ? AND target_id = ?",
-                (group_id, kind.value, target_id),
+                "SELECT note_json FROM ai_notes "
+                "WHERE group_id = ? AND kind = ? AND target_id = ? AND scope = ?",
+                (group_id, kind.value, target_id, scope),
             ).fetchone()
         return AiNote.model_validate_json(str(row[0])) if row is not None else None
 
@@ -36,14 +37,15 @@ class SqliteAiNoteRepository:
             conn.executemany(
                 """
                 INSERT OR REPLACE INTO ai_notes(
-                    group_id, kind, target_id, import_ids_json, note_json, updated_at_ms
-                ) VALUES (?, ?, ?, ?, ?, ?)
+                    group_id, kind, target_id, scope, import_ids_json, note_json, updated_at_ms
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
                 """,
                 [
                     (
                         n.group_id,
                         n.kind.value,
                         n.target_id,
+                        n.scope,
                         orjson.dumps(list(n.import_ids)).decode(),
                         n.model_dump_json(),
                         n.updated_at_ms,

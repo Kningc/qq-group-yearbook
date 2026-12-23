@@ -17,11 +17,13 @@ from app.domain.ai_models import (
     AiNote,
     AiNoteVersion,
     AiRun,
+    note_scope,
 )
 from app.domain.entities import Dataset
 from app.domain.enums import DisplayMode
 from app.domain.errors import NotFoundError
 from app.domain.ids import GroupId, MemberKey
+from app.domain.moments import moment_span
 from app.domain.placeholders import MEMBER_PLACEHOLDER_RE, member_token
 from app.governance.identity import IdentityPresenter
 from app.services.ai_material import AiMaterialLoader
@@ -54,11 +56,14 @@ def _namer(names: IdentityPresenter) -> Callable[[str], str]:
 
 
 def fits(note: AiNote, ds: Dataset) -> bool:
-    """A note never shows up in a dataset that lacks some of what it was written from."""
-    window = (ds.start_ts_ms, ds.end_ts_ms)
-    return set(note.import_ids) <= {str(i) for i in ds.import_ids} and (
-        window == (None, None) or window == note.window
-    )
+    """A note shows up only where everything it was written from belongs to the dataset."""
+    if not set(note.import_ids) <= {str(i) for i in ds.import_ids}:
+        return False
+    span = moment_span(note.target_id) if note.kind == AiKind.MOMENT else None
+    if span is not None:
+        start, end = ds.start_ts_ms, ds.end_ts_ms
+        return (start is None or start <= span[0]) and (end is None or span[1] <= end)
+    return note.scope == note_scope(note.kind, (ds.start_ts_ms, ds.end_ts_ms))
 
 
 class AiNoteService:
@@ -161,7 +166,8 @@ class AiNoteService:
             versions = {str(batch.info["target"]): reader.note(raw, kind)}
         notes = []
         for target, version in versions.items():
-            old = self._repo.get(run.group_id, kind, target)
+            window = (run.scope["start_ts_ms"], run.scope["end_ts_ms"])
+            old = self._repo.get(run.group_id, kind, target, note_scope(kind, window))
             notes.append(
                 AiNote(
                     group_id=run.group_id,
@@ -170,7 +176,7 @@ class AiNoteService:
                     current=version,
                     previous=old.current if old is not None else None,
                     import_ids=tuple(run.scope["import_ids"]),
-                    window=(run.scope["start_ts_ms"], run.scope["end_ts_ms"]),
+                    window=window,
                     read_messages=int(batch.info.get("read") or 0),
                     model=batch.request.model,
                     updated_at_ms=_now_ms(),
@@ -200,7 +206,8 @@ class AiNoteService:
     ) -> NoteView:
         """Edit the words, take the last change back, or switch between AI and the original."""
         ds, _group = self._material.dataset_and_group(dataset_id)
-        note = self._repo.get(str(ds.group_id), kind, target_id)
+        scope = note_scope(kind, (ds.start_ts_ms, ds.end_ts_ms))
+        note = self._repo.get(str(ds.group_id), kind, target_id, scope)
         if note is None or not fits(note, ds):
             raise NotFoundError("这条 AI 内容已经不在了")
         changes: dict[str, Any] = {}

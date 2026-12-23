@@ -371,7 +371,9 @@ export interface components {
       contributions: components["schemas"]["ImportContributionDto"][];
       counts: components["schemas"]["ImportCountsDto"];
       dataset?: components["schemas"]["DatasetDto"] | null;
+      first_ts_ms?: number | null;
       imports: components["schemas"]["ImportRecordDto"][];
+      last_ts_ms?: number | null;
       overlap_rate: number;
       overlapped_message_count: number;
       overlaps: components["schemas"]["ImportOverlapDto"][];

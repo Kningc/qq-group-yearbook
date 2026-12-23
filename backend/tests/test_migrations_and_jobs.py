@@ -51,6 +51,7 @@ def test_migrations_are_idempotent_and_tracked(tmp_path: Path) -> None:
         "0016_recap_personal_config",
         "0017_recap_show_contents",
         "0018_ai_notes_and_grants",
+        "0019_ai_note_scope",
     ]
     assert first == expected
     assert second == []

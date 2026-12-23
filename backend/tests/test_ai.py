@@ -1033,6 +1033,42 @@ def test_notes_do_not_show_up_where_their_messages_are_missing(world: World) -> 
     assert w.error("PATCH", w.notes_url, json=body) == "NOT_FOUND"
 
 
+def test_a_dataset_of_one_period_has_words_of_its_own(world: World) -> None:
+    """Text about six weeks never replaces, or turns up as, text about the whole record."""
+    w = world
+    w.enable()
+    whole, first = w.dataset_id, w.events()[0]
+    w.llm.override = pair_answer(title="整段时间")
+    w.generate("pair", PAIR)
+    w.generate("moment", first)
+
+    start, end = 1_767_196_800_000 + 5 * 86_400_000, 1_767_196_800_000 + 45 * 86_400_000 - 1
+    body = {"group_id": w.group_id, "name": "六周", "import_ids": [w.import_id]}
+    window = {"start_ts_ms": start, "end_ts_ms": end}
+    bad = {**body, "start_ts_ms": end, "end_ts_ms": start}
+    assert w.error("POST", "/api/datasets", json=bad) == "INVALID_PERIOD"
+    part = w.ok("POST", "/api/datasets", json={**body, **window})["dataset_id"]
+    history = w.ok("GET", f"/api/datasets/{part}/history")
+    # The picker still learns how far the imports reach.
+    assert history["first_ts_ms"] < start and history["last_ts_ms"] > end
+    assert history["window_excluded_record_count"] > 0
+
+    w.dataset_id = part
+    assert w.notes("pair") == {}
+    inside = start <= int(first.split("_")[0]) and int(first.split("_")[1]) <= end
+    assert (first in w.notes("moment")) == inside
+    w.llm.override = pair_answer(title="只看六周")
+    w.generate("pair", PAIR)
+    assert w.notes("pair")[PAIR]["title"] == "只看六周"
+    assert w.change("pair", PAIR, quip="改过")["quip"] == "改过"
+    sent = [line for line in user_text(w.llm.calls[-1]).split("\n") if line.startswith("— ")]
+    assert sent and all("2026-01-06" <= day[2:12] <= "2026-02-14" for day in sent)
+
+    w.dataset_id = whole
+    note = w.notes("pair")[PAIR]
+    assert note["title"] == "整段时间" and note["quip"] != "改过"
+
+
 # ---- 8. drafts of earlier versions ---------------------------------------------------------
 
 
@@ -1077,7 +1113,7 @@ def test_old_drafts_move_to_their_pages(world: World) -> None:
                 (f"a{i}", f"l{i}", w.group_id, w.dataset_id, draft["mode"], compress_json(draft)),
             )
         conn.execute("DROP TABLE ai_notes")
-        conn.execute("DELETE FROM schema_migrations WHERE version = '0018_ai_notes_and_grants'")
+        conn.execute("DELETE FROM schema_migrations WHERE version >= '0018'")
     runner.run_migrations(w.client.app.state.container.db)  # type: ignore[attr-defined]
     assert w.notes("pair")[PAIR]["text"] == "爱丽丝 找了 12 次。"
     member = w.notes("member")

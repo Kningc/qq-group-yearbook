@@ -55,6 +55,8 @@ def _history_response(h: DatasetHistory, *, persisted: bool) -> DatasetHistoryRe
         overlap_rate=h.breakdown.overlap_rate,
         conflict_message_count=h.conflict_message_count,
         window_excluded_record_count=h.breakdown.window_excluded_record_count,
+        first_ts_ms=h.breakdown.first_ts_ms,
+        last_ts_ms=h.breakdown.last_ts_ms,
         imports=[_import_dto(i) for i in h.imports],
         contributions=[ImportContributionDto.model_validate(c) for c in h.breakdown.contributions],
         overlaps=[ImportOverlapDto.model_validate(o) for o in h.breakdown.overlaps],

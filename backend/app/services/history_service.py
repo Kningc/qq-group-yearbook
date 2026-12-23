@@ -24,6 +24,7 @@ from app.domain.history import DeleteImpact, ExportTimeChange
 from app.domain.ids import DatasetId, GroupId, ImportId, MemberKey
 from app.governance.identity import IdentityPresenter
 from app.services.dataset_presenter import select_members
+from app.services.dataset_window import require_window
 from app.services.export_time_rules import (
     require_after_last_message,
     require_not_future,
@@ -166,12 +167,7 @@ class HistoryService:
         if end_ts_ms is not None:
             changes["end_ts_ms"] = end_ts_ms
         updated = ds.model_copy(update=changes)
-        if (
-            updated.start_ts_ms is not None
-            and updated.end_ts_ms is not None
-            and updated.start_ts_ms > updated.end_ts_ms
-        ):
-            raise InvalidPeriodError("数据集开始时间不能晚于结束时间")
+        require_window(updated.start_ts_ms, updated.end_ts_ms)
         saved = self._dataset_repo.update_dataset(updated)
         self._metric_cache.invalidate_for_group_import_change(ds.group_id)
         return saved

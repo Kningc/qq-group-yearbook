@@ -22,13 +22,10 @@ def purge_ai_for_import(conn: sqlite3.Connection, group_id: str, import_id: str)
         if import_id in orjson.loads(str(row["import_ids_json"])):
             conn.execute("DELETE FROM ai_artifacts WHERE artifact_id = ?", (row["artifact_id"],))
     for row in conn.execute(
-        "SELECT kind, target_id, import_ids_json FROM ai_notes WHERE group_id = ?", (group_id,)
+        "SELECT rowid, import_ids_json FROM ai_notes WHERE group_id = ?", (group_id,)
     ).fetchall():
         if import_id in orjson.loads(str(row["import_ids_json"])):
-            conn.execute(
-                "DELETE FROM ai_notes WHERE group_id = ? AND kind = ? AND target_id = ?",
-                (group_id, row["kind"], row["target_id"]),
-            )
+            conn.execute("DELETE FROM ai_notes WHERE rowid = ?", (row["rowid"],))
     for row in conn.execute(
         "SELECT job_id, run_zstd FROM ai_runs WHERE group_id = ?", (group_id,)
     ).fetchall():

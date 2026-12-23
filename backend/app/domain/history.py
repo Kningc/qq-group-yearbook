@@ -45,6 +45,9 @@ class MergeBreakdown:
     window_excluded_record_count: int
     contributions: tuple[ImportContribution, ...]
     overlaps: tuple[ImportOverlapPair, ...]
+    #: First and last message of the imports, whatever part of them the dataset covers.
+    first_ts_ms: int | None = None
+    last_ts_ms: int | None = None
 
 
 @dataclass(frozen=True)

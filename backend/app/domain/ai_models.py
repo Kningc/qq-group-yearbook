@@ -162,6 +162,17 @@ class TheatreLine(BaseModel):
     text: str
 
 
+def note_scope(kind: AiKind, window: tuple[int | None, int | None]) -> str:
+    """Which part of the time a note describes; empty for all of it.
+
+    A moment is the same conversation in every dataset that contains it, and a report belongs to
+    one dataset anyway. Everything else reads differently for another period.
+    """
+    if kind in {AiKind.MOMENT, AiKind.REPORT} or window == (None, None):
+        return ""
+    return "~".join("" if ts is None else str(ts) for ts in window)
+
+
 class AiNoteVersion(BaseModel):
     """The words of a note. Members appear as `{{member:key}}`, so renames and hiding apply."""
 
@@ -193,12 +204,16 @@ class AiNote(BaseModel):
     previous: AiNoteVersion | None = None
     #: The user prefers the page as it is without AI.
     hidden: bool = False
-    #: Imports and window the wording may draw on; smaller datasets do not show it.
+    #: Imports and time window of the dataset it was written for.
     import_ids: tuple[str, ...] = ()
     window: tuple[int | None, int | None] = (None, None)
     read_messages: int = 0
     model: str = ""
     updated_at_ms: int = 0
+
+    @property
+    def scope(self) -> str:
+        return note_scope(self.kind, self.window)
 
 
 class AiSection(BaseModel):

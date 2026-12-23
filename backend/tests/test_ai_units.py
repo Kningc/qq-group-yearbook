@@ -566,6 +566,7 @@ def test_upgrade_from_0014_keeps_existing_reports(
         "0016_recap_personal_config",
         "0017_recap_show_contents",
         "0018_ai_notes_and_grants",
+        "0019_ai_note_scope",
     ]
     plan = SqliteRecapRepository(db).list_plans_for_group(G)[0]
     assert plan.ai_content.sections == () and plan.version_pins.ai_artifact_version == "ai-old"

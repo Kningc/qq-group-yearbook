@@ -271,11 +271,65 @@ describe("History and comparison", () => {
     expect(preview.mock.lastCall).toEqual(["g1", expect.objectContaining({ import_ids: ["a", "b"] })]);
     expect(builder.text()).not.toContain("HTTP 503");
     expect(builder.get('[data-testid="merge-preview"]').text()).toContain("66.7%");
-    expect(builder.text()).toMatch(/另有 7\s+条记录在数据集时间范围之外/);
+    expect(builder.text()).toMatch(/另有 7\s+条记录在所选时间之外/);
     await button(builder, "创建数据集").trigger("click");
     await flushPromises();
     expect(create.mock.calls[0][0]).toMatchObject({ group_id: "g1", import_ids: ["a", "b"] });
     expect(w.text()).toContain("已创建数据集");
+  });
+
+  it("takes a part of the time out of a dataset, and says when nothing is in it", async () => {
+    const store = useWorkbenchStore();
+    store.groups = [{ group_id: "g1", group_name: "测试群", timezone: "Asia/Shanghai" } as (typeof store.groups)[number]];
+    store.datasets = [
+      { ...dataset("ds", ["a"]), start_ts_ms: null, end_ts_ms: null },
+      { ...dataset("w", ["a"]), start_ts_ms: Date.UTC(2025, 11, 31, 16), end_ts_ms: Date.UTC(2026, 0, 31, 16) - 1 },
+    ];
+    const answer = (unique: number) => ({
+      counts: { unique_message_count: unique },
+      window_excluded_record_count: 3,
+      first_ts_ms: Date.UTC(2025, 10, 1),
+      last_ts_ms: Date.UTC(2026, 11, 23),
+      contributions: [],
+      overlaps: [],
+    });
+    const preview = vi.spyOn(api, "previewMerge").mockResolvedValue(answer(5) as never);
+    const create = vi.spyOn(api, "createDataset").mockResolvedValue(dataset("new"));
+    const update = vi.spyOn(api, "updateDataset").mockResolvedValue(dataset("w"));
+    const w = mount(ImportsView);
+    const rows = w.get('[data-testid="datasets"]').findAll("li");
+    expect(rows[0].text()).toContain("全部时间");
+    expect(rows[1].text()).toContain("只看 2026-01-01 到 2026-01-31");
+
+    await button(rows[0], "截取一段时间").trigger("click");
+    await flushPromises();
+    const builder = w.get('[data-testid="merge-builder"]');
+    expect(builder.text()).toContain("从 2025-11-01 到 2026-12-23");
+    const choose = async (days: string[] | null) => {
+      w.getComponent({ name: "ElDatePicker" }).vm.$emit("update:modelValue", days);
+      await flushPromises();
+    };
+    preview.mockResolvedValue(answer(0) as never);
+    await choose(["2026-05-01", "2026-05-02"]);
+    expect(builder.text()).toContain("这段时间里没有消息");
+    expect(button(builder, "创建数据集").attributes("disabled")).toBeDefined();
+
+    preview.mockResolvedValue(answer(5) as never);
+    await choose(["2026-03-01", "2026-03-31"]);
+    const march = { start_ts_ms: Date.UTC(2026, 1, 28, 16), end_ts_ms: Date.UTC(2026, 2, 31, 16) - 1 };
+    expect(preview.mock.lastCall?.[1]).toMatchObject(march);
+    await button(builder, "创建数据集").trigger("click");
+    await flushPromises();
+    expect(create.mock.calls[0][0]).toMatchObject({ name: "测试群 2026-03-01 ~ 2026-03-31", import_ids: ["a"], ...march });
+
+    // Editing keeps the window unless it is changed, and an empty box means all of the time.
+    await button(w.get('[data-testid="datasets"]').findAll("li")[1], "编辑").trigger("click");
+    await flushPromises();
+    await choose(null);
+    await button(builder, "保存修改").trigger("click");
+    await flushPromises();
+    expect(update.mock.calls[0][1]).toMatchObject({ clear_window: true });
+    expect(update.mock.calls[0][1]).not.toHaveProperty("start_ts_ms");
   });
 
   it("confirms the shown export time without losing precision", async () => {

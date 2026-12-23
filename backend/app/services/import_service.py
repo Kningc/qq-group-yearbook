@@ -28,6 +28,7 @@ from app.services.dataset_presenter import (
     list_presented_messages,
     present_member,
 )
+from app.services.dataset_window import require_window
 from app.services.export_time_rules import (
     confirm_at_import,
     export_time_fields,
@@ -412,7 +413,7 @@ class ImportService:
     ) -> Dataset:
         if not import_ids:
             raise GroupMismatchError("Dataset must select at least one import")
-        import_ids = list(dict.fromkeys(import_ids))
+        require_window(start_ts_ms, end_ts_ms)
         for imp_id in import_ids:
             imp = self._group_repo.get_import(imp_id)
             if imp is None or imp.status != ImportStatus.COMMITTED:
@@ -425,7 +426,7 @@ class ImportService:
             dataset_id=DatasetId(f"ds_{uuid.uuid4().hex[:12]}"),
             group_id=group_id,
             name=name,
-            import_ids=tuple(import_ids),
+            import_ids=tuple(dict.fromkeys(import_ids)),
             start_ts_ms=start_ts_ms,
             end_ts_ms=end_ts_ms,
             created_at_ms=_now_ms(),

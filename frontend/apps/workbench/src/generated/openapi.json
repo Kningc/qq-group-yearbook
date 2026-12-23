@@ -2370,12 +2370,34 @@
               }
             ]
           },
+          "first_ts_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Ts Ms"
+          },
           "imports": {
             "items": {
               "$ref": "#/components/schemas/ImportRecordDto"
             },
             "title": "Imports",
             "type": "array"
+          },
+          "last_ts_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Ts Ms"
           },
           "overlap_rate": {
             "title": "Overlap Rate",

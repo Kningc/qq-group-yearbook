@@ -19,7 +19,7 @@ import {
   JOB_STATUS_LABELS,
   JOB_TYPE_LABELS,
 } from "../../shared/labels";
-import { formatMinute } from "../../shared/time";
+import { formatMinute, zonedDay } from "../../shared/time";
 import { useWorkbenchStore } from "../../stores/workbench";
 import ConflictAuditDrawer from "./ConflictAuditDrawer.vue";
 import DeleteGroupDialog from "./DeleteGroupDialog.vue";
@@ -52,6 +52,8 @@ const deleteTarget = ref<ImportRecordDto | null>(null);
 const auditTarget = ref<DatasetDto | null>(null);
 const builder = useTemplateRef("builder");
 const editingDataset = ref<DatasetDto | null>(null);
+/** The dataset a new one takes a part of. */
+const clippedDataset = ref<DatasetDto | null>(null);
 const groupTarget = ref<GroupDto | null>(null);
 const activeGroup = computed(() =>
   store.groups.find((g) => g.group_id === store.activeGroupId),
@@ -103,10 +105,23 @@ async function handleImport(): Promise<void> {
 }
 
 /** The form is further down the page, so bring it into view. */
-async function edit(ds: DatasetDto): Promise<void> {
-  editingDataset.value = ds;
+async function openForm(ds: DatasetDto, how: "edit" | "clip"): Promise<void> {
+  editingDataset.value = how === "edit" ? ds : null;
+  clippedDataset.value = how === "clip" ? ds : null;
   await nextTick();
   builder.value?.$el.scrollIntoView?.({ behavior: "smooth", block: "start" });
+}
+function closeForm(): void {
+  editingDataset.value = null;
+  clippedDataset.value = null;
+}
+/** Which part of the time a dataset covers. */
+function periodOf(ds: DatasetDto): string {
+  const zone = activeGroup.value?.timezone ?? store.filters.timezone;
+  const day = (ms: number | null | undefined) => (ms == null ? null : zonedDay(ms, zone));
+  const [start, end] = [day(ds.start_ts_ms), day(ds.end_ts_ms)];
+  if (!start && !end) return "全部时间";
+  return start === end ? `只看 ${start}` : `只看 ${start ?? "最早"} 到 ${end ?? "最后"}`;
 }
 async function analyse(datasetId: string): Promise<void> {
   void router.push({ name: "overview" });
@@ -133,14 +148,14 @@ async function leaveGroup(): Promise<void> {
 async function onGroupDeleted(): Promise<void> {
   message.value = `已删除“${groupTarget.value?.group_name ?? ""}”的全部数据`;
   groupTarget.value = null;
-  editingDataset.value = null;
+  closeForm();
   await leaveGroup();
 }
 
 async function onDeleted(deletedFrozenPlans: boolean): Promise<void> {
   const label = deleteTarget.value?.source_label ?? "";
   deleteTarget.value = null;
-  editingDataset.value = null;
+  closeForm();
   message.value = deletedFrozenPlans
     ? `已删除导入“${label}”和引用它的冻结报告`
     : `已删除导入“${label}”`;
@@ -164,7 +179,7 @@ async function onTimeSaved(res: ExportTimePatchResponse): Promise<void> {
 }
 
 async function onDatasetSaved(ds: DatasetDto, created: boolean): Promise<void> {
-  editingDataset.value = null;
+  closeForm();
   message.value = `${created ? "已创建" : "已更新"}数据集“${ds.name}”`;
   await reloadGroup();
   await store.selectDataset(ds.dataset_id);
@@ -253,7 +268,7 @@ async function handleCancelJob(jobId: string): Promise<void> {
       </form>
     </PageSection>
 
-    <PageSection v-if="store.groups.length" title="数据集" note="数据集是分析的范围，由一份或多份同一个群的导入组成。">
+    <PageSection v-if="store.groups.length" title="数据集" note="数据集是分析的范围：哪几份导入，哪一段时间。左上角可以切换。">
       <template v-if="activeGroup" #actions>
         <el-button type="danger" plain @click="groupTarget = activeGroup">删除整个群</el-button>
       </template>
@@ -269,11 +284,12 @@ async function handleCancelJob(jobId: string): Promise<void> {
           <span class="breakable">
             <strong>{{ ds.name }}</strong>
             <el-tag v-if="ds.dataset_id === store.activeDatasetId" size="small" disable-transitions class="current">正在使用</el-tag>
-            <br><span class="note">由 {{ ds.import_ids.length }} 份导入组成</span>
+            <br><span class="note">{{ ds.import_ids.length }} 份导入，{{ periodOf(ds) }}</span>
           </span>
           <span class="cluster">
             <el-button v-if="ds.import_ids.length > 1" @click="auditTarget = ds">查看差异</el-button>
-            <el-button @click="edit(ds)">编辑</el-button>
+            <el-button @click="openForm(ds, 'clip')">截取一段时间</el-button>
+            <el-button @click="openForm(ds, 'edit')">编辑</el-button>
             <el-button type="primary" plain @click="analyse(ds.dataset_id)">开始分析</el-button>
           </span>
         </li>
@@ -309,8 +325,9 @@ async function handleCancelJob(jobId: string): Promise<void> {
       v-if="store.imports.length"
       ref="builder"
       :editing="editingDataset"
+      :source="clippedDataset"
       @saved="onDatasetSaved"
-      @cancel-edit="editingDataset = null"
+      @cancel-edit="closeForm"
     />
 
     <PageSection v-if="store.jobs.length" title="任务记录">

@@ -89,7 +89,13 @@ const socialNote = computed(() => {
 const waiting = computed(() => !overview.value && store.loading);
 const dateFiltered = computed(() => Boolean(store.filters.startDate || store.filters.endDate));
 /** Group message numbers count up from the start, so a high first one means missing history. */
-const historyMissing = computed(() => !dateFiltered.value && (quality.value?.seq_min ?? 0) > 1_000);
+const isPartial = computed(() => {
+  const ds = store.datasets.find((d) => d.dataset_id === store.activeDatasetId);
+  return ds?.start_ts_ms != null || ds?.end_ts_ms != null;
+});
+const historyMissing = computed(
+  () => !dateFiltered.value && !isPartial.value && (quality.value?.seq_min ?? 0) > 1_000,
+);
 const calendar = computed(() => daily.value?.calendar ?? []);
 
 const dailyOption = computed<ChartOption>(() =>
@@ -151,6 +157,7 @@ function openChartDay(params: unknown): void {
       <p v-if="overview?.first_date" class="coverage">
         {{ dateFiltered ? "筛选范围" : "记录" }}从 <strong>{{ overview.first_date }}</strong> 到
         <strong>{{ overview.last_date }}</strong>，共 {{ overview.span_calendar_days }} 天。
+        <span v-if="isPartial && !dateFiltered" class="note">这个数据集只取了一段时间，其余消息不在统计里。</span>
         <span v-if="historyMissing" class="note">
           更早的消息没有包含在导出文件里，重新导出后可以合并进来。
         </span>

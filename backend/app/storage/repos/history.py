@@ -92,6 +92,9 @@ class SqliteHistoryRepository:
             excluded = conn.execute(
                 f"SELECT COUNT(*) AS c FROM merge_src WHERE NOT ({win})", win_params
             ).fetchone()
+            bounds = conn.execute(
+                "SELECT MIN(ts_ms) AS t0, MAX(ts_ms) AS t1 FROM merge_src WHERE rn = 1"
+            ).fetchone()
             rows = conn.execute(
                 f"""
                 SELECT import_id, COUNT(*) AS cnt, SUM(n_src = 1) AS excl,
@@ -157,6 +160,8 @@ class SqliteHistoryRepository:
             window_excluded_record_count=int(excluded["c"]),
             contributions=tuple(contributions),
             overlaps=tuple(overlaps),
+            first_ts_ms=bounds["t0"],
+            last_ts_ms=bounds["t1"],
         )
 
     def iter_valid_timestamps(self, dataset: Dataset) -> Iterator[int]:
