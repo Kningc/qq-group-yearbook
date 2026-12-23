@@ -13,6 +13,7 @@ from app.api.schemas.studio_dto import (
     BlockChoicesDto,
     CardChoicesDto,
     PlanAiContentDto,
+    PlanAiLineDto,
     PlanAiSectionDto,
     PlanChoicesResponse,
     PlanExportHtmlRequest,
@@ -37,6 +38,7 @@ from app.api.schemas.studio_dto import (
 from app.domain.ids import DatasetId, GroupId, PlanId
 from app.domain.recap_models import (
     PlanChanges,
+    RecapAiContent,
     RecapModuleConfig,
     RecapPersonalConfig,
     RecapPlan,
@@ -93,15 +95,15 @@ def plan_dto(p: RecapPlan) -> RecapPlanDto:
             sections=[
                 PlanAiSectionDto(
                     section_id=s.section_id,
-                    lineage_id=s.lineage_id,
-                    artifact_id=s.artifact_id,
-                    artifact_version=s.artifact_version,
-                    kind=s.kind.value,
-                    slot=s.slot,
+                    kind=s.kind,
                     title=s.title,
+                    text=s.text,
+                    subject_member_key=s.subject_member_key,
+                    lines=[PlanAiLineDto(speaker=x.speaker, text=x.text) for x in s.lines],
                 )
                 for s in p.ai_content.sections
             ],
+            show_page_words=p.ai_content.show_page_words,
             show_interpretation=p.ai_content.show_interpretation,
             show_awards=p.ai_content.show_awards,
             show_theatre=p.ai_content.show_theatre,
@@ -149,6 +151,7 @@ def _plan_changes(body: RecapPlanUpdateRequest) -> PlanChanges:
             if body.privacy_options is not None
             else None
         ),
+        ai_content=RecapAiContent(**body.ai_content.model_dump()) if body.ai_content else None,
     )
 
 
@@ -323,7 +326,12 @@ def get_plan_choices(
                         shown=block.spec.shown,
                         candidates=[
                             BlockCandidateDto(
-                                key=c.key, label=c.label, count=c.count, extra=c.extra, md5=c.md5
+                                key=c.key,
+                                label=c.label,
+                                count=c.count,
+                                extra=c.extra,
+                                about=str(c.row.get("text") or "") if c.row.get("ai") else "",
+                                md5=c.md5,
                             )
                             for c in block.candidates
                         ],

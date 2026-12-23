@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
+import { useAiStore } from "../../stores/ai";
+import { guessTokens, tokenText } from "../../shared/ai/labels";
+import { useAiNotes } from "../../shared/ai/useAiNotes";
 import AvailabilityState from "../../shared/components/AvailabilityState.vue";
 import MemberName from "../../shared/components/MemberName.vue";
 import PageSection from "../../shared/components/PageSection.vue";
@@ -17,6 +20,15 @@ const words = useMetrics("word");
 const play = useMetrics("play");
 const life = useMetrics("life");
 
+const ai = useAiStore();
+const portraits = useAiNotes("member");
+/** People who talk enough to say something about, most active first, and have no text yet. */
+const unwritten = computed(() =>
+  profiles.value
+    .filter((p) => p.valid_message_count >= 30 && !member(p.member_key).is_bot_confirmed && !portraits.any(p.member_key))
+    .slice(0, 20)
+    .map((p) => p.member_key),
+);
 const selectedKey = ref<string | null>(null);
 const people = computed(
   () =>
@@ -45,6 +57,14 @@ const weeks = computed(() => (timeline.value?.data?.week_labels ?? []) as string
   <div v-else class="page-stack">
     <div class="master-detail">
       <PageSection :title="`发言榜（${profiles.length} 人）`" note="点一行看这个人的详情，点表头可以换排序。">
+        <template v-if="unwritten.length > 1" #actions>
+          <el-button
+            :loading="ai.starting || ai.isWriting('member')"
+            @click="ai.generate({ kind: 'member', targets: unwritten })"
+          >
+            让 AI 给 {{ unwritten.length }} 个人写小传（约 {{ tokenText(guessTokens(unwritten.map(() => 400))) }}）
+          </el-button>
+        </template>
         <el-table
           :data="profiles"
           row-key="member_key"
@@ -60,6 +80,7 @@ const weeks = computed(() => (timeline.value?.data?.week_labels ?? []) as string
               <button type="button" class="person" @click="selectedKey = row.member_key">
                 <MemberName :member="member(row.member_key)" />
               </button>
+              <span v-if="portraits.note(row.member_key)?.title" class="note epithet">{{ portraits.note(row.member_key)?.title }}</span>
             </template>
           </el-table-column>
           <el-table-column prop="valid_message_count" label="发言" width="88" align="right" sortable>
@@ -134,6 +155,9 @@ const weeks = computed(() => (timeline.value?.data?.week_labels ?? []) as string
   font: inherit;
   text-align: left;
   cursor: pointer;
+}
+.epithet {
+  display: block;
 }
 .titles {
   display: grid;

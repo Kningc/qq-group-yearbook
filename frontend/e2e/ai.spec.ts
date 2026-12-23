@@ -10,9 +10,7 @@ import {
   confirmBox,
   goTo,
   openWorkbench,
-  pick,
   startSeedServer,
-  toggle,
   type SeedServer,
 } from "./support/workbench";
 
@@ -48,177 +46,138 @@ async function openOffline(browser: Browser, file: string, name: string) {
   return { page, problems, close: () => context.close() };
 }
 
-test("AI drafts, review, report, and offline exports", async ({ page, browser }) => {
-  const btn = (name: string, scope: Page | Locator = page) => scope.getByRole("button", { name, exact: true });
+test("AI words on the pages, in the report, and in offline exports", async ({ page, browser }) => {
+  const btn = (name: string | RegExp, scope: Page | Locator = page) =>
+    scope.getByRole("button", { name, exact: typeof name === "string" });
   const nav = (name: string) => goTo(page, name);
   const tab = (name: string) => page.getByRole("tab", { name, exact: true }).click();
   const shot = (name: string) =>
     page.screenshot({ path: test.info().outputPath(`${name}.png`), fullPage: true });
   const dialog = page.getByRole("dialog");
-  /** Read and tick every batch in the open dialog, then send. */
-  const confirmAll = async () => {
-    for (const li of await dialog.locator(".batches > li").all()) {
-      if (await btn("查看内容", li).count()) await btn("查看内容", li).click();
-      await li.locator("pre").first().waitFor();
-      for (const box of await li.locator(".el-checkbox").all()) await box.click();
-    }
-    await dialog.getByRole("button", { name: /^发送所选/ }).click();
-  };
+  const dock = page.getByLabel("AI 正在做的事");
+  const main = page.locator("main");
 
-  // 1. Off by default, and turning it on takes explicit settings.
+  // 1. Off by default. A click on a page leads to the settings instead of sending anything.
   const traffic = await openWorkbench(page, server, /CANARY_REMARK|sk-e2e-secret/);
-  await nav("AI 叙事");
-  await page.getByTestId("ai-off").waitFor();
+  await nav("事件与名场面");
+  await btn(/^让 AI 整理这/).first().click();
+  await dialog.getByText("AI 功能还没有开启").waitFor();
   check("AI is off by default", llmCalls().length === 0);
-  await btn("去设置").click();
+  await btn("去设置", dialog).click();
   await page.getByTestId("ai-switch").locator(".el-switch__core").click();
   await page.getByLabel("服务地址").fill(`http://127.0.0.1:${server.llmPort}/v1`);
   await page.getByLabel("模型名称").fill("stub-model");
   await page.getByLabel("密钥").fill("sk-e2e-secret-000000");
-  await btn("用于全部五项").click();
-  await page.getByText("已把地址、模型和刚填写的密钥用于全部五项").waitFor();
+  await btn("保存").click();
+  await page.getByText("已保存").first().waitFor();
   check("stored key is masked", (await page.getByLabel("密钥").getAttribute("placeholder"))?.includes("••••0000"));
   check("key field is emptied", (await page.getByLabel("密钥").inputValue()) === "");
+  await page.locator(".el-radio-button", { hasText: "识图模型" }).click();
+  await page.getByLabel("服务地址").fill(`http://127.0.0.1:${server.llmPort}/v1`);
+  await page.getByLabel("模型名称").fill("stub-eyes");
+  await btn("保存").click();
   await shot("1-settings");
 
-  // 2. Narrative: read, confirm, then confirm the second phase.
-  await tab("生成");
-  await toggle(page, "虚构小剧场");
-  await btn("预览要发送的内容").first().click();
-  await dialog.getByText("还没有发送").waitFor();
-  check("nothing was sent for the preview", llmCalls().length === 0);
-  await dialog.locator("pre").first().waitFor();
-  const request = await dialog.locator("pre").nth(1).innerText();
-  check("the preview shows pseudonyms only", /P0\d：/.test(request) && !/爱丽丝|鲍勃|3100/.test(request));
-  await shot("2-preview-map");
-  await confirmAll();
-  await dialog.getByText("需要重新确认").waitFor({ timeout: 15000 });
-  const maps = llmCalls().length;
-  check("reduce waits for its own confirmation", maps > 0);
-  await shot("3-preview-reduce");
-  await confirmAll();
-  await page.getByRole("heading", { name: "人物志" }).waitFor({ timeout: 15000 });
-  check("one more request finished the narrative", llmCalls().length === maps + 1);
+  // 2. One permission for the group, then everything goes straight through.
+  await nav("事件与名场面");
+  await main.getByText("热议事件").first().waitFor();
+  await shot("2a-events-before");
+  await btn(/^让 AI 整理这 \d+ 个/).click();
+  await dialog.getByText("同意一次就够了").waitFor();
+  await page.waitForTimeout(400);
+  check("the permission names the destination", (await dialog.innerText()).includes(`127.0.0.1:${server.llmPort}`));
+  check("nothing was sent before the answer", llmCalls().length === 0);
+  await shot("2b-permission");
+  await btn("同意并开始", dialog).click();
+  await page.getByTestId("event").getByText("剧本杀开场记").waitFor({ timeout: 15000 });
+  await btn(/^让 AI 整理/).waitFor({ state: "detached", timeout: 15000 });
+  const moments = llmCalls().length;
+  check("every moment was read once", moments > 0 && (await main.locator(".picks li").count()) === moments);
+  await shot("2c-events-after");
 
-  // 3. Review desk: evidence, approval, a blocked edit, and a repaired edit.
-  await page.locator("article .evidence__link").first().click();
+  // 3. Changing the words, going back to the original, and coming back later.
+  const event = page.getByTestId("event");
+  await btn("改一改", event).click();
+  await dialog.getByLabel("标题").fill("爱丽丝开场夜");
+  await btn("保存", dialog).click();
+  await event.getByRole("heading", { name: "爱丽丝开场夜" }).waitFor();
+  await btn("恢复原样", event).click();
+  await event.getByRole("heading", { name: /热议事件/ }).waitFor();
+  await btn("显示 AI 写的版本", event).click();
+  await event.locator(".quotes button").first().click();
   await page.locator(".message-drawer .message").first().waitFor();
-  check("evidence opens the original context", true);
   await page.keyboard.press("Escape");
   await page.locator(".message-drawer").waitFor({ state: "hidden" });
-  const role = page.locator('article[data-kind="role"]');
-  await btn("编辑", role).click();
-  await role.getByLabel("正文").fill("足足说了 999 条。");
-  await btn("保存并重新核验", role).click();
-  await role.getByText("未通过核验").waitFor();
-  check("an edit with an invented number is blocked", (await btn("批准", role).count()) === 0);
-  await btn("编辑", role).click();
-  await role.getByLabel("正文").fill("爱丽丝常常起头，说话很有画面。");
-  await btn("保存并重新核验", role).click();
-  await role.getByText("待人工复核").waitFor();
-  const theatre = page.locator('article[data-kind="theatre"]');
-  await btn("编辑", theatre).click();
-  await btn("保存并重新核验", theatre).click();
-  await theatre.locator("form").waitFor({ state: "detached" });
-  check("saving an unchanged scene keeps it valid", (await theatre.getAttribute("data-status")) === "passed");
-  for (;;) {
-    const next = btn("批准").first();
-    if (!(await next.count())) break;
-    const left = await btn("批准").count();
-    await next.click();
-    await page.waitForFunction(
-      (n) => [...document.querySelectorAll("button")].filter((b) => b.textContent?.trim() === "批准").length < n,
-      left,
-    );
-  }
-  await shot("4-review");
+  await page.reload();
+  await page.getByTestId("event").getByText("先起了头").waitFor();
+  check("the words are still there after a reload", (await main.innerText()).includes("爱丽丝开场夜"));
+  await tab("名场面候选");
+  await main.getByText("爱丽丝开场夜").waitFor();
+  check("the same conversation is not read twice", (await btn(/^让 AI 整理/).count()) === 0);
+  await shot("3-highlights");
 
-  // 3b. One grant for two different models names both before the click.
-  await fetch(`${server.apiBase}/api/ai/config/slots/reduce`, {
-    method: "PATCH",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ model: "second-model" }),
-  });
-  await tab("生成");
-  await page.locator(".el-radio", { hasText: "一次授权" }).click();
-  await btn("预览要发送的内容").first().click();
-  const steps = dialog.getByTestId("grant-steps").locator("li");
-  await steps.nth(1).waitFor();
-  check(
-    "the grant names both destinations",
-    (await steps.nth(0).innerText()).includes("stub-model") &&
-      (await steps.nth(1).innerText()).includes("second-model"),
-  );
-  await dialog.locator("pre").first().waitFor();
-  await shot("3b-grant");
-  await btn("不发送", dialog).click();
-
-  // 4. Card comments and a personal comment for the poster.
-  await tab("生成");
-  await btn("预览要发送的内容").nth(1).click();
-  await dialog.locator("pre").first().waitFor();
-  await confirmAll();
-  await page.getByText(/一共留下 \d+ 条发言/).waitFor({ timeout: 15000 });
-  check("card comment got its number from local statistics", true);
-
-  // 5. On-demand readings next to an event and a comparison.
-  await nav("事件与名场面");
-  await btn("用 AI 解读这个事件").first().click();
-  await dialog.locator("pre").first().waitFor();
-  await confirmAll();
-  await page.getByLabel("AI 解读结果").first().waitFor({ timeout: 15000 });
-  check("event reading appears next to the event", true);
-  await shot("5-event-reading");
+  // 4. The other pages.
+  await nav("互动网络");
+  await tab("两个人之间").catch(() => undefined);
+  await btn("让 AI 说说这两个人").click();
+  await main.getByText("剧本杀开场记").waitFor({ timeout: 15000 });
+  await shot("4a-pair");
+  await nav("成员");
+  await btn(/^让 AI 给 \d+ 个人写小传/).click();
+  await main.locator(".epithet").first().waitFor({ timeout: 15000 });
+  await shot("4b-members");
+  await nav("话题与词库");
+  await btn(/^让 AI 挑词/).click();
+  await main.getByText(/AI 去掉了 \d+ 个太普通的词/).waitFor({ timeout: 15000 });
+  await shot("4c-topics");
   await nav("对比");
-  await btn("用 AI 解读两期变化").click();
-  await dialog.locator("pre").first().waitFor();
-  check("comparison preview is ready", true);
-  await btn("不发送", dialog).click();
+  await btn("让 AI 说说有什么变化").click();
+  await main.getByText("剧本杀开场记").waitFor({ timeout: 15000 });
+  await nav("概览");
+  await btn("让 AI 写一篇群史").click();
+  await main.getByText("先是写剧本，后来全在接龙。").waitFor({ timeout: 15000 });
+  await shot("4d-overview");
 
-  // 6. Images: two separate ticks, captions, and clearing.
-  await nav("AI 叙事");
-  await tab("图片说明");
-  await btn("选中可识别的图片").click();
+  // 5. Pictures are not part of the permission until the user says so.
+  await nav("图片与表情");
   const before = llmCalls().length;
-  await btn("预览选中的 2 张").click();
-  await dialog.locator(".thumbs img").first().waitFor();
-  await toggle(dialog, "确认发送这段文字");
-  check("text alone cannot be sent", await dialog.getByRole("button", { name: /^发送所选/ }).isDisabled());
-  await toggle(dialog, "确认发送这些图片");
-  await shot("6-images-preview");
-  await dialog.getByRole("button", { name: /^发送所选/ }).click();
-  await page.getByText("纯色方块图样0").waitFor({ timeout: 15000 });
+  await btn(/^让 AI 看图写说明/).click();
+  await dialog.getByText("授权里不包括发送图片").waitFor();
+  check("no picture went out before", llmCalls().length === before);
+  await btn("同意并开始", dialog).click();
+  await main.getByText("纯色方块图样0").waitFor({ timeout: 15000 });
   check("two unique images needed one request", llmCalls().length === before + 1);
-  await btn("清空图片说明（2）").click();
-  await confirmBox(page, "清空");
-  await page.getByText("已清空 2 条图片说明").waitFor();
-  check("captions can be cleared", (await page.getByText("纯色方块图样0").count()) === 0);
+  await shot("5-pictures");
 
-  // 7. Studio: attach, switch the scene off, freeze, export.
+  // 6. Studio: help with the draft, undo, and again.
   await nav("回顾工坊");
   await btn("新建报告").click();
   await btn("生成", dialog).click();
-  await tab("AI 文案");
-  const panel = page.getByTestId("studio-ai");
-  for (const kind of ["深度叙事", "卡片短评"]) {
-    await pick(page, panel, "选择文案", `${kind} ·`);
-    await btn("放入报告", panel).click();
-    await page.getByText(/^已放入 \d+ 段/).first().waitFor();
-    await page.waitForTimeout(300);
-  }
   const canvas = page.locator(".preview-canvas");
-  await canvas.locator("#zone-creative").waitFor();
-  check("three zones are visible", (await canvas.locator("#zone-facts, #zone-interpretation, #zone-creative").count()) === 3);
-  check("scene lines are marked as invented", (await canvas.innerText()).includes("以下台词全部虚构"));
-  await shot("7-studio");
-  await toggle(panel, "小剧场");
-  await canvas.getByText("以下台词全部虚构").waitFor({ state: "detached" });
-  check("the theatre can be switched off", (await canvas.locator('[data-kind="award"]').count()) > 0);
-  await toggle(panel, "小剧场");
+  await canvas.locator(".moments").getByText("AI 整理").first().waitFor();
+  check("the report took the edited title over", (await canvas.innerText()).includes("爱丽丝开场夜"));
+  await page.getByRole("button", { name: /^名场面/ }).first().click();
+  await page.getByRole("button", { name: /^热闹时刻/ }).click();
+  await page.getByTestId("candidates").getByText("爱丽丝开场夜").waitFor();
+  check("the picker shows the AI story", (await page.getByTestId("candidates").innerText()).includes("先起了头"));
+  await shot("6a-picker");
+  await btn("返回").click();
+  await tab("AI");
+  const panel = page.getByTestId("studio-ai");
+  await panel.locator(".el-checkbox", { hasText: "小剧场" }).first().click();
+  await btn("开始", panel).click();
+  await panel.getByText("都已放进草稿").waitFor({ timeout: 15000 });
   await canvas.getByText("以下台词全部虚构").waitFor();
+  check("chapter comments are in the preview", (await canvas.innerText()).includes("这一章全靠大家嘴硬"));
+  await btn("撤销这次改动", panel).click();
+  await canvas.getByText("以下台词全部虚构").waitFor({ state: "detached" });
+  await btn("开始", panel).click();
+  await canvas.getByText("以下台词全部虚构").waitFor({ timeout: 15000 });
+  await shot("6-studio");
   await btn("冻结").click();
   await confirmBox(page, "冻结");
   await page.getByText("报告已冻结，统计不会再变").waitFor();
+  check("no panel is left open", (await dock.count()) === 0);
 
   const group = (await (await fetch(`${server.apiBase}/api/groups`)).json())[0].group_id;
   const plans = await (await fetch(`${server.apiBase}/api/groups/${group}/plans`)).json();
@@ -235,31 +194,35 @@ test("AI drafts, review, report, and offline exports", async ({ page, browser })
   };
   const html = await openOffline(browser, await save("html", "report.html"), "single HTML");
   const text = await html.page.locator("body").innerText();
-  check("offline HTML has all three zones", ["记录事实", "AI 解读", "AI 创作"].every((t) => text.includes(t)));
-  check("offline HTML shows coverage and evidence", /AI 阅读了 [\d,]+ \/ [\d,]+ 条/.test(text) && text.includes("依据"));
-  check("the approved edit is in the report", text.includes("爱丽丝常常起头"));
-  await html.page.screenshot({ path: test.info().outputPath("8-offline-html.png"), fullPage: true });
+  check(
+    "offline HTML has the story, the comments, and the awards",
+    ["剧本未完", "这一章全靠大家嘴硬", "接棒奖", "标着“AI”的文字"].every((t) => text.includes(t)),
+  );
+  await html.page.screenshot({ path: test.info().outputPath("7-offline-html.png"), fullPage: true });
   for (const theme of ["现代纪实", "暗黑霓虹"]) {
     const pill = html.page.getByRole("button", { name: theme });
     if (await pill.count()) await pill.first().click();
   }
-  check("themes switch offline", !html.problems.length);
+  await html.page.getByRole("button", { name: "个人回顾" }).click();
+  await html.page.locator(".story").first().waitFor();
+  await html.page.screenshot({ path: test.info().outputPath("8-offline-personal.png"), fullPage: true });
+  check("themes and views switch offline", !html.problems.length);
   await html.close();
 
   const site = path.join(server.workDir, "site");
   execFileSync("unzip", ["-q", await save("zip", "site.zip"), "-d", site]);
   const index = await openOffline(browser, path.join(site, "index.html"), "static site");
-  check("static site has the AI zones", (await index.page.locator("#zone-creative").count()) === 1);
+  check("static site has the awards", (await index.page.locator("#zone-creative").count()) === 1);
   await index.close();
   const member = fs.readdirSync(path.join(site, "members")).find((f) => /^p\d+\.html$/.test(f)) ?? "";
   await (await openOffline(browser, path.join(site, "members", member), "member page")).close();
   for (const [name, body] of [
     ["9-poster-group", { scope: "group" }],
-    ["9-poster-long", { scope: "group", preset_id: "group-long" }],
+    ["9-poster-personal", { scope: "personal" }],
   ] as const)
     fs.copyFileSync(await save("poster", `${name}.png`, body), test.info().outputPath(`${name}.png`));
 
-  // 8. Hiding a member reaches the frozen AI copy.
+  // 7. Hiding a member reaches the frozen AI copy.
   await fetch(`${server.apiBase}/api/groups/${group}/members/${encodeURIComponent("uid:u_alice_ai")}`, {
     method: "PATCH",
     headers: { "content-type": "application/json" },
@@ -269,9 +232,17 @@ test("AI drafts, review, report, and offline exports", async ({ page, browser })
   check("hidden member left the frozen AI copy", !(await hidden.page.content()).includes("爱丽丝"));
   await hidden.close();
 
-  // 9. Narrow screens, then delete the group.
-  await nav("AI 叙事");
-  await tab("文案复核");
+  // 8. What was sent can be read again, and the permission taken back.
+  await nav("AI 设置");
+  await tab("授权与用量");
+  await page.locator(".el-table__expand-icon").first().click();
+  await page.locator(".inner .el-button").first().click();
+  await dialog.locator("pre").first().waitFor();
+  check("the request shows no name", !/爱丽丝|鲍勃|3100/.test(await dialog.innerText()));
+  await page.keyboard.press("Escape");
+  await shot("10-usage");
+  await btn("收回授权").click();
+  await page.getByText("还没有授权").waitFor();
   await page.setViewportSize({ width: 900, height: 900 });
   await checkNoSidewaysScroll(page);
   await page.setViewportSize({ width: 1440, height: 1000 });
@@ -285,7 +256,7 @@ test("AI drafts, review, report, and offline exports", async ({ page, browser })
 
   const calls = llmCalls();
   check(`the model never received an identity (${calls.length} requests)`, calls.every((c) => !c.leaked.length));
-  check("every request carried the key", calls.every((c) => c.auth));
+  check("text requests carried the key", calls.filter((c) => c.auth).length >= calls.length - 1);
   check(`no page error or external request ${traffic.problems.join("; ")}`, !traffic.problems.length);
   check("no remark or key in any API response", !traffic.leaked);
   check(`no unexpected HTTP failure ${traffic.badResponses.join("; ")}`, !traffic.badResponses.length);

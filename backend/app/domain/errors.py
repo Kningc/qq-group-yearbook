@@ -80,6 +80,13 @@ class AiDisabledError(DomainError):
     http_status = 403
 
 
+class AiGrantError(DomainError):
+    """Raised when the user has not allowed this group's chat to go to this service."""
+
+    code = "AI_GRANT_NEEDED"
+    http_status = 409
+
+
 class AiConfigError(DomainError):
     """Raised when a model slot is missing or configured unsafely."""
 
@@ -99,13 +106,6 @@ class AiDispatchError(DomainError):
 
     code = "AI_DISPATCH_FAILED"
     http_status = 502
-
-
-class AiContentError(DomainError):
-    """Raised when AI copy cannot be reviewed, edited, or published in its current state."""
-
-    code = "AI_CONTENT_NOT_PUBLISHABLE"
-    http_status = 409
 
 
 class AiSampleError(DomainError):

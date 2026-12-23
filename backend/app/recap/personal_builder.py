@@ -7,6 +7,7 @@ from typing import Any
 
 from app.domain.enums import AvailabilityStatus, EvidenceTier
 from app.domain.recap_models import RecapPersonalConfig
+from app.recap.ai_words import words_for
 from app.recap.blocks import (
     PERSONAL_BLOCKS,
     PERSONAL_TITLES,
@@ -315,6 +316,11 @@ def build_personal_bundles(
             {
                 "personId": person_id,
                 "displayName": display_name,
+                "intro": (
+                    words_for(snapshot_payload, privacy_ctx, "member", mk)
+                    if overview.on("intro")
+                    else None
+                ),
                 "titleSnapshot": latest_title,
                 "titleDisclaimer": title_disclaimer if latest_title else None,
                 "rank": int(prof.get("rank", 0)),

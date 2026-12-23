@@ -4,6 +4,7 @@ import { computed, onScopeDispose, ref, watch } from "vue";
 import {
   api,
   type InteractionScope,
+  type PlanAiContentDto,
   type PinHighlightDto,
   type RecapModuleDto,
   type RecapPersonalConfigDto,
@@ -13,6 +14,7 @@ import {
   type StudioMemberOptionDto,
   type ThemeManifestDto,
 } from "../../shared/api/client";
+import { useAiNotes } from "../../shared/ai/useAiNotes";
 import { errorText } from "../../shared/labels";
 import { useWorkbenchStore } from "../../stores/workbench";
 
@@ -31,6 +33,13 @@ const REBUILT_NOTICE =
 const PREVIEW_DELAY_MS = 350;
 
 const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
+const aiOf = (plan: RecapPlanDto): PlanAiContentDto => ({
+  sections: plan.ai_content?.sections ?? [],
+  show_page_words: plan.ai_content?.show_page_words ?? true,
+  show_interpretation: plan.ai_content?.show_interpretation ?? true,
+  show_awards: plan.ai_content?.show_awards ?? true,
+  show_theatre: plan.ai_content?.show_theatre ?? true,
+});
 const personalOf = (plan: RecapPlanDto): RecapPersonalConfigDto => plan.personal ?? { cards: {}, picks: {} };
 
 /** Plans of the current group, the draft being edited, and its preview. */
@@ -55,6 +64,7 @@ export function usePlanEditor() {
   const draftEpilogue = ref("");
   const draftModules = ref<RecapModuleDto[]>([]);
   const draftPersonal = ref<RecapPersonalConfigDto>({ cards: {}, picks: {} });
+  const draftAi = ref<PlanAiContentDto>({ sections: [] });
   const draftShowContents = ref(true);
   const draftPinnedIds = ref<string[]>([]);
   const draftPrivacy = ref<RecapPrivacyOptionsDto>({
@@ -93,6 +103,7 @@ export function usePlanEditor() {
     if (JSON.stringify(draftModules.value) !== JSON.stringify(plan.modules)) return true;
     if (draftShowContents.value !== (plan.show_contents ?? true)) return true;
     if (JSON.stringify(draftPersonal.value) !== JSON.stringify(personalOf(plan))) return true;
+    if (JSON.stringify(draftAi.value) !== JSON.stringify(aiOf(plan))) return true;
     return false;
   });
 
@@ -108,6 +119,7 @@ export function usePlanEditor() {
         show_contents: draftShowContents.value,
         pinned_ids: draftPinnedIds.value,
         privacy_options: draftPrivacy.value,
+        ai_content: draftAi.value,
       }),
     ) as RecapPlanUpdateRequest;
   }
@@ -118,6 +130,7 @@ export function usePlanEditor() {
     draftEpilogue.value = plan.epilogue;
     draftModules.value = copy(plan.modules);
     draftPersonal.value = copy(personalOf(plan));
+    draftAi.value = copy(aiOf(plan));
     draftShowContents.value = plan.show_contents ?? true;
     draftPinnedIds.value = [...plan.pinned_ids];
     draftPrivacy.value = { ...plan.privacy_options };
@@ -373,7 +386,7 @@ export function usePlanEditor() {
   }
 
   watch(
-    [draftTitle, draftSubtitle, draftEpilogue, draftModules, draftPersonal, draftShowContents, draftPinnedIds, draftPrivacy, busy],
+    [draftTitle, draftSubtitle, draftEpilogue, draftModules, draftPersonal, draftAi, draftShowContents, draftPinnedIds, draftPrivacy, busy],
     () => {
       clearTimeout(previewTimer);
       previewTimer = setTimeout(() => void refreshPreview(), PREVIEW_DELAY_MS);
@@ -381,6 +394,17 @@ export function usePlanEditor() {
     { deep: true },
   );
   onScopeDispose(() => clearTimeout(previewTimer));
+
+  /** Words written or changed meanwhile belong in the preview without any edit of the draft. */
+  const words = useAiNotes("moment").everything;
+  watch(
+    () => words.value && JSON.stringify(words.value.filter((n) => n.kind !== "report")),
+    (now, before) => {
+      if (!before || now === before) return;
+      previewed = "";
+      void refreshPreview();
+    },
+  );
 
   watch(
     () => [store.activeGroupId, store.activeDatasetId],
@@ -406,6 +430,7 @@ export function usePlanEditor() {
     draftEpilogue,
     draftModules,
     draftPersonal,
+    draftAi,
     draftShowContents,
     draftPinnedIds,
     draftPrivacy,

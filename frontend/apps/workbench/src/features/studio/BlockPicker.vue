@@ -4,9 +4,16 @@ import { ArrowLeft } from "@element-plus/icons-vue";
 import { computed, ref } from "vue";
 import type { BlockChoicesDto } from "../../shared/api/client";
 import { selectedCandidates } from "./blockConfig";
+import { useMoments } from "../events/useMoments";
 import CandidateItem from "./CandidateItem.vue";
 
-const props = defineProps<{ block: BlockChoicesDto; owner: string; frozen: boolean }>();
+const props = defineProps<{
+  block: BlockChoicesDto;
+  owner: string;
+  frozen: boolean;
+  /** The report is about the dataset on screen, so the AI may read more of it. */
+  readable?: boolean;
+}>();
 defineEmits<{ (e: "back"): void }>();
 /** Keys of the chosen candidates; null follows the ranking. */
 const picks = defineModel<string[] | null>({ required: true });
@@ -18,6 +25,14 @@ const wide = computed(() => ["moments", "chains"].includes(props.block.id));
 const layout = computed(() => (all.value.some((c) => c.md5) ? "tiles" : wide.value ? "rows" : "chips"));
 const most = computed(() => Math.min(props.block.shown, all.value.length));
 const full = ref(false);
+
+const moments = useMoments(
+  computed(() =>
+    props.block.id === "moments"
+      ? all.value.map((c) => ({ id: c.key, title: c.label, messages: c.count, raw: c }))
+      : [],
+  ),
+);
 
 const status = computed(() => {
   if (!all.value.length) return "这里没有可以挑的内容";
@@ -71,6 +86,9 @@ function reset(value: string[] | null): void {
 
     <h4 class="subhead candidates">候选</h4>
     <p class="note">排在前面的更突出。点一下放进去，再点一下拿出来。</p>
+    <div v-if="readable && !frozen && moments.unread.value.length">
+      <el-button size="small" :loading="moments.busy.value" @click="moments.write">{{ moments.ask.value }}</el-button>
+    </div>
     <div :class="layout" data-testid="candidates">
       <CandidateItem
         v-for="(c, i) in all"

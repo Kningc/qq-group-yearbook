@@ -8,7 +8,6 @@ from typing import Any
 from app.composite.events import DetectedEvent, EventOverrideInput, detect_replay_events
 from app.composite.highlights import HighlightCandidate, build_highlight_candidates
 from app.composite.timelines import compute_propagation_timelines
-from app.domain.entities import CanonicalMessage, MemberProfile
 from app.domain.enums import AvailabilityStatus, DisplayMode, InteractionScope
 from app.domain.errors import DomainError, NotFoundError, PathTraversalError
 from app.domain.ids import DatasetId, GroupId
@@ -57,16 +56,6 @@ class PresentedHighlightPool:
     candidates: list[HighlightCandidate]
     pinned_keys: set[str]
     members: dict[str, PresentedMember]
-
-
-@dataclass(frozen=True)
-class ReplayMaterial:
-    """One tokenization pass shared by event replay, highlights, and the packer."""
-
-    messages: list[CanonicalMessage]
-    events: list[DetectedEvent]
-    highlights: list[HighlightCandidate]
-    members: list[MemberProfile]
 
 
 class EventsMediaService:
@@ -124,7 +113,8 @@ class EventsMediaService:
             valid_msgs = [m for m in valid_msgs if m.member_key not in confirmed_bots]
 
         compiled = compile_lexicon_rules(
-            self._lexicon_repo.list_rules(ds.group_id, active_only=True)
+            self._lexicon_repo.list_rules(ds.group_id, active_only=True),
+            member_names=view.list_member_names(),
         )
         tokens_per_msg = [
             tokenize_for_analysis(m.clean_text, compiled) if m.has_analyzable_text else []
@@ -181,34 +171,6 @@ class EventsMediaService:
             core_messages_by_id=core_map,
             members=member_map,
         )
-
-    def load_replay_material(
-        self,
-        dataset_id: DatasetId,
-        *,
-        start_ts_ms: int | None = None,
-        end_ts_ms: int | None = None,
-        timezone: str | None = None,
-        interaction_scope: InteractionScope = InteractionScope.ALL,
-        highlight_limit: int = 200,
-    ) -> ReplayMaterial:
-        """Messages in scope with their edited events and a long highlight ranking."""
-        _ds, _view, valid_msgs, tokens, members, eff_tz = self._load_scoped_messages(
-            dataset_id,
-            start_ts_ms=start_ts_ms,
-            end_ts_ms=end_ts_ms,
-            timezone=timezone,
-            interaction_scope=interaction_scope,
-        )
-        overrides = [
-            EventOverrideInput(action=o.action, target_key=o.target_key, payload=o.payload)
-            for o in self._override_repo.list_overrides(dataset_id)
-        ]
-        replay = detect_replay_events(valid_msgs, tokens, overrides=overrides, timezone=eff_tz)
-        _status, highlights, _reason = build_highlight_candidates(
-            valid_msgs, tokens, top_k=highlight_limit
-        )
-        return ReplayMaterial(valid_msgs, replay.events, highlights, members)
 
     def apply_event_override(
         self,

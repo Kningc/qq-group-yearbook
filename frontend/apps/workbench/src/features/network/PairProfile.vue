@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import AiReadButton from "../../shared/ai/AiReadButton.vue";
+import AiNoteCard from "../../shared/ai/AiNoteCard.vue";
 import { api } from "../../shared/api/client";
 import ErrorNotice from "../../shared/components/ErrorNotice.vue";
 import MessageItem from "../../shared/components/MessageItem.vue";
@@ -87,12 +87,12 @@ const split = (d: { at?: number; reply?: number }) =>
     <el-empty v-else-if="!different" description="请选择两个不同的人" />
     <template v-else-if="data">
       <PageSection :title="`${nameA} 和 ${nameB}`">
-        <template #actions>
-          <AiReadButton
-            :request="{ target: 'pair', member_a: data.member_a, member_b: data.member_b, ...filters() }"
-            label="用 AI 解读这对搭档"
-          />
-        </template>
+        <AiNoteCard
+          kind="pair"
+          :target="[data.member_a, data.member_b].sort().join('|')"
+          ask="让 AI 说说这两个人"
+          hint="读他们互相 @ 和回复的片段，约 1 万 token"
+        />
         <StatRow>
           <StatTile
             label="一共互动"

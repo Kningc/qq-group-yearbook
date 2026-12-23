@@ -236,7 +236,6 @@ describe("RecapStudioView", () => {
   beforeEach(() => {
     setActivePinia(createPinia());
     vi.restoreAllMocks();
-    vi.spyOn(api, "listAiArtifacts").mockResolvedValue([]);
     vi.spyOn(api, "getPlanChoices").mockResolvedValue({ cards: [] });
     vi.spyOn(api, "previewPlanChanges").mockResolvedValue(makePreview("editing"));
   });

@@ -13,204 +13,137 @@ export interface components {
       status: string;
       title: string;
     };
-    AiArtifactDetailResponse: {
-      artifact: components["schemas"]["AiArtifactDto"];
-      versions: components["schemas"]["AiArtifactVersionDto"][];
-    };
-    AiArtifactDto: {
-      artifact_id: string;
-      captions_stale: boolean;
-      coverage: Record<string, unknown>;
-      created_at_ms: number;
-      dataset_id: string;
-      in_scope: boolean;
-      is_latest: boolean;
-      job_id: string | null;
-      label: string;
-      lineage_id: string;
-      mode: components["schemas"]["AiMode"];
-      needs_regeneration: boolean;
-      origin: string;
-      sections: components["schemas"]["AiSectionDto"][];
-      stats: Record<string, Record<string, string>>;
-      version: number;
-    };
-    AiArtifactVersionDto: {
-      artifact_id: string;
-      created_at_ms: number;
-      origin: string;
-      version: number;
-    };
-    AiBatchConfirmationDto: {
+    AiAcceptDto: {
       batch_id: string;
-      image_hash?: string | null;
       preview_hash: string;
-    };
-    AiBatchDetailResponse: {
-      batch: components["schemas"]["AiBatchDto"];
-      images?: components["schemas"]["AiPreviewImageDto"][];
-      request_body: Record<string, unknown>;
     };
     AiBatchDto: {
-      attempts: number;
-      base_url: string;
       batch_id: string;
-      confirmed: boolean;
-      coverage: Record<string, unknown>;
       error_code: string | null;
-      est_cost: number;
       est_input_tokens: number;
-      image_hash: string | null;
       label: string;
-      max_output_tokens: number;
-      model: string;
-      phase: string;
       preview_hash: string;
-      seq: number;
+      risks?: components["schemas"]["AiPrivacyRiskDto"][];
       status: components["schemas"]["AiBatchStatus"];
+      target: string;
       used_tokens: number;
     };
     AiBatchStatus: "awaiting" | "running" | "succeeded" | "failed" | "skipped_budget";
+    AiClearResponse: {
+      removed: number;
+    };
     AiConfigResponse: {
-      default_confirm_mode: components["schemas"]["ConfirmMode"];
       enabled: boolean;
       max_budget_tokens: number;
       slots: components["schemas"]["AiSlotDto"][];
+      tone: components["schemas"]["AiTone"];
     };
-    AiDeleteResponse: {
-      deleted_versions: number;
-    };
-    AiGrantStepDto: {
+    AiEndpointDto: {
       base_url: string;
       model: string;
-      phase: string;
+      slot: components["schemas"]["AiSlot"];
     };
-    AiIssueDto: {
-      blocking: boolean;
-      code: string;
-      message: string;
+    AiGenerateRequest: {
+      awards?: boolean;
+      kind: components["schemas"]["AiKind"];
+      targets?: string[];
+      theatre?: boolean;
+      theatre_world?: string;
+      tone?: components["schemas"]["AiTone"] | null;
+    };
+    AiGrantDto: {
+      created_at_ms?: number;
+      endpoints?: components["schemas"]["AiEndpointDto"][];
+      granted: boolean;
+      image_problem?: string | null;
+      max_tokens?: number;
+      problem?: string | null;
+    };
+    AiGrantRequest: {
+      endpoints: components["schemas"]["AiEndpointDto"][];
+      max_tokens: number;
     };
     AiJobResponse: {
-      artifact_id: string | null;
-      awaiting_phase: string | null;
       batches: components["schemas"]["AiBatchDto"][];
-      confirm_mode: components["schemas"]["ConfirmMode"];
-      coverage: Record<string, unknown>;
       created_at_ms: number;
       dataset_id: string;
-      error_detail: string | null;
-      grant: components["schemas"]["AiGrantStepDto"][];
       job_id: string;
+      kind: components["schemas"]["AiKind"];
       label: string;
       max_budget_tokens: number;
-      mode: components["schemas"]["AiMode"];
-      preauth_confirmed: boolean;
-      preauth_hash: string | null;
       progress: number;
       spent_tokens: number;
       status: components["schemas"]["ComputeStatus"];
     };
-    AiMode: "microcopy" | "mapreduce" | "ondemand" | "regenerate" | "vlm";
-    AiPeriodDto: {
-      end_date: string;
-      start_date: string;
+    AiKind: "moment" | "pair" | "member" | "compare" | "overview" | "term" | "image" | "report";
+    AiNoteDto: {
+      can_undo: boolean;
+      data: Record<string, unknown>;
+      edited: boolean;
+      hidden: boolean;
+      keep: boolean;
+      kind: components["schemas"]["AiKind"];
+      quip: string;
+      quotes: components["schemas"]["AiNoteQuoteDto"][];
+      read_messages: number;
+      score: number | null;
+      target_id: string;
+      text: string;
+      title: string;
+      updated_at_ms: number;
     };
-    AiPreviewImageDto: {
+    AiNotePatchRequest: {
+      hidden?: boolean | null;
+      keep?: boolean | null;
+      kind: components["schemas"]["AiKind"];
+      quip?: string | null;
+      target_id: string;
+      text?: string | null;
+      title?: string | null;
+      undo?: boolean;
+    };
+    AiNoteQuoteDto: {
+      msg_id: string;
+      sender: string;
+      text: string;
+      time_label: string;
+    };
+    AiPrivacyRiskDto: {
+      excerpt: string;
+      kind: "contact" | "account" | "placeholder" | "invisible";
+      where: string;
+    };
+    AiRequestImageDto: {
       asset_hash: string;
       data_uri: string;
       md5: string;
     };
-    AiPreviewRequest: {
-      anchor?: string | null;
-      awards?: boolean;
-      confirm_mode?: components["schemas"]["ConfirmMode"] | null;
-      end_ts_ms?: number | null;
-      event_id?: string | null;
-      interaction_scope?: components["schemas"]["InteractionScope"];
-      max_budget_tokens?: number | null;
-      member_a?: string | null;
-      member_b?: string | null;
-      member_key?: string | null;
-      mode: "microcopy" | "mapreduce" | "ondemand";
-      modules?: string[];
-      period_a?: components["schemas"]["AiPeriodDto"] | null;
-      period_b?: components["schemas"]["AiPeriodDto"] | null;
-      preset?: "halves" | "adjacent_months" | "adjacent_weeks" | "custom" | null;
-      start_ts_ms?: number | null;
-      target?: "event" | "pair" | "compare" | null;
-      theatre?: boolean;
-      theatre_style?: "campus" | "fantasy" | "mecha";
-      theatre_world?: string;
-      theme_id?: string | null;
-      timezone?: string | null;
-      use_captions?: boolean;
+    AiRequestResponse: {
+      base_url: string;
+      body: Record<string, unknown>;
+      images?: components["schemas"]["AiRequestImageDto"][];
+      label: string;
+      model: string;
     };
-    AiQuoteDto: {
-      msg_id: string;
-      text: string;
-      time_label?: string;
-    };
-    AiRegenerateRequest: {
-      section_id: string;
-    };
-    AiRetryRequest: {
-      batch_ids?: string[] | null;
-    };
-    AiReviewRequest: {
-      decision: components["schemas"]["ReviewDecision"];
-      section_id: string;
-    };
-    AiRunRequest: {
-      confirmations?: components["schemas"]["AiBatchConfirmationDto"][];
-      job_id: string;
-      preauth_hash?: string | null;
-    };
-    AiSectionDto: {
-      display: Record<string, unknown>;
-      edited: boolean;
-      evidence_ids: string[];
-      evidence_labels: string[];
-      evidence_tier: components["schemas"]["EvidenceTier"];
-      issues: components["schemas"]["AiIssueDto"][];
-      kind: components["schemas"]["SectionKind"];
-      lines: components["schemas"]["AiTheatreLineDto"][];
-      publishable: boolean;
-      quotes: components["schemas"]["AiQuoteDto"][];
-      requires_human_review: boolean;
-      review: components["schemas"]["ReviewDecision"];
-      section_id: string;
-      slot: string;
-      status: components["schemas"]["SectionStatus"];
-      subject_member_key: string | null;
-      text: string;
-      title: string;
-    };
-    AiSectionEditDto: {
-      evidence_ids?: string[] | null;
-      lines?: components["schemas"]["AiTheatreLineDto"][] | null;
-      quotes?: components["schemas"]["AiQuoteDto"][] | null;
-      section_id: string;
-      text?: string | null;
-      title?: string | null;
+    AiResumeRequest: {
+      accepted?: components["schemas"]["AiAcceptDto"][];
     };
     AiSettingsPatchRequest: {
-      default_confirm_mode?: components["schemas"]["ConfirmMode"] | null;
       enabled?: boolean | null;
       max_budget_tokens?: number | null;
+      tone?: components["schemas"]["AiTone"] | null;
     };
-    AiSlot: "microcopy" | "map" | "reduce" | "ondemand" | "vlm";
+    AiSlot: "ondemand" | "vlm";
     AiSlotDto: {
       base_url: string;
       concurrency: number;
       configured: boolean;
       has_api_key: boolean;
-      input_price: number;
       json_mode: boolean;
       key_mask: string;
       max_input_tokens: number;
       max_output_tokens: number;
       model: string;
-      output_price: number;
       slot: components["schemas"]["AiSlot"];
       temperature: number | null;
       timeout_s: number;
@@ -221,25 +154,28 @@ export interface components {
       base_url?: string | null;
       clear_api_key?: boolean;
       concurrency?: number | null;
-      input_price?: number | null;
       json_mode?: boolean | null;
       max_input_tokens?: number | null;
       max_output_tokens?: number | null;
       model?: string | null;
-      output_price?: number | null;
       temperature?: number | null;
       timeout_s?: number | null;
       token_param?: "max_tokens" | "max_completion_tokens" | null;
     };
-    AiTheatreLineDto: {
-      speaker: string;
-      text: string;
-    };
-    AiVerifyRequest: {
-      sections?: components["schemas"]["AiSectionEditDto"][];
+    AiTone: "roast" | "warm" | "plain";
+    AiUsageDto: {
+      created_at_ms: number;
+      current: boolean;
+      job_id: string;
+      kind: string;
+      label: string;
+      sent: number;
+      spent_tokens: number;
+      status: components["schemas"]["ComputeStatus"];
     };
     AvailabilityStatus: "OK" | "VALID_ZERO" | "MISSING_FIELD" | "INSUFFICIENT_SAMPLE" | "NOT_APPLICABLE" | "NOT_COMPUTED";
     BlockCandidateDto: {
+      about?: string;
       count: number;
       extra?: string;
       key: string;
@@ -393,7 +329,6 @@ export interface components {
       top1_share?: number | null;
       top3_share?: number | null;
     };
-    ConfirmMode: "strict" | "preauthorized";
     ConflictAuditResponse: {
       algorithm_version: string;
       category: "message_fact" | "field_completion" | "identity_observation" | "media_path";
@@ -1022,39 +957,24 @@ export interface components {
       summary: string;
       title: string;
     };
-    PlanAiAttachRequest: {
-      artifact_id: string;
-      section_ids?: string[] | null;
-    };
-    PlanAiAttachResponse: {
-      attached: number;
-      plan: components["schemas"]["RecapPlanDto"];
-      skipped: components["schemas"]["PlanAiSkippedDto"][];
-    };
     PlanAiContentDto: {
       sections?: components["schemas"]["PlanAiSectionDto"][];
       show_awards?: boolean;
       show_interpretation?: boolean;
+      show_page_words?: boolean;
       show_theatre?: boolean;
     };
-    PlanAiPatchRequest: {
-      remove_section_ids?: string[];
-      show_awards?: boolean | null;
-      show_interpretation?: boolean | null;
-      show_theatre?: boolean | null;
+    PlanAiLineDto: {
+      speaker: string;
+      text: string;
     };
     PlanAiSectionDto: {
-      artifact_id: string;
-      artifact_version: number;
-      kind: string;
-      lineage_id: string;
+      kind: components["schemas"]["SectionKind"];
+      lines?: components["schemas"]["PlanAiLineDto"][];
       section_id: string;
-      slot: string;
-      title: string;
-    };
-    PlanAiSkippedDto: {
-      reason: string;
-      section_id: string;
+      subject_member_key?: string | null;
+      text?: string;
+      title?: string;
     };
     PlanChoicesResponse: {
       cards: components["schemas"]["CardChoicesDto"][];
@@ -1184,6 +1104,7 @@ export interface components {
       version_pins: components["schemas"]["RecapVersionPinsDto"];
     };
     RecapPlanUpdateRequest: {
+      ai_content?: components["schemas"]["PlanAiContentDto"] | null;
       epilogue?: string | null;
       modules?: components["schemas"]["RecapModuleDto"][] | null;
       personal?: components["schemas"]["RecapPersonalConfigDto"] | null;
@@ -1214,14 +1135,12 @@ export interface components {
       theme_plan_version: string;
       timezone: string;
     };
-    ReviewDecision: "pending" | "approved" | "rejected";
     SearchTermPlanDto: {
       normalized: string;
       raw: string;
       route: string;
     };
     SectionKind: "microcopy" | "closing" | "keyword" | "atmosphere" | "stage" | "chronicle" | "meme" | "role" | "highlight" | "insight" | "award" | "theatre";
-    SectionStatus: "passed" | "blocked" | "unknown";
     SnapshotStatus: "editing" | "frozen";
     SourceBrowseEntryDto: {
       kind: "export" | "folder" | "json";
@@ -1362,9 +1281,6 @@ export interface components {
       msg: string;
       type: string;
     };
-    VlmCacheClearResponse: {
-      removed: number;
-    };
     VlmCandidateDto: {
       caption: string | null;
       count: number;
@@ -1372,22 +1288,6 @@ export interface components {
       kind: string;
       md5: string;
       meme_tag: string | null;
-    };
-    VlmCaptionDto: {
-      caption: string;
-      created_at_ms: number;
-      md5: string;
-      meme_tag: string;
-      model_id: string;
-    };
-    VlmCaptionsResponse: {
-      cache_version: number;
-      captions: components["schemas"]["VlmCaptionDto"][];
-      group_id: string;
-    };
-    VlmPreviewRequest: {
-      dataset_id: string;
-      md5s: string[];
     };
   };
 }

@@ -8,6 +8,8 @@ from fastapi.responses import JSONResponse
 
 from app.domain.errors import DomainError
 
+_LIMITS = frozenset({"ge", "gt", "le", "lt", "min_length", "max_length"})
+
 
 def register_error_handlers(app: FastAPI) -> None:
     """Attach unified error handlers for all DomainError subclasses."""
@@ -17,7 +19,14 @@ def register_error_handlers(app: FastAPI) -> None:
         _request: Request, exc: RequestValidationError
     ) -> JSONResponse:
         # FastAPI's default answer repeats the rejected input, which may hold an API key.
-        detail = [{k: e[k] for k in ("type", "loc", "msg") if k in e} for e in exc.errors()]
+        detail = [
+            {
+                **{k: e[k] for k in ("type", "loc", "msg") if k in e},
+                # Limits come from our own schema, so they reveal nothing about the input.
+                "limits": {k: v for k, v in (e.get("ctx") or {}).items() if k in _LIMITS},
+            }
+            for e in exc.errors()
+        ]
         return JSONResponse(status_code=422, content={"detail": detail})
 
     @app.exception_handler(DomainError)

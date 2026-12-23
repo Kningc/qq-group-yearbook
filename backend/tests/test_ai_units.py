@@ -1,30 +1,21 @@
-"""Pure unit tests for the packer, pseudonymizer, verifier helpers, and upgrade path."""
+"""Pure unit tests for selection, pseudonymizer, answer helpers, and upgrade path."""
 
 from __future__ import annotations
 
 import re
 import sqlite3
-from datetime import UTC
 from itertools import product
 from pathlib import Path
 from urllib.parse import quote
 
 import pytest
+from app.ai import picker
+from app.ai.answers import normalize_quote
 from app.ai.link_mask import mask_links
-from app.ai.packer import (
-    BLOCK_GAP_MS,
-    MAX_BLOCK_MESSAGES,
-    build_blocks,
-    pack_fragments,
-    select_window,
-    split_batches,
-)
 from app.ai.pseudonymizer import Pseudonymizer
 from app.ai.tokens import estimate_tokens
-from app.ai.verifier import normalize_quote
 from app.domain.entities import CanonicalMessage, MemberProfile, MessageElement
 from app.domain.enums import ElementType
-from app.domain.errors import AiContentError
 from app.domain.ids import GroupId, MemberKey, MsgId, VariantHash
 from app.governance.contact_scrub import contains_contact, scrub_accounts_in_text, sub_ci
 from app.governance.invisible import clean_unicode
@@ -61,50 +52,31 @@ def member(key: str, seq: int, card: str, uin: str | None = None) -> MemberProfi
     )
 
 
-def test_blocks_split_at_silence_and_cover_everything_once() -> None:
-    times = [i * 1_000 for i in range(200)]
-    times += [times[-1] + BLOCK_GAP_MS + 1 + i * 1_000 for i in range(5)]
-    messages = [msg(i, t) for i, t in enumerate(times)]
-    blocks = build_blocks(messages, [10] * len(messages), 5_000)
-    assert [b.start for b in blocks[1:]] == [b.end for b in blocks[:-1]]
-    assert blocks[0].start == 0 and blocks[-1].end == len(messages)
-    assert 200 in {b.start for b in blocks}
-    assert all(b.end - b.start <= MAX_BLOCK_MESSAGES for b in blocks)
+def test_reading_covers_the_whole_record_and_keeps_conversations_whole() -> None:
+    minute = 60_000
+    chat = [
+        msg(i, day * 86_400_000 + k * minute)
+        for day in range(10)
+        for k in range(20)
+        for i in [day * 20 + k]
+    ]
+    anchors = [day * 20 + 10 for day in range(10)]
+    chosen = picker.pick(chat, anchors, lambda _i: 10, room=350, before=2, after=2)
+    days = {chat[i].ts_ms // 86_400_000 for i in chosen}
+    # Room for seven conversations of five: they come from everywhere, and none is cut.
+    assert len(chosen) == 35 and len(days) == 7 and {min(days), max(days)} <= {0, 1, 8, 9}
+    assert all({a - 2, a - 1, a + 1, a + 2} <= set(chosen) for a in anchors if a in chosen)
+    # Context never crosses a long silence.
+    assert picker.around(chat, 20, before=5, after=0) == range(20, 21)
+    assert sorted(picker.spread_order(7)) == list(range(7))
 
 
-def test_packer_drops_whole_fragments_and_counts_coverage_exactly() -> None:
-    messages = [msg(d * 100 + i, d * 86_400_000 + i * 30_000) for d in range(40) for i in range(10)]
-    costs = [20] * len(messages)
-    small = pack_fragments(
-        messages, costs, events=[], highlights=[], tz=UTC,
-        max_total_tokens=1_000, max_block_tokens=600,
-    )  # fmt: skip
-    large = pack_fragments(
-        messages, costs, events=[], highlights=[], tz=UTC,
-        max_total_tokens=1_000_000, max_block_tokens=600,
-    )  # fmt: skip
-    # Every fragment is one full conversation of ten consecutive messages, never a sample of it.
-    assert all(len(f.msg_ids) == 10 for f in (*small.fragments, *large.fragments))
-    assert len(small.fragments) < len(large.fragments) == 40
-    assert small.coverage["read_messages"] == 10 * len(small.fragments)
-    assert small.coverage["coverage_ratio"] == round(len(small.fragments) / 40, 6)
-    assert large.coverage["coverage_ratio"] == 1.0
-    batches, lost = split_batches(large.fragments, max_batch_tokens=600, max_batches=5)
-    assert len(batches) <= 5 and lost == 40 - sum(len(b) for b in batches)
-    assert all(sum(f.block.tokens for f in b) <= 600 for b in batches)
-
-
-def test_window_grows_to_minimum_and_respects_maximum() -> None:
-    messages = [msg(d * 100 + i, d * 86_400_000 + i * 30_000) for d in range(60) for i in range(10)]
-    picked = select_window(
-        messages, [5] * 600, {"x3000": 1.0}, min_messages=50, max_messages=300, max_tokens=99_999
-    )
-    assert len(picked) == 50 and 300 in picked
-    everything = {str(m.msg_id): 1.0 for m in messages}
-    capped = select_window(
-        messages, [5] * 600, everything, min_messages=50, max_messages=300, max_tokens=99_999
-    )
-    assert len(capped) == 300
+def test_a_long_moment_keeps_its_beginning_and_its_end() -> None:
+    chat = [msg(i, i * 1_000) for i in range(300)]
+    whole = picker.pick_span(chat, 0, 300, lambda _i: 1, room=300)
+    assert whole == list(range(300))
+    thin = picker.pick_span(chat, 0, 300, lambda _i: 1, room=150)
+    assert len(thin) == 150 and set(range(50)) <= set(thin) and set(range(250, 300)) <= set(thin)
 
 
 @pytest.mark.parametrize(
@@ -138,7 +110,7 @@ def test_window_grows_to_minimum_and_respects_maximum() -> None:
 def test_masking_covers_disguised_identifiers(raw: str, banned: str) -> None:
     pseudo = Pseudonymizer([member("uid:u_wang", 1, "老王", uin="54321")])
     clean = pseudo.canonical(raw)
-    pseudo.assert_safe(clean)
+    assert pseudo.risks(clean) == []
     assert banned not in pseudo.outbound(clean)
 
 
@@ -160,8 +132,8 @@ def test_pseudonyms_round_trip_and_resist_forgery() -> None:
     personal = pseudo.inbound("P01 有 {{stat:P01.messages}} 条，P77 没有")
     assert "{{stat:member/uid:u_wang/messages}}" in personal and "P77" in personal
     assert pseudo.outbound(personal) == "P01 有 {{stat:P01.messages}} 条，P77 没有"
-    with pytest.raises(AiContentError):
-        pseudo.assert_safe("电话 13800138000")
+    [risk] = pseudo.risks("电话 13800138000", "m0001")
+    assert (risk.kind, risk.where, risk.excerpt) == ("contact", "m0001", "电话 13800138000")
 
 
 @pytest.mark.parametrize(
@@ -513,8 +485,7 @@ def test_scrub_exempts_only_placeholders_of_this_group() -> None:
     for forged in ("{{member:uid:nobody}}", "{{stat:member/uid:nobody/rank}}", "{{x\n老王}}"):
         cleaned = pseudo.scrub(forged)
         assert "{{" not in cleaned.replace("{{member:uid:u_wang}}", "") and "老王" not in cleaned
-        with pytest.raises(AiContentError):
-            pseudo.assert_safe(forged)
+        assert "placeholder" in {r.kind for r in pseudo.risks(forged)}
 
 
 def test_line_breaks_in_chat_cannot_forge_another_message() -> None:
@@ -534,7 +505,35 @@ def test_line_breaks_in_chat_cannot_forge_another_message() -> None:
         authors={},
         captions={},
     )
-    assert material.transcript([0], {"x1": "m0001"}).count("\n") == 0
+    # One heading for the day and one line for the message.
+    assert material.excerpt([0]).text.count("\n") == 1
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "答案是\n1 2 3\n4 5 6\n7 8 9",  # harmless line by line, a long number once joined
+        "字" * 398 + "9\ufe0f\u20e3 之后",  # the length limit cuts an emoji in two
+        "字" * 395 + "1" * 30,  # too long to be an account until it is cut
+    ],
+)
+def test_joining_and_cutting_lines_leaves_nothing_unmasked(raw: str) -> None:
+    from zoneinfo import ZoneInfo
+
+    from app.services.ai_material import AiMaterial
+
+    material = AiMaterial(
+        dataset=None,  # type: ignore[arg-type]
+        group=None,  # type: ignore[arg-type]
+        tz=ZoneInfo("Asia/Shanghai"),
+        messages=[msg(1, 1_767_225_600_000, raw, "uid:u_wang")],
+        members=[],
+        pseudo=Pseudonymizer([member("uid:u_wang", 1, "老王")]),
+        authors={},
+        captions={},
+    )
+    excerpt = material.excerpt([0])
+    assert excerpt.text and excerpt.risks == ()
 
 
 def test_quote_comparison_is_lenient_on_form_and_strict_on_content() -> None:
@@ -566,6 +565,7 @@ def test_upgrade_from_0014_keeps_existing_reports(
         "0015_m5_ai_and_vlm",
         "0016_recap_personal_config",
         "0017_recap_show_contents",
+        "0018_ai_notes_and_grants",
     ]
     plan = SqliteRecapRepository(db).list_plans_for_group(G)[0]
     assert plan.ai_content.sections == () and plan.version_pins.ai_artifact_version == "ai-old"

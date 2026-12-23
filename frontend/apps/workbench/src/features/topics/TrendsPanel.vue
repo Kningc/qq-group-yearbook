@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
+import { useAiNotes } from "../../shared/ai/useAiNotes";
 import { categoryAxis, legend, SERIES, tooltip, valueAxis } from "../../shared/charts/theme";
 import type { ChartOption } from "../../shared/charts/echarts";
 import AvailabilityState from "../../shared/components/AvailabilityState.vue";
@@ -13,6 +14,7 @@ import { useMetrics } from "../../shared/composables/useDatasetQuery";
 import { useMembers } from "../../shared/composables/useMembers";
 import { formatNumber } from "../../shared/labels";
 import { periodRange } from "../../shared/time";
+import { useAiStore } from "../../stores/ai";
 import { useWorkbenchStore } from "../../stores/workbench";
 import type { CloudWord, NumericMeme, RepeatChain, TopicTrends, TrendEntry } from "./types";
 
@@ -49,8 +51,19 @@ const topicEnvelope = computed(() => topic.envelope("topic.trends"));
 const trends = computed(() => (topicEnvelope.value?.data ?? null) as unknown as TopicTrends | null);
 const block = computed(() => trends.value?.[period.value] ?? null);
 const changes = computed(() => (block.value?.[change.value] ?? []).slice(0, 12));
-const cloud = computed(
-  () => ((word.envelope("word.overview")?.data?.cloud ?? []) as CloudWord[]).slice(0, 12),
+const ai = useAiStore();
+const told = useAiNotes("term");
+/** Words the AI found too ordinary are left out until the user asks for them. */
+const everyWord = ref(false);
+const isKept = (term: string) => everyWord.value || (told.note(term)?.keep ?? true);
+const words = computed(() => (word.envelope("word.overview")?.data?.cloud ?? []) as CloudWord[]);
+const cloud = computed(() => words.value.filter((w) => isKept(w.term)).slice(0, told.all.value.size ? 24 : 12));
+const dropped = computed(() => [...told.all.value.values()].filter((n) => !n.keep && !n.hidden).length);
+/** Whole messages people keep repeating, once the AI has said which ones mean something here. */
+const sayings = computed(() =>
+  ((meme.envelope("meme.overview")?.data?.hot ?? []) as { text: string; count: number; unique_users: number; sample_msg_ids: string[] }[])
+    .filter((m) => told.note(m.text)?.keep && told.note(m.text)?.text)
+    .slice(0, 20),
 );
 const memes = computed(() => meme.envelope("meme.overview")?.data as
   | { repeat?: { top_chains?: RepeatChain[] }; numeric?: NumericMeme[] }
@@ -169,6 +182,14 @@ const signed = (value: number) => `${value > 0 ? "+" : "\u2212"}${formatNumber(M
       </PageSection>
 
       <PageSection title="说得最多的词" note="点一个词查它的来历。">
+        <template #actions>
+          <el-button
+            :loading="ai.starting || ai.isWriting('term')"
+            @click="ai.generate({ kind: 'term', targets: [] })"
+          >
+            {{ told.all.value.size ? "让 AI 重新挑一遍" : "让 AI 挑词并解释（约 2 万 token）" }}
+          </el-button>
+        </template>
         <RankList
           v-if="cloud.length"
           :id="(w) => w.term"
@@ -179,12 +200,34 @@ const signed = (value: number) => `${value > 0 ? "+" : "\u2212"}${formatNumber(M
           :action="(w) => `查“${w.term}”的来历`"
           @open="$emit('trace', $event.term)"
         >
-          <template #default="{ item }">{{ item.term }}</template>
+          <template #default="{ item }">
+            {{ item.term }}<span v-if="told.note(item.term)?.text" class="note meaning">{{ told.note(item.term)?.text }}</span>
+          </template>
         </RankList>
         <el-skeleton v-else-if="word.busy.value" animated :rows="6" />
         <p v-else class="note">文字消息太少，没有词可以统计。</p>
+        <p v-if="dropped" class="note">
+          AI 去掉了 {{ dropped }} 个太普通的词。
+          <el-button link type="primary" @click="everyWord = !everyWord">{{ everyWord ? "不看它们" : "全部显示" }}</el-button>
+        </p>
       </PageSection>
     </div>
+
+    <PageSection v-if="sayings.length" title="群里的梗" note="大家整句重复说的话，解释是 AI 写的。">
+      <el-table :data="sayings" row-key="text">
+        <el-table-column prop="text" label="梗" min-width="120" />
+        <el-table-column label="什么意思" min-width="280">
+          <template #default="{ row }">{{ told.note(row.text)?.text }}</template>
+        </el-table-column>
+        <el-table-column prop="count" label="次数" width="90" align="right" sortable />
+        <el-table-column prop="unique_users" label="人数" width="90" align="right" sortable />
+        <el-table-column width="100" align="right">
+          <template #default="{ row }">
+            <el-button link type="primary" @click="$emit('trace', row.text)">查来历</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+    </PageSection>
 
     <PageSection title="接龙复读" note="至少 3 条、2 个人以上才算，一个人刷屏不算。">
       <el-table v-if="chains.length" :data="chains" row-key="anchor_msg_id">
@@ -252,6 +295,9 @@ const signed = (value: number) => `${value > 0 ? "+" : "\u2212"}${formatNumber(M
 </template>
 
 <style scoped>
+.meaning {
+  display: block;
+}
 .chain {
   display: -webkit-box;
   overflow: hidden;

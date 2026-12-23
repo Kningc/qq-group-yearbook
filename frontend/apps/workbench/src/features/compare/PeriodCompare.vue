@@ -10,7 +10,7 @@ import ErrorNotice from "../../shared/components/ErrorNotice.vue";
 import PageSection from "../../shared/components/PageSection.vue";
 import { errorText } from "../../shared/labels";
 import { useWorkbenchStore } from "../../stores/workbench";
-import AiReadButton from "../../shared/ai/AiReadButton.vue";
+import AiNoteCard from "../../shared/ai/AiNoteCard.vue";
 import ChangeExplanation from "./ChangeExplanation.vue";
 import ComparabilityChecks from "./ComparabilityChecks.vue";
 import { toCompareScope, type EvidenceFilter } from "./evidence";
@@ -76,22 +76,10 @@ function buildRequest(datasetId: string): ComparePeriodsRequest {
   return req;
 }
 
-/** The reading must cover exactly the two periods on screen, so it repeats their dates. */
-const aiRequest = computed(() => {
-  const res = result.value;
-  if (!res) return null;
-  const range = (p: ComparePeriodsResponse["period_a"]) => ({
-    start_date: p.start_date,
-    end_date: p.end_date,
-  });
-  return {
-    target: "compare" as const,
-    preset: "custom" as const,
-    period_a: range(res.period_a),
-    period_b: range(res.period_b),
-    interaction_scope: res.interaction_scope,
-    timezone: res.timezone,
-  };
+/** The AI's words belong to exactly the two periods on screen. */
+const aiTarget = computed(() => {
+  const range = (p: ComparePeriodsResponse["period_a"]) => `${p.start_date}~${p.end_date}`;
+  return result.value ? `${range(result.value.period_a)}|${range(result.value.period_b)}` : "";
 });
 
 async function run(): Promise<void> {
@@ -230,7 +218,9 @@ watch(
     <template v-if="result">
       <ComparabilityChecks :checks="result.checks" :label-a="A" :label-b="B" />
       <MetricDeltas :metrics="result.metrics" :composition="result.composition" :label-a="A" :label-b="B" />
-      <AiReadButton v-if="aiRequest" :request="aiRequest" label="用 AI 解读两期变化" />
+      <PageSection title="变成什么样了">
+        <AiNoteCard kind="compare" :target="aiTarget" ask="让 AI 说说有什么变化" hint="两段各读一些聊天片段，约 2 万 token" />
+      </PageSection>
       <ChangeExplanation :result="result" :label-a="A" :label-b="B" @drill="drill" />
       <div class="columns">
         <RhythmCompare

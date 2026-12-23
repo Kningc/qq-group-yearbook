@@ -68,6 +68,8 @@ export interface SceneRankingItem {
   label: string;
   value: number;
   extra?: string;
+  /** What a word means in this group, or how two people get along. Written by AI. */
+  note?: string;
 }
 
 export interface StickerWallItem {
@@ -106,7 +108,19 @@ export interface SceneHighlightItem {
   badge: string;
   title: string;
   summary: string;
+  /** The story and a comment, written by AI. */
+  text?: string;
+  quip?: string;
+  ai?: boolean;
   quotes?: SceneQuoteItem[];
+}
+
+/** A short text written by AI, with words people really said. */
+export interface SceneStory {
+  title: string;
+  text: string;
+  quip: string;
+  quotes: SceneQuoteItem[];
 }
 
 export interface BehaviorAxisItem {
@@ -150,8 +164,6 @@ export interface AiSceneSection {
   subject?: string | null;
   evidenceCount: number;
   evidenceLabels: string[];
-  coverageRatio?: number | null;
-  coverageNote?: string;
   reviewed?: boolean;
   edited?: boolean;
 }
@@ -164,6 +176,8 @@ export interface SceneCard {
   note?: string;
   aiCopy?: string;
   aiSections?: AiSceneSection[];
+  /** The group's story in the first chapter. */
+  story?: SceneStory | null;
   availability: AvailabilityStatus;
   evidenceTier: EvidenceTier;
   summaryText: string;
@@ -203,6 +217,8 @@ export interface PersonalSceneBundle {
   periodLabel: string;
   periodBadge: string;
   epilogue: string;
+  /** Portrait on top of the personal page. */
+  intro?: SceneStory | null;
   aiSections?: AiSceneSection[];
   aiLines?: string[];
   cards: SceneCard[];

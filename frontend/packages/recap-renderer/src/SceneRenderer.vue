@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import AiSectionList from "./components/AiSectionList.vue";
+import StoryText from "./components/StoryText.vue";
 import SceneChapter from "./components/SceneChapter.vue";
 import type { PersonalSceneBundle, SceneBundle } from "./contracts/scene";
 import { isShown, missingText } from "./text";
@@ -128,7 +129,7 @@ function setTheme(tid: string): void {
   emit("update:themeId", tid);
 }
 
-/** AI copy never mixes with fact chapters: interpretation and creation get their own zones. */
+/** Awards and the scene stand apart from the chapters, and so does copy of older versions. */
 const narrative = computed(() =>
   effectiveView.value === "group" ? (props.bundle.aiSections ?? []) : [],
 );
@@ -137,7 +138,15 @@ const creative = computed(() => narrative.value.filter((s) => s.tier === "ai_cre
 const personalAi = computed(() =>
   effectiveView.value === "personal" ? (activePerson.value?.aiSections ?? []) : [],
 );
-const coverageNote = computed(() => interpretation.value.find((s) => s.coverageNote)?.coverageNote);
+const intro = computed(() => (effectiveView.value === "personal" ? activePerson.value?.intro : null) ?? null);
+/** Readers are told once that some words are not statistics. */
+const hasAiWords = computed(
+  () =>
+    Boolean(intro.value || narrative.value.length || personalAi.value.length) ||
+    displayedCards.value.some(
+      (c) => c.story || c.aiSections?.length || c.highlights?.some((h) => h.ai) || c.rankings?.some((r) => r.note),
+    ),
+);
 
 /** A closing chapter left in last place follows the AI zones, so the report still ends with it. */
 const closing = computed(() => {
@@ -263,15 +272,12 @@ function goTo(id: string): void {
         <button v-for="c in contents" :key="c.id" type="button" @click="goTo(c.id)">{{ c.title }}</button>
       </nav>
 
+      <StoryText v-if="intro" :story="intro" class="intro" />
       <aside v-if="personalAi.length" class="ai-zone" data-tier="ai_interpretation">
         <header><h2>AI 解读</h2><p>AI 根据这位群友的统计写成，有人核对过，但不是统计结果。</p></header>
         <AiSectionList :sections="personalAi" compact />
       </aside>
 
-      <header v-if="narrative.length" class="zone-head">
-        <h2 id="zone-facts">记录事实</h2>
-        <p>这一部分的数字直接从聊天记录里数出来，没有用 AI。</p>
-      </header>
       <div class="recap-cards">
         <SceneChapter v-for="card in chapters" :key="card.id" :card="card" class="recap-card" />
       </div>
@@ -285,11 +291,7 @@ function goTo(id: string): void {
       >
         <header>
           <h2>AI 解读</h2>
-          <p>
-            AI 读过聊天记录后写的，可能理解错；里面的数字来自统计。<template v-if="coverageNote">
-              {{ coverageNote }}。
-            </template>
-          </p>
+          <p>AI 读过聊天记录后写的，可能理解错；里面的数字来自统计。</p>
         </header>
         <AiSectionList :sections="interpretation" />
       </section>
@@ -326,6 +328,7 @@ function goTo(id: string): void {
 
       <footer class="recap-footer">
         <p>系统提示和撤回的消息不算在内。有些群友可能用编号代替，或者没有出现。</p>
+        <p v-if="hasAiWords">标着“AI”的文字是 AI 读过聊天片段后写的，可能有理解错的地方；数字都来自统计。</p>
         <p>由 QQ 群年鉴在本机生成，断网也能看。</p>
       </footer>
     </div>
@@ -484,21 +487,21 @@ select:focus-visible {
   text-align: left;
 }
 
-.zone-head,
 .ai-zone > header {
   margin-bottom: 32px;
 }
-.zone-head h2,
 .ai-zone h2 {
   margin: 0;
   color: var(--accent);
   font-size: 17px;
 }
-.zone-head p,
 .ai-zone > header p {
   margin: 2px 0 0;
   color: var(--muted);
   font-size: 14px;
+}
+.intro {
+  margin-bottom: 64px;
 }
 .recap-cards {
   display: grid;

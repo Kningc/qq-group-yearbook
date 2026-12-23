@@ -9,15 +9,17 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from app.ai.modes import vlm
+from app.ai import images as pictures
+from app.ai.answers import read_images
+from app.ai.prompts import image_request
 from app.ai.pseudonymizer import Pseudonymizer
-from app.domain.ai_models import AiBatch, AiMode, AiRun, AiSlot, ConfirmMode, VlmCaption
+from app.domain.ai_models import AiBatch, AiRun, AiSlot, VlmCaption
 from app.domain.errors import AiSampleError, DomainError, NotFoundError
 from app.domain.ids import GroupId
 from app.services.ai_config_service import AiConfigService
-from app.services.ai_material import AiMaterialLoader, AiScope
-from app.services.ai_run_factory import AiRunFactory, Draft
-from app.storage.repos.ai_artifacts import SqliteVlmCaptionRepository
+from app.services.ai_material import AiMaterialLoader
+from app.services.ai_requests import Draft, Prepared
+from app.storage.repos.ai_captions import SqliteVlmCaptionRepository
 from app.storage.repos.assets import SqliteAssetRepository
 from app.storage.repos.groups import SqliteGroupRepository
 
@@ -37,35 +39,27 @@ class VlmService:
         self,
         *,
         config: AiConfigService,
-        factory: AiRunFactory,
         material: AiMaterialLoader,
         caption_repo: SqliteVlmCaptionRepository,
         asset_repo: SqliteAssetRepository,
         group_repo: SqliteGroupRepository,
     ) -> None:
         self._config = config
-        self._factory = factory
         self._material = material
         self._captions = caption_repo
         self._assets = asset_repo
         self._groups = group_repo
 
-    def _require_dataset(self, group_id: str, dataset_id: str) -> None:
-        ds, _group = self._material.dataset_and_group(dataset_id)
-        if str(ds.group_id) != group_id:
-            raise NotFoundError(f"Dataset {dataset_id} does not belong to group {group_id}")
-
     # ---- browsing and cache --------------------------------------------------------------
 
-    def candidates(self, group_id: str, dataset_id: str) -> list[VlmCandidate]:
+    def candidates(self, dataset_id: str) -> list[VlmCandidate]:
         """Popular images of the dataset, unique by MD5."""
-        self._require_dataset(group_id, dataset_id)
-        metrics = self._material.metrics(
-            dataset_id, AiScope(), metric_ids=("emote.overview", "media.overview")
-        )
+        ds, _group = self._material.dataset_and_group(dataset_id)
+        group_id = str(ds.group_id)
+        metrics = self._material.metrics(dataset_id, ("emote.overview", "media.overview"))
 
         def data(mid: str) -> dict[str, Any]:
-            return (metrics.get(mid) or {}).get("data") or {}
+            return metrics.get(mid) or {}
 
         rows: dict[str, tuple[str, int]] = {}
         stickers = (data("emote.overview").get("pack") or {}).get("top_stickers") or []
@@ -89,27 +83,25 @@ class VlmService:
             for md5, (kind, count) in rows.items()
         ]
 
-    def list_captions(self, group_id: str) -> tuple[list[VlmCaption], int]:
+    def require_group(self, group_id: str) -> None:
         if self._groups.get_group(GroupId(group_id)) is None:
             raise NotFoundError(f"Group not found: {group_id}")
-        return self._captions.list_captions(group_id), self._captions.cache_version(group_id)
 
     def clear(self, group_id: str) -> int:
-        if self._groups.get_group(GroupId(group_id)) is None:
-            raise NotFoundError(f"Group not found: {group_id}")
+        self.require_group(group_id)
         return self._captions.clear(group_id)
 
-    # ---- preview -------------------------------------------------------------------------
+    # ---- requests ------------------------------------------------------------------------
 
-    def _prepare(self, group_id: str, md5: str) -> vlm.PreparedImage | None:
+    def _prepare(self, group_id: str, md5: str) -> pictures.PreparedImage | None:
         path = self._assets.resolve_local_path(GroupId(group_id), md5)
-        return vlm.prepare_image(md5, Path(path).read_bytes()) if path else None
+        return pictures.prepare_image(md5, Path(path).read_bytes()) if path else None
 
-    def preview(self, group_id: str, dataset_id: str, md5s: Sequence[str]) -> AiRun:
-        """Prepare the exact outbound bytes of every selected image that is not cached yet."""
-        budget = self._factory.budget(None)
-        config = self._config.require_slot(AiSlot.VLM)
-        self._require_dataset(group_id, dataset_id)
+    def prepare(self, dataset_id: str, md5s: Sequence[str]) -> Prepared:
+        """Requests for every selected image that has no caption by this model yet."""
+        config = self._config.require_slot(AiSlot.VISION)
+        ds, _group = self._material.dataset_and_group(dataset_id)
+        group_id = str(ds.group_id)
         unique = list(dict.fromkeys(m.strip().lower() for m in md5s if m.strip()))
         known = self._captions.group_image_md5s(group_id)
         foreign = [m for m in unique if m not in known]
@@ -119,56 +111,34 @@ class VlmService:
             c.md5 for c in self._captions.list_captions(group_id) if c.model_id == config.model
         }
         todo = [m for m in unique if m not in cached]
-        if len(todo) > vlm.MAX_IMAGES_PER_RUN:
-            raise DomainError(f"一次最多识别 {vlm.MAX_IMAGES_PER_RUN} 张图片")
-        prepared = [(m, self._prepare(group_id, m)) for m in todo]
-        images = [p for _m, p in prepared if p is not None]
+        if len(todo) > pictures.MAX_IMAGES_PER_RUN:
+            raise DomainError(f"一次最多识别 {pictures.MAX_IMAGES_PER_RUN} 张图片")
+        images = [p for m in todo if (p := self._prepare(group_id, m)) is not None]
         if not images:
             raise AiSampleError("所选图片都已有说明，或本地没有可用的文件")
-        fingerprint = self._material.fingerprint(dataset_id, use_captions=False)
-        groups = [
-            images[i : i + vlm.IMAGES_PER_BATCH]
-            for i in range(0, len(images), vlm.IMAGES_PER_BATCH)
+        fingerprint = self._material.fingerprint(dataset_id)
+        size = pictures.IMAGES_PER_REQUEST
+        parts = [images[i : i + size] for i in range(0, len(images), size)]
+        drafts = [
+            Draft(
+                f"第 {i} 组图片",
+                image_request(config, [p.asset_hash for p in part], fingerprint=fingerprint),
+                {"target": "", "md5s": [p.md5 for p in part]},
+                images=len(part),
+            )
+            for i, part in enumerate(parts, start=1)
         ]
-        return self._factory.create_run(
-            dataset_id=dataset_id,
-            mode=AiMode.VLM,
-            label="图片说明",
-            drafts=[
-                Draft(
-                    f"图片第 {i} 批",
-                    vlm.build_request(config, group, fingerprint=fingerprint),
-                    config,
-                    {"md5s": [p.md5 for p in group]},
-                    images=len(group),
-                )
-                for i, group in enumerate(groups, start=1)
-            ],
-            budget=budget,
-            confirm_mode=ConfirmMode.STRICT,
-            scope=AiScope(),
-            options={},
-            context={
-                "coverage": {
-                    "requested": len(md5s),
-                    "unique": len(unique),
-                    "cached": len(unique) - len(todo),
-                    "unavailable": len(todo) - len(images),
-                    "to_send": len(images),
-                }
-            },
-            fingerprint=fingerprint,
-        )
+        return Prepared(f"给 {len(images)} 张图写说明", drafts, {})
 
     # ---- execution hooks -----------------------------------------------------------------
 
     def load_assets(self, run: AiRun, batch: AiBatch) -> dict[str, bytes]:
-        """Encode the images again; the gateway rejects any byte that differs from the preview."""
-        images = (self._prepare(run.group_id, m) for m in batch.coverage.get("md5s", []))
+        """Encode the images again; the gateway rejects any byte that differs."""
+        images = (self._prepare(run.group_id, m) for m in batch.info.get("md5s", []))
         return {p.asset_hash: p.data for p in images if p is not None}
 
     def preview_images(self, run: AiRun, batch: AiBatch) -> list[dict[str, str]]:
-        """The confirmed bytes themselves, so what the user sees is what will be sent."""
+        """The bytes themselves, so what the user sees is what will be sent."""
         assets = self.load_assets(run, batch)
         return [
             {
@@ -181,15 +151,15 @@ class VlmService:
                 ),
             }
             for md5, digest in zip(
-                batch.coverage.get("md5s", []), batch.request.asset_hashes, strict=False
+                batch.info.get("md5s", []), batch.request.asset_hashes, strict=False
             )
         ]
 
-    def store(self, run: AiRun, batch: AiBatch, raw: str) -> dict[str, Any]:
-        """Write captions to their own table. The job keeps only counts, never the text."""
-        md5s = [str(m) for m in batch.coverage.get("md5s", [])]
+    def store(self, run: AiRun, batch: AiBatch, raw: str) -> int:
+        """Write captions to their own table. Raises `UnusableAnswerError`."""
+        md5s = [str(m) for m in batch.info.get("md5s", [])]
         pseudo = Pseudonymizer(self._material.members(run.dataset_id))
-        captions = vlm.parse(raw, md5s, pseudo)
+        captions = read_images(raw, md5s, pseudo)
         now = int(time.time() * 1000)
         hashes = dict(zip(md5s, batch.request.asset_hashes, strict=True))
         self._captions.save_many(
@@ -206,4 +176,4 @@ class VlmService:
                 for md5, (caption, tag) in captions.items()
             ]
         )
-        return {"captioned": len(captions), "skipped": len(md5s) - len(captions)}
+        return len(captions)

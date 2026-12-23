@@ -41,7 +41,12 @@ _LEAD = BlockSpec("lead", "开头那句话")
 _NUMBERS = BlockSpec("numbers", "几个数字")
 
 GROUP_BLOCKS: dict[str, tuple[BlockSpec, ...]] = {
-    "group-overview": (_LEAD, _NUMBERS, BlockSpec("speakers", "说话最多的群友", "top", 8, 15)),
+    "group-overview": (
+        _LEAD,
+        BlockSpec("story", "AI 写的群史"),
+        _NUMBERS,
+        BlockSpec("speakers", "说话最多的群友", "top", 8, 15),
+    ),
     "time-rhythm": (
         _LEAD,
         _NUMBERS,
@@ -74,7 +79,12 @@ GROUP_BLOCKS: dict[str, tuple[BlockSpec, ...]] = {
 }
 
 PERSONAL_BLOCKS: dict[str, tuple[BlockSpec, ...]] = {
-    "personal-overview": (_LEAD, _NUMBERS, BlockSpec("weeks", "每周的起伏")),
+    "personal-overview": (
+        _LEAD,
+        BlockSpec("intro", "AI 写的小传"),
+        _NUMBERS,
+        BlockSpec("weeks", "每周的起伏"),
+    ),
     "personal-rhythm": (_LEAD, BlockSpec("hourly", "一天里的每个小时")),
     "personal-vocab": (_LEAD, BlockSpec("words", "常挂在嘴边的词", "pick", 10, 20)),
     "personal-emotes": (
@@ -174,6 +184,7 @@ _CONTENT_FIELDS = (
     "note",
     "aiCopy",
     "aiSections",
+    "story",
     "kpis",
     "series",
     "heatmap24x7",

@@ -6,6 +6,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
+from app.domain.ai_models import SectionKind
 from app.domain.enums import AvailabilityStatus, InteractionScope, SnapshotStatus
 
 
@@ -101,18 +102,25 @@ class RecapPrivacyOptionsDto(BaseModel):
     interaction_scope: InteractionScope = InteractionScope.ALL
 
 
+class PlanAiLineDto(BaseModel):
+    speaker: str = Field(max_length=60)
+    text: str = Field(max_length=600)
+
+
 class PlanAiSectionDto(BaseModel):
-    section_id: str
-    lineage_id: str
-    artifact_id: str
-    artifact_version: int
-    kind: str
-    slot: str
-    title: str
+    """An award, the fictional scene, or a piece attached by an older version."""
+
+    section_id: str = Field(min_length=1, max_length=60)
+    kind: SectionKind
+    title: str = Field(default="", max_length=200)
+    text: str = Field(default="", max_length=4_000)
+    subject_member_key: str | None = None
+    lines: list[PlanAiLineDto] = Field(default_factory=list, max_length=60)
 
 
 class PlanAiContentDto(BaseModel):
-    sections: list[PlanAiSectionDto] = Field(default_factory=list)
+    sections: list[PlanAiSectionDto] = Field(default_factory=list, max_length=200)
+    show_page_words: bool = True
     show_interpretation: bool = True
     show_awards: bool = True
     show_theatre: bool = True
@@ -163,6 +171,7 @@ class RecapPlanUpdateRequest(BaseModel):
     show_contents: bool | None = None
     pinned_ids: list[str] | None = None
     privacy_options: RecapPrivacyOptionsDto | None = None
+    ai_content: PlanAiContentDto | None = None
 
 
 class StudioMemberOptionDto(BaseModel):
@@ -213,6 +222,8 @@ class BlockCandidateDto(BaseModel):
     label: str
     count: int
     extra: str = ""
+    #: What the AI wrote about it, for candidates that are whole stories.
+    about: str = ""
     md5: str | None = None
 
 

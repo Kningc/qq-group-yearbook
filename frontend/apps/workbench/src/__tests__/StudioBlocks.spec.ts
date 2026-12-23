@@ -169,7 +169,6 @@ describe("block settings", () => {
 describe("studio block editing", () => {
   beforeEach(() => {
     setActivePinia(createPinia());
-    vi.spyOn(api, "listAiArtifacts").mockResolvedValue([]);
   });
 
   it("switches one part off and previews it before anything is saved", async () => {

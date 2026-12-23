@@ -6,10 +6,12 @@ from collections.abc import Mapping
 from typing import Any
 
 from app.ai.gateway import normalize_base_url, url_origin
-from app.domain.ai_models import AiSettings, AiSlot, AiSlotConfig, ConfirmMode
+from app.domain.ai_models import AiSettings, AiSlot, AiSlotConfig, AiTone
 from app.domain.errors import AiConfigError, AiDisabledError
 from app.storage.repos.ai_config import SqliteAiConfigRepository
 from app.storage.secret_store import LocalSecretStore, mask_key
+
+_OLD_SLOTS = ("microcopy", "map", "reduce")
 
 
 class AiConfigService:
@@ -33,7 +35,7 @@ class AiConfigService:
     def require_enabled(self) -> AiSettings:
         settings = self.get_settings()
         if not settings.enabled:
-            raise AiDisabledError("AI 功能未开启，请先在“AI 叙事”里开启")
+            raise AiDisabledError("AI 功能未开启，请先在“AI 设置”里开启")
         return settings
 
     def update_settings(
@@ -41,12 +43,12 @@ class AiConfigService:
         *,
         enabled: bool | None = None,
         max_budget_tokens: int | None = None,
-        default_confirm_mode: ConfirmMode | None = None,
+        tone: AiTone | None = None,
     ) -> AiSettings:
         changes = {
             "enabled": enabled,
             "max_budget_tokens": max_budget_tokens,
-            "default_confirm_mode": default_confirm_mode,
+            "tone": tone,
         }
         return self._repo.save_settings(
             self.get_settings().model_copy(
@@ -67,7 +69,8 @@ class AiConfigService:
     def require_slot(self, slot: AiSlot) -> AiSlotConfig:
         config = self.get_slot(slot)
         if not config.configured:
-            raise AiConfigError(f"模型槽位“{slot.value}”还没有配置服务地址和模型")
+            name = "识图模型" if slot == AiSlot.VISION else "文字模型"
+            raise AiConfigError(f"{name}还没有配置，请在“AI 设置”里填写服务地址和模型名")
         return config
 
     def lookup_key(self, slot: AiSlot, origin: str) -> str | None:
@@ -106,4 +109,8 @@ class AiConfigService:
             self._secrets.put(slot.value, origin, key)
         elif clear_api_key or origin != old_origin:
             self._secrets.delete(slot.value)
+        if slot == AiSlot.TEXT and (key or clear_api_key or origin != old_origin):
+            # Earlier versions kept a copy of the key for each of these steps.
+            for name in _OLD_SLOTS:
+                self._secrets.delete(name)
         return self.get_slot(slot)

@@ -20,6 +20,7 @@ defineProps<{ item: BlockCandidateDto; selected: boolean; wide: boolean; place: 
     </template>
     <template v-else>
       <span>{{ item.label }}</span>
+      <span v-if="wide && item.about" class="about">{{ item.about }}</span>
       <small>{{ wide ? item.extra : item.count.toLocaleString() }}</small>
     </template>
     <el-icon v-if="selected" class="tick"><Check /></el-icon>
@@ -49,6 +50,15 @@ defineProps<{ item: BlockCandidateDto; selected: boolean; wide: boolean; place: 
 .item--on {
   border-color: var(--accent);
   background: var(--accent-soft);
+}
+.about {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.6;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 .item small {
   color: var(--ink-3);

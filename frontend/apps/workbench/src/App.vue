@@ -6,6 +6,7 @@ import FilterBar from "./app/FilterBar.vue";
 import { PAGES } from "./app/pages";
 import SideNav from "./app/SideNav.vue";
 import ErrorNotice from "./shared/components/ErrorNotice.vue";
+import AiDock from "./shared/ai/AiDock.vue";
 import MessageDrawer from "./shared/components/MessageDrawer.vue";
 import { useWorkbenchStore } from "./stores/workbench";
 
@@ -59,6 +60,7 @@ onMounted(async () => {
       </main>
     </div>
     <MessageDrawer />
+    <AiDock />
   </div>
 </template>
 

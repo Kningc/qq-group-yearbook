@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { useQueryClient } from "@tanstack/vue-query";
 import { ElMessage, ElMessageBox } from "element-plus";
-import { computed, ref } from "vue";
-import AiReadButton from "../../shared/ai/AiReadButton.vue";
+import { computed, ref, watch } from "vue";
+import AiNoteCard from "../../shared/ai/AiNoteCard.vue";
 import { api, type EventReplayResponse } from "../../shared/api/client";
 import AvailabilityState from "../../shared/components/AvailabilityState.vue";
 import ErrorNotice from "../../shared/components/ErrorNotice.vue";
@@ -19,6 +19,8 @@ import { usePins } from "../../shared/composables/usePins";
 import { errorText, formatNumber } from "../../shared/labels";
 import { formatHours, formatMinute } from "../../shared/time";
 import { useWorkbenchStore } from "../../stores/workbench";
+
+import { momentTarget, useMoments } from "./useMoments";
 
 type EventItem = NonNullable<EventReplayResponse["events"]>[number];
 type Override = Parameters<typeof api.applyEventOverride>[1];
@@ -47,8 +49,18 @@ const saving = ref(false);
 const merging = ref(false);
 const mergeWith = ref("");
 
-const events = computed(() => data.value?.events ?? []);
+const moments = useMoments(
+  computed(() =>
+    (data.value?.events ?? []).map((e) => ({ id: e.event_id, title: e.title, messages: e.message_count, raw: e })),
+  ),
+);
+const events = computed(() => moments.sorted.value.map((m) => m.raw));
+/** A name typed by the user always wins over the AI's. */
+const isNamed = (e: EventItem) => e.is_user_edited && !/^(热议事件|高峰讨论)/.test(e.title);
+const titleOf = (e: EventItem) => (isNamed(e) ? e.title : moments.titleOf(e.event_id, e.title));
 const event = computed(() => events.value.find((e) => e.event_id === chosen.value) ?? events.value[0] ?? null);
+// A new order of the list must not swap what the user is looking at.
+watch(event, (e) => (chosen.value ??= e?.event_id ?? null));
 const chosenId = computed({
   get: () => event.value?.event_id ?? null,
   set: (id) => (chosen.value = id),
@@ -82,7 +94,7 @@ async function change(override: Override, done: string): Promise<void> {
 
 async function rename(e: EventItem): Promise<void> {
   const answer = await ElMessageBox.prompt("给这个时刻起个名字", "重命名", {
-    inputValue: e.title,
+    inputValue: titleOf(e),
     inputValidator: (v) => Boolean(v?.trim()) || "名字不能为空",
     confirmButtonText: "保存",
     cancelButtonText: "取消",
@@ -110,7 +122,7 @@ function onMore(command: string, e: EventItem): void {
   }
 }
 function openAll(e: EventItem): void {
-  void store.openWindowDrilldown(e.title, {
+  void store.openWindowDrilldown(titleOf(e), {
     start_ts_ms: e.start_ts_ms,
     end_ts_ms: e.end_ts_ms,
     everything: true,
@@ -138,16 +150,20 @@ function pin(e: EventItem): void {
   </template>
   <template v-else-if="data">
     <AvailabilityState :status="data.availability" :reason="data.diagnostic_reason" />
+    <div v-if="moments.unread.value.length" class="cluster">
+      <el-button type="primary" plain :loading="moments.busy.value" @click="moments.write">{{ moments.ask.value }}</el-button>
+      <span class="note">AI 会读原文，给每个时刻起名字、讲清经过、挑出金句，再把有意思的排到前面。</span>
+    </div>
     <div v-if="event" class="list-detail">
       <PickList :id="(e) => e.event_id" v-model="chosenId" :items="events" label="热闹时刻">
         <template #default="{ item }">
-          <strong>{{ item.title }}</strong>
+          <strong>{{ titleOf(item) }}</strong>
           <span class="note figure">{{ when(item.start_ts_ms) }}</span>
           <span class="note">{{ item.message_count }} 条，{{ item.unique_speakers }} 人</span>
         </template>
       </PickList>
 
-      <PageSection v-loading="saving" :title="event.title" data-testid="event">
+      <PageSection v-loading="saving" :title="titleOf(event)" data-testid="event">
         <template #note>
           {{ when(event.start_ts_ms) }} 开始，持续 {{ length(event) }}<template v-if="event.is_user_edited">，你修改过</template>
         </template>
@@ -166,6 +182,7 @@ function pin(e: EventItem): void {
           </el-dropdown>
         </template>
 
+        <AiNoteCard kind="moment" :target="momentTarget(event.event_id)" ask="让 AI 整理这个时刻" untitled />
         <StatRow>
           <StatTile label="消息" :value="`${formatNumber(event.message_count)} 条`" />
           <StatTile label="参与" :value="`${event.unique_speakers} 人`" />
@@ -174,7 +191,6 @@ function pin(e: EventItem): void {
         <div v-if="event.top_terms?.length" class="cluster">
           <el-tag v-for="t in event.top_terms" :key="t" size="large" type="info" effect="plain" disable-transitions>{{ t }}</el-tag>
         </div>
-        <AiReadButton :request="{ target: 'event', event_id: event.event_id, ...filters() }" label="用 AI 解读这个事件" />
 
         <div v-if="threads.length" class="stack">
           <h3 class="subhead">分别在聊什么</h3>
@@ -226,7 +242,7 @@ function pin(e: EventItem): void {
             v-for="e in events.filter((x) => x.event_id !== event?.event_id)"
             :key="e.event_id"
             :value="e.event_id"
-            :label="`${when(e.start_ts_ms)} ${e.title}`"
+            :label="`${when(e.start_ts_ms)} ${titleOf(e)}`"
           />
         </el-select>
         <template #actions>

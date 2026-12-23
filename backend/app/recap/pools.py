@@ -7,9 +7,12 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Iterable, Mapping
+from dataclasses import replace
 from itertools import zip_longest
 from typing import Any
 
+from app.domain.moments import moment_span, moment_target
+from app.recap.ai_words import meaning_of, score_of, too_ordinary, words_for
 from app.recap.blocks import GROUP_BLOCKS, PERSONAL_BLOCKS, Candidate
 from app.recap.privacy_guard import (
     LivePrivacyContext,
@@ -45,6 +48,29 @@ def _ranked(key: str, label: str, count: Any, extra: str = "") -> Candidate:
     return Candidate(key=key, label=label, count=int(count), extra=extra, row=row)
 
 
+def _explained(
+    payload: Mapping[str, Any], ctx: LivePrivacyContext, found: list[Candidate]
+) -> list[Candidate]:
+    """Add what a word means in this group, and move words the AI found too ordinary to the end."""
+    out: list[Candidate] = []
+    for c in found:
+        told = meaning_of(payload, ctx, c.key)
+        extra = "，".join(x for x in (c.extra, told) if x)
+        out.append(replace(c, extra=extra, row={**c.row, "note": told}) if told else c)
+    return sorted(out, key=lambda c: too_ordinary(payload, c.key))
+
+
+def ai_filtered(payload: Mapping[str, Any], module_id: str) -> list[str]:
+    """Blocks of a chapter that the AI's judgement took something out of."""
+    if module_id == "topics-words":
+        cloud = metric_data(payload, "word.overview").get("cloud") or []
+        return ["words"] if any(too_ordinary(payload, str(w.get("term"))) for w in cloud) else []
+    if module_id == "memes-repeats":
+        hot = metric_data(payload, "meme.overview").get("hot") or []
+        return ["phrases"] if any(too_ordinary(payload, str(m.get("text"))) for m in hot) else []
+    return []
+
+
 def _sticker(raw: Mapping[str, Any], pictures: Mapping[str, str]) -> Candidate:
     md5 = str(raw["md5"]).lower()
     count = int(raw.get("count", 0))
@@ -75,11 +101,12 @@ def speakers(payload: Mapping[str, Any], ctx: LivePrivacyContext) -> list[Candid
 
 def words(payload: Mapping[str, Any], ctx: LivePrivacyContext) -> list[Candidate]:
     cloud = metric_data(payload, "word.overview").get("cloud") or []
-    return [
+    found = [
         _ranked(str(w["term"]), str(w["term"]), w["doc_freq"], f"{w.get('unique_users', 0)} 人说过")
         for w in cloud
         if not contains_sensitive_share_term(str(w.get("term", "")), ctx)
-    ][: _LIMITS["topics-words", "words"]]
+    ]
+    return _explained(payload, ctx, found)[: _LIMITS["topics-words", "words"]]
 
 
 def rising_words(payload: Mapping[str, Any], ctx: LivePrivacyContext) -> list[Candidate]:
@@ -87,7 +114,7 @@ def rising_words(payload: Mapping[str, Any], ctx: LivePrivacyContext) -> list[Ca
     trends = metric_data(payload, "topic.trends")
     by_month = (trends.get("monthly") or {}).get("rising") or []
     rows = by_month or (trends.get("weekly") or {}).get("rising") or []
-    return [
+    found = [
         Candidate(
             key=str(r["term"]),
             label=str(r["term"]),
@@ -97,7 +124,9 @@ def rising_words(payload: Mapping[str, Any], ctx: LivePrivacyContext) -> list[Ca
         )
         for r in rows
         if not contains_sensitive_share_term(str(r.get("term", "")), ctx)
-    ][: _LIMITS["topics-words", "rising"]]
+    ]
+    ranked = sorted(found, key=lambda c: too_ordinary(payload, c.key))
+    return ranked[: _LIMITS["topics-words", "rising"]]
 
 
 def phrases(payload: Mapping[str, Any], ctx: LivePrivacyContext) -> list[Candidate]:
@@ -108,7 +137,7 @@ def phrases(payload: Mapping[str, Any], ctx: LivePrivacyContext) -> list[Candida
             continue
         label = sanitize_share_text(text, ctx)
         out.append(_ranked(text, label, item["count"], f"{item.get('unique_users', 0)} 人说过"))
-    return out[: _LIMITS["memes-repeats", "phrases"]]
+    return _explained(payload, ctx, out)[: _LIMITS["memes-repeats", "phrases"]]
 
 
 def _opening(text: str) -> str:
@@ -172,12 +201,18 @@ def pairs(payload: Mapping[str, Any], ctx: LivePrivacyContext) -> list[Candidate
             continue
         name = f"{resolve_safe_share_name(ctx, a)} × {resolve_safe_share_name(ctx, b)}"
         extra = f"前者主动 {p['a_to_b']} 次，后者主动 {p['b_to_a']} 次"
-        out.append(_ranked(f"{a}|{b}", name, p["total"], extra))
+        pair = _ranked(f"{a}|{b}", name, p["total"], extra)
+        told = words_for(payload, ctx, "pair", "|".join(sorted((a, b))))
+        if told is not None:
+            pair.row["note"] = told["title"] or told["quip"]
+        out.append(pair)
     return out[: _LIMITS["social-network", "pairs"]]
 
 
-def moments(payload: Mapping[str, Any], ctx: LivePrivacyContext) -> list[Candidate]:
-    """Detected busy conversations, or single highlights when there was none."""
+def moments(
+    payload: Mapping[str, Any], ctx: LivePrivacyContext, *, allow_quotes: bool = True
+) -> list[Candidate]:
+    """Busy conversations, best first: as the AI judged them, then by how busy they were."""
     composite = payload.get("composite") or {}
     with_year = spans_years(payload)
     out: list[Candidate] = []
@@ -185,22 +220,44 @@ def moments(payload: Mapping[str, Any], ctx: LivePrivacyContext) -> list[Candida
         when = str(ev.get("time_label", ""))
         talk = f"{ev.get('unique_speakers', 0)} 个人聊了 {ev.get('message_count', 0)} 条"
         summary = f"{day_text(ev.get('time_label'), with_year=with_year)}{when[10:]}，{talk}"
-        out.append(_moment(ctx, str(ev.get("event_id") or when), ev, summary))
-    if not out:
-        for hl in (composite.get("highlights") or {}).get("items") or []:
-            summary = "，".join(str(hl.get("summary", "")).split(" · ")[:2])
-            out.append(_moment(ctx, str(hl.get("candidate_id") or summary), hl, summary))
+        key = str(ev.get("event_id") or when)
+        out.append(_moment(payload, ctx, key, ev, summary, allow_quotes))
+    spans = [span for c in out if (span := moment_span(c.key)) is not None]
+    alone = not out
+    for hl in (composite.get("highlights") or {}).get("items") or []:
+        key = str(hl.get("candidate_id") or hl.get("summary"))
+        span = moment_span(key)
+        if span is not None and any(lo < span[1] and span[0] < hi for lo, hi in spans):
+            continue  # the same conversation is already there as a busy moment
+        if not alone and words_for(payload, ctx, "moment", moment_target(key)) is None:
+            continue
+        summary = "，".join(str(hl.get("summary", "")).split(" · ")[:2])
+        if hl.get("time_label"):
+            when = str(hl["time_label"])
+            summary = f"{day_text(when, with_year=with_year)}{when[10:]}，{summary}"
+        out.append(_moment(payload, ctx, key, hl, summary, allow_quotes))
+    # Unread moments sit between the good and the dull ones.
+    out.sort(key=lambda c: -(score_of(payload, moment_target(c.key)) or 3))
     return out[: _LIMITS["events-highlights", "moments"]]
 
 
-def _moment(ctx: LivePrivacyContext, key: str, raw: Mapping[str, Any], summary: str) -> Candidate:
+def _moment(
+    payload: Mapping[str, Any],
+    ctx: LivePrivacyContext,
+    key: str,
+    raw: Mapping[str, Any],
+    summary: str,
+    allow_quotes: bool,
+) -> Candidate:
+    told = words_for(payload, ctx, "moment", moment_target(key), quotes=allow_quotes)
     title = sanitize_share_text(event_title(str(raw.get("title", ""))), ctx)
+    row: dict[str, Any] = {"badge": "热闹时刻", "title": title, "summary": summary, "quotes": []}
+    if told is not None:
+        if raw.get("title") != event_title(str(raw.get("title", ""))):
+            title = told["title"]  # a name typed by the user stays
+        row |= {**told, "title": title, "ai": True}
     return Candidate(
-        key=key,
-        label=title,
-        count=int(raw.get("message_count", 0)),
-        extra=summary,
-        row={"badge": "热闹时刻", "title": title, "summary": summary, "quotes": []},
+        key=key, label=title, count=int(raw.get("message_count", 0)), extra=summary, row=row
     )
 
 

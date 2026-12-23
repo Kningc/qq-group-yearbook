@@ -20,7 +20,6 @@ from app.api.routers import (
     lexicon_memory,
     network,
     studio,
-    vlm,
     workbench,
 )
 from app.api.schemas.dto import HealthResponse
@@ -67,7 +66,6 @@ def create_app(
     app.include_router(history.router)
     app.include_router(compare.router)
     app.include_router(ai.router)
-    app.include_router(vlm.router)
     app.include_router(jobs.router)
 
     return app

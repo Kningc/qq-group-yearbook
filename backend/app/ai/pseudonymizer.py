@@ -12,10 +12,10 @@ import re
 from collections.abc import Callable, Mapping, Sequence
 
 from app.ai.link_mask import mask_links
+from app.domain.ai_models import PrivacyRisk
 from app.domain.ai_stats import member_of_stat, member_stat_key
 from app.domain.entities import CanonicalMessage, MemberProfile
 from app.domain.enums import DisplayMode, ElementType
-from app.domain.errors import AiContentError
 from app.domain.ids import MemberKey, MsgId, make_member_key
 from app.domain.placeholders import (
     ANY_PLACEHOLDER_RE,
@@ -101,6 +101,12 @@ def _lost_blanks(message: CanonicalMessage) -> dict[int, str]:
         found[i] = full[pos:start]
         pos = start + len(elem.text)
     return found
+
+
+def excerpt_at(text: str, at: int) -> str:
+    """A short piece of the text around a position, for the user to judge."""
+    start, end = max(0, at - 16), at + 44
+    return f"{'…' if start else ''}{text[start:end]}{'…' if end < len(text) else ''}"
 
 
 def account_tokens(members: Sequence[MemberProfile]) -> tuple[str, ...]:
@@ -318,15 +324,27 @@ class Pseudonymizer:
         wanted = (code or "").strip()
         return next((key for key, value in self.codes.items() if value == wanted), None)
 
-    def assert_safe(self, canonical: str) -> None:
-        """Last scan of the chat part of a request; refuse the preview instead of leaking."""
-        outbound = self.outbound(canonical)
-        if (
-            self.mask(canonical) != canonical
-            or self._defuse(canonical) != canonical
-            or any(
-                account_token_pattern(a).search(normalize_width(outbound)) for a in self.accounts
-            )
-            or MEMBER_PLACEHOLDER_RE.search(outbound)
-        ):
-            raise AiContentError("脱敏检查未通过，已停止生成预览")
+    def risks(self, canonical: str, where: str = "") -> list[PrivacyRisk]:
+        """What masking left behind in one piece of text, as it would be sent."""
+        sent = self.outbound(canonical)
+        found: list[PrivacyRisk] = []
+        masked = self.outbound(self.mask(canonical))
+        account = next(
+            (
+                m
+                for a in self.accounts
+                if (m := account_token_pattern(a).search(normalize_width(sent)))
+            ),
+            None,
+        )
+        if account is not None or MEMBER_PLACEHOLDER_RE.search(sent):
+            at = account.start() if account is not None else 0
+            found.append(PrivacyRisk(kind="account", where=where, excerpt=excerpt_at(sent, at)))
+        elif masked != sent:
+            pairs = enumerate(zip(sent, masked, strict=False))
+            at = next((i for i, (a, b) in pairs if a != b), min(len(sent), len(masked)))
+            found.append(PrivacyRisk(kind="contact", where=where, excerpt=excerpt_at(sent, at)))
+        if self._defuse(canonical) != canonical:
+            at = max(0, sent.find("{{"))
+            found.append(PrivacyRisk(kind="placeholder", where=where, excerpt=excerpt_at(sent, at)))
+        return found

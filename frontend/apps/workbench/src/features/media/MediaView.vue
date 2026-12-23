@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import { useQuery } from "@tanstack/vue-query";
 import { ElMessage } from "element-plus";
 import { computed } from "vue";
 import { api } from "../../shared/api/client";
+import { useAiStore } from "../../stores/ai";
 import AvailabilityState from "../../shared/components/AvailabilityState.vue";
 import PageSection from "../../shared/components/PageSection.vue";
 import RankList from "../../shared/components/RankList.vue";
@@ -65,6 +67,22 @@ const files = computed(() => {
   ];
 });
 
+const ai = useAiStore();
+const images = useQuery({
+  queryKey: computed(() => ["ai-images", store.activeDatasetId] as const),
+  queryFn: ({ queryKey: [, dataset] }) => api.listAiImages(dataset as string),
+  enabled: computed(() => Boolean(store.activeDatasetId)),
+});
+const told = computed(() => new Map((images.data.value ?? []).map((i) => [i.md5, i])));
+/** Shown here, on this computer, and without a caption so far. */
+const untold = computed(() =>
+  (emotes.value?.pack.top_stickers ?? [])
+    .map((s) => told.value.get(s.md5.toLowerCase()))
+    .filter((i) => i && i.has_local && !i.caption)
+    .map((i) => i!.md5)
+    .slice(0, 60),
+);
+
 async function clearThumbnails(): Promise<void> {
   try {
     const res = await api.clearThumbnailCache();
@@ -89,11 +107,23 @@ async function clearThumbnails(): Promise<void> {
 
     <template v-if="emotes">
       <PageSection title="最常用的贴纸" note="同一张图合并计算。本地没有图片的仍然保留名次。">
+        <template v-if="untold.length" #actions>
+          <el-button
+            :loading="ai.starting || ai.isWriting('image')"
+            @click="ai.generate({ kind: 'image', targets: untold })"
+          >
+            让 AI 看图写说明（{{ untold.length }} 张）
+          </el-button>
+        </template>
         <ol v-if="emotes.pack.top_stickers.length" class="wall">
           <li v-for="s in emotes.pack.top_stickers" :key="s.md5">
             <StickerImage :md5="s.md5" :alt="`第 ${s.rank} 名的贴纸`" :size="128" />
             <span><strong>{{ s.rank }}</strong> {{ formatNumber(s.count) }} 次</span>
             <span class="note">{{ s.unique_users }} 人用过</span>
+            <template v-if="told.get(s.md5.toLowerCase())?.caption">
+              <span class="tag">{{ told.get(s.md5.toLowerCase())?.meme_tag }}</span>
+              <span class="note">{{ told.get(s.md5.toLowerCase())?.caption }}</span>
+            </template>
           </li>
         </ol>
         <p v-else class="note">这个范围内没有贴纸。</p>
@@ -191,6 +221,9 @@ async function clearThumbnails(): Promise<void> {
 }
 .wall .sticker {
   margin-bottom: 6px;
+}
+.tag {
+  margin-top: 4px;
 }
 .emoji {
   font-size: 18px;

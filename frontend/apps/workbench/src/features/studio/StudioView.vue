@@ -24,7 +24,7 @@ const editor = usePlanEditor();
 const {
   themes, plans, pins, selectedPlanId, activePlan, previewBundle, memberOptions,
   previewThemeId, previewViewMode, previewPersonId,
-  draftTitle, draftSubtitle, draftEpilogue, draftModules, draftPersonal, draftShowContents, draftPinnedIds, draftPrivacy,
+  draftTitle, draftSubtitle, draftEpilogue, draftModules, draftPersonal, draftAi, draftShowContents, draftPinnedIds, draftPrivacy,
   loading, busy, refreshing, statusNotice, localError, isFrozen, hasUnsavedChanges,
 } = editor;
 
@@ -175,6 +175,7 @@ async function onMore(command: string): Promise<void> {
           v-model:modules="draftModules"
           v-model:personal="draftPersonal"
           v-model:show-contents="draftShowContents"
+          v-model:ai-content="draftAi"
           :plan="activePlan"
           :bundle="previewBundle"
           :pins="pins"
@@ -183,7 +184,6 @@ async function onMore(command: string): Promise<void> {
           :member="editedMember"
           :ensure-saved="editor.ensureDraftSaved"
           @toggle-pin="editor.togglePinId"
-          @changed="editor.selectPlan($event)"
           @sync="editor.sync()"
           @show="showChapter"
         />

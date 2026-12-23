@@ -490,3 +490,19 @@ def test_local_assets_thumbnail_backfill_security_lru_and_delete_resources(tmp_p
     )
     assert ev_after["qa.local_assets"].result.data["sticker"]["send_hit"] == 0
     assert client.get(f"/api/groups/{gid}/assets/{md5_a}").status_code == 404
+
+
+def test_busy_moments_come_from_the_whole_record() -> None:
+    """A long record is not represented by its first weeks, and edited moments always stay."""
+    from zoneinfo import ZoneInfo
+
+    from app.composite.events import spread_over_months
+
+    day = 86_400_000
+    start = 1_767_225_600_000  # 2026-01-01
+    # January is the loudest month by far; later months have a few quieter peaks.
+    rows = [(start + d * day, 9.0 - d / 100) for d in range(25)]
+    rows += [(start + (40 + 30 * k) * day, 2.0) for k in range(5)]
+    chosen = spread_over_months(rows, ZoneInfo("Asia/Shanghai"), limit=10)
+    assert len(chosen) == 10 and chosen[0] == 0
+    assert set(range(25, 30)) <= set(chosen)

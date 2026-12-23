@@ -5,6 +5,7 @@ import type { ChartOption } from "../../shared/charts/echarts";
 import AvailabilityState from "../../shared/components/AvailabilityState.vue";
 import EChartBox from "../../shared/components/EChartBox.vue";
 import MemberName from "../../shared/components/MemberName.vue";
+import AiNoteCard from "../../shared/ai/AiNoteCard.vue";
 import PageSection from "../../shared/components/PageSection.vue";
 import RankList from "../../shared/components/RankList.vue";
 import StatRow from "../../shared/components/StatRow.vue";
@@ -193,6 +194,14 @@ function openChartDay(params: unknown): void {
         />
       </StatRow>
     </div>
+    <PageSection title="群史">
+      <AiNoteCard
+        kind="overview"
+        target="group"
+        ask="让 AI 写一篇群史"
+        hint="根据“事件与名场面”里 AI 整理过的内容来写，要先整理几个"
+      />
+    </PageSection>
 
     <PageSection title="每天的消息" note="点一根柱子可以看当天的原文，橙色是最热闹的一天。">
       <EChartBox

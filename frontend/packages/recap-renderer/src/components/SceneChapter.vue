@@ -8,12 +8,17 @@ import BehaviorLetterCard from "./BehaviorLetterCard.vue";
 import DailySparkChart from "./DailySparkChart.vue";
 import HeatmapGrid from "./HeatmapGrid.vue";
 import RankList from "./RankList.vue";
+import StoryText from "./StoryText.vue";
 import StickerWall from "./StickerWall.vue";
 import WordFlow from "./WordFlow.vue";
 
 const props = defineProps<{ card: SceneCard }>();
 
 const list = computed(() => listStyle(props.card.id, props.card.picked));
+/** Words the AI could explain, for readers who missed the joke. */
+const glossary = computed(() =>
+  list.value.as === "words" ? (props.card.rankings ?? []).filter((r) => r.note).slice(0, 8) : [],
+);
 const isClosing = computed(() => props.card.kind === "epilogue");
 const guessed = computed(() => props.card.evidenceTier === "algorithmic_inference");
 const segmentYears = computed(() => {
@@ -41,14 +46,15 @@ const segmentYears = computed(() => {
       <p v-if="card.summaryText" class="lead">{{ card.summaryText }}</p>
 
       <blockquote v-if="card.aiCopy" class="aside">
-        <small>手写短评</small>
         <p>{{ card.aiCopy }}</p>
       </blockquote>
       <div v-if="card.aiSections?.length" class="aside" data-tier="ai_interpretation">
-        <small>AI 解读，只依据这一章的数字</small>
+        <small>AI 写的</small>
         <AiSectionList :sections="card.aiSections" compact />
       </div>
       <p v-if="card.note" class="aside">{{ card.note }}</p>
+
+      <StoryText v-if="card.story" :story="card.story" />
 
       <dl v-if="card.kpis?.length" class="facts">
         <div v-for="kpi in card.kpis" :key="kpi.label">
@@ -91,6 +97,10 @@ const segmentYears = computed(() => {
           :items="card.rankings"
           :unit="list.unit"
         />
+        <dl v-if="glossary.length" class="glossary">
+          <div v-for="g in glossary" :key="g.label"><dt>{{ g.label }}</dt><dd>{{ g.note }}</dd></div>
+          <small>解释是 AI 写的</small>
+        </dl>
       </section>
 
       <section v-if="card.risingTerms?.length">
@@ -112,8 +122,10 @@ const segmentYears = computed(() => {
 
       <ul v-if="card.highlights?.length" class="moments">
         <li v-for="(hl, idx) in card.highlights" :key="idx">
-          <small>{{ hl.badge }}</small>
+          <small>{{ hl.badge }}{{ hl.ai ? "，AI 整理" : "" }}</small>
           <h3>{{ hl.title }}</h3>
+          <p v-if="hl.text" class="moments__text">{{ hl.text }}</p>
+          <p v-if="hl.quip" class="moments__quip">{{ hl.quip }}</p>
           <p>{{ hl.summary }}</p>
           <figure v-for="(q, qi) in hl.quotes ?? []" :key="qi">
             <blockquote>{{ q.text }}</blockquote>
@@ -247,6 +259,34 @@ const segmentYears = computed(() => {
 .moments p {
   margin: 0;
   color: var(--muted);
+}
+.moments .moments__text {
+  margin: 4px 0 6px;
+  color: inherit;
+}
+.moments .moments__quip {
+  margin-bottom: 6px;
+  color: var(--accent-secondary);
+}
+.glossary {
+  display: grid;
+  gap: 6px;
+  margin: 18px 0 0;
+}
+.glossary div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+}
+.glossary dt {
+  font-weight: 600;
+}
+.glossary dd {
+  margin: 0;
+}
+.glossary small {
+  color: var(--muted);
+  font-size: 13px;
 }
 .moments figure {
   margin: 12px 0 0;

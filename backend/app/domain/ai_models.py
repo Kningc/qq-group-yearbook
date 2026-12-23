@@ -3,39 +3,40 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.domain.enums import EvidenceTier
 
-AI_TASK_VERSION = "5.0.6"
-# Older drafts recorded every candidate message as evidence, also those that were never sent.
-MIN_EVIDENCE_VERSION = (5, 0, 2)
+AI_TASK_VERSION = "6.0.0"
 MIN_PERSON_MESSAGES = 30
 
 
 class AiSlot(StrEnum):
-    """Independently configurable model slots."""
+    """The two models. Values are the names earlier versions stored them under."""
 
-    MICROCOPY = "microcopy"
-    MAP = "map"
-    REDUCE = "reduce"
-    ONDEMAND = "ondemand"
-    VLM = "vlm"
+    TEXT = "ondemand"
+    VISION = "vlm"
 
 
-class AiMode(StrEnum):
-    MICROCOPY = "microcopy"
-    MAPREDUCE = "mapreduce"
-    ONDEMAND = "ondemand"
-    REGENERATE = "regenerate"
-    VLM = "vlm"
+class AiKind(StrEnum):
+    """What the AI writes. Everything but images and reports becomes a note on a page."""
+
+    MOMENT = "moment"
+    PAIR = "pair"
+    MEMBER = "member"
+    COMPARE = "compare"
+    OVERVIEW = "overview"
+    TERM = "term"
+    IMAGE = "image"
+    REPORT = "report"
 
 
-class ConfirmMode(StrEnum):
-    STRICT = "strict"
-    PREAUTHORIZED = "preauthorized"
+class AiTone(StrEnum):
+    ROAST = "roast"
+    WARM = "warm"
+    PLAIN = "plain"
 
 
 class AiBatchStatus(StrEnum):
@@ -47,6 +48,8 @@ class AiBatchStatus(StrEnum):
 
 
 class SectionKind(StrEnum):
+    """Kinds of copy stored inside a report. All but the last two come from older versions."""
+
     MICROCOPY = "microcopy"
     CLOSING = "closing"
     KEYWORD = "keyword"
@@ -61,46 +64,29 @@ class SectionKind(StrEnum):
     THEATRE = "theatre"
 
 
-CREATIVE_KINDS = frozenset({SectionKind.AWARD, SectionKind.THEATRE})
-
-
-class SectionStatus(StrEnum):
-    PASSED = "passed"
-    BLOCKED = "blocked"
-    UNKNOWN = "unknown"
-
-
-class ReviewDecision(StrEnum):
-    PENDING = "pending"
-    APPROVED = "approved"
-    REJECTED = "rejected"
-
-
 class AiSettings(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     enabled: bool = False
-    max_budget_tokens: int = 60_000
-    default_confirm_mode: ConfirmMode = ConfirmMode.STRICT
+    max_budget_tokens: int = 300_000
+    tone: AiTone = AiTone.ROAST
 
 
 class AiSlotConfig(BaseModel):
-    """One model slot. The API key itself never lives here, only whether one is stored."""
+    """One model. The API key itself never lives here, only whether one is stored."""
 
     model_config = ConfigDict(frozen=True)
 
     slot: AiSlot
     base_url: str = ""
     model: str = ""
-    timeout_s: float = 60.0
+    timeout_s: float = 180.0
     concurrency: int = 2
-    max_input_tokens: int = 8_000
-    max_output_tokens: int = 2_000
-    temperature: float | None = 0.6
+    max_input_tokens: int = 16_000
+    max_output_tokens: int = 8_000
+    temperature: float | None = None
     json_mode: bool = True
     token_param: str = "max_tokens"
-    input_price: float = 0.0  # per million tokens, display only
-    output_price: float = 0.0
     has_api_key: bool = False
     key_mask: str = ""
 
@@ -109,8 +95,31 @@ class AiSlotConfig(BaseModel):
         return bool(self.base_url and self.model)
 
 
+class AiGrant(BaseModel):
+    """The user's standing permission for one group: where masked chat may go, and how much."""
+
+    model_config = ConfigDict(frozen=True)
+
+    group_id: str
+    #: Slot name -> (service address, model). A slot that is missing may not be used.
+    endpoints: dict[str, tuple[str, str]]
+    max_tokens: int
+    created_at_ms: int = 0
+
+
+class PrivacyRisk(BaseModel):
+    """Something in a request that masking did not remove. The user decides whether it goes out."""
+
+    model_config = ConfigDict(frozen=True)
+
+    kind: Literal["contact", "account", "placeholder", "invisible"]
+    # Task-local message id, or empty for text that belongs to no message.
+    where: str = ""
+    excerpt: str
+
+
 class AiRequest(BaseModel):
-    """Everything about one outbound call that the user confirms (never the API key)."""
+    """Everything about one outbound call (never the API key)."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -123,6 +132,8 @@ class AiRequest(BaseModel):
     source_fingerprint: str = ""
     # Task-local id -> message id of exactly the messages in this request. Local, never sent.
     evidence: dict[str, str] = Field(default_factory=dict)
+    # Local as well. Content with risks is never covered by the grant alone.
+    risks: tuple[PrivacyRisk, ...] = ()
 
 
 class AiCompletion(BaseModel):
@@ -133,15 +144,9 @@ class AiCompletion(BaseModel):
     output_tokens: int
 
 
-class AiIssue(BaseModel):
-    model_config = ConfigDict(frozen=True)
-
-    code: str
-    message: str
-    blocking: bool = True
-
-
 class AiQuote(BaseModel):
+    """Words a member really said, checked against the message."""
+
     model_config = ConfigDict(frozen=True)
 
     msg_id: str
@@ -157,8 +162,47 @@ class TheatreLine(BaseModel):
     text: str
 
 
+class AiNoteVersion(BaseModel):
+    """The words of a note. Members appear as `{{member:key}}`, so renames and hiding apply."""
+
+    model_config = ConfigDict(frozen=True)
+
+    title: str = ""
+    text: str = ""
+    quip: str = ""
+    quotes: tuple[AiQuote, ...] = ()
+    #: Moments: 1 (routine) to 5 (still talked about a year later).
+    score: int | None = None
+    #: Words: False for ones too ordinary to be worth a place.
+    keep: bool = True
+    #: Reports: the proposal itself, see `Reader.report`.
+    data: dict[str, Any] = Field(default_factory=dict)
+    edited: bool = False
+
+
+class AiNote(BaseModel):
+    """What the AI wrote about one thing on a page."""
+
+    model_config = ConfigDict(frozen=True)
+
+    group_id: str
+    kind: AiKind
+    target_id: str
+    current: AiNoteVersion
+    #: The wording before the last rewrite or edit, so that one step can be taken back.
+    previous: AiNoteVersion | None = None
+    #: The user prefers the page as it is without AI.
+    hidden: bool = False
+    #: Imports and window the wording may draw on; smaller datasets do not show it.
+    import_ids: tuple[str, ...] = ()
+    window: tuple[int | None, int | None] = (None, None)
+    read_messages: int = 0
+    model: str = ""
+    updated_at_ms: int = 0
+
+
 class AiSection(BaseModel):
-    """One independently verified, reviewable, and publishable paragraph."""
+    """One piece of copy inside a report: an award, a scene, or text of an older version."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -167,82 +211,37 @@ class AiSection(BaseModel):
     slot: str = "narrative"
     title: str = ""
     text: str = ""
-    evidence_tier: EvidenceTier = EvidenceTier.AI_INTERPRETATION
+    evidence_tier: EvidenceTier = EvidenceTier.AI_CREATIVE
     evidence_ids: tuple[str, ...] = ()
     evidence_labels: tuple[str, ...] = ()
     quotes: tuple[AiQuote, ...] = ()
     subject_member_key: str | None = None
     lines: tuple[TheatreLine, ...] = ()
-    inference: tuple[str, ...] = ()
-    status: SectionStatus = SectionStatus.BLOCKED
     requires_human_review: bool = False
-    review: ReviewDecision = ReviewDecision.PENDING
-    issues: tuple[AiIssue, ...] = ()
     edited: bool = False
-
-    @property
-    def publishable(self) -> bool:
-        if self.status != SectionStatus.PASSED or self.review == ReviewDecision.REJECTED:
-            return False
-        return not self.requires_human_review or self.review == ReviewDecision.APPROVED
-
-
-class AiArtifact(BaseModel):
-    """One immutable-by-content version of generated copy; versions share a lineage."""
-
-    model_config = ConfigDict(frozen=True)
-
-    artifact_id: str
-    lineage_id: str
-    version: int
-    group_id: str
-    dataset_id: str
-    job_id: str | None = None
-    mode: AiMode
-    label: str
-    scope: dict[str, Any] = Field(default_factory=dict)
-    sections: tuple[AiSection, ...] = ()
-    coverage: dict[str, Any] = Field(default_factory=dict)
-    stats: dict[str, dict[str, str]] = Field(default_factory=dict)
-    authorized_msg_ids: tuple[str, ...] = ()
-    vlm_cache_version: int | None = None
-    task_version: str = AI_TASK_VERSION
-    origin: str = "generated"  # generated | edited | regenerated
-    created_at_ms: int = 0
-
-
-def has_reliable_evidence(task_version: str) -> bool:
-    """False for drafts whose list of sent messages cannot be trusted; they must be regenerated."""
-    parts = task_version.split(".")
-    return all(p.isdigit() for p in parts) and tuple(map(int, parts)) >= MIN_EVIDENCE_VERSION
 
 
 class AiRun(BaseModel):
-    """Job-level context: pseudonym table, evidence aliases, budget, and source fingerprint."""
+    """Job-level context: member codes, budget, and the fingerprint of everything behind it."""
 
     model_config = ConfigDict(frozen=True)
 
     job_id: str
     group_id: str
     dataset_id: str
-    mode: AiMode
+    mode: AiKind
     label: str
-    confirm_mode: ConfirmMode
     options: dict[str, Any] = Field(default_factory=dict)
     scope: dict[str, Any] = Field(default_factory=dict)
     source_fingerprint: str
     max_budget: int
     spent_tokens: int = 0
-    preauth_hash: str | None = None
-    preauth_confirmed: bool = False
-    grant_endpoints: dict[str, tuple[str, str]] = Field(default_factory=dict)
     context: dict[str, Any] = Field(default_factory=dict)
-    artifact_id: str | None = None
     created_at_ms: int = 0
 
 
 class AiBatch(BaseModel):
-    """One outbound request with its own preview hash and retry state."""
+    """One outbound request with its own state. `info` says what it is about."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -260,9 +259,8 @@ class AiBatch(BaseModel):
     confirmed: bool = False
     attempts: int = 0
     used_tokens: int = 0
-    result: dict[str, Any] | None = None
     error_code: str | None = None
-    coverage: dict[str, Any] = Field(default_factory=dict)
+    info: dict[str, Any] = Field(default_factory=dict)
     updated_at_ms: int = 0
 
 

@@ -29,7 +29,7 @@ from app.domain.recap_models import (
     StoredSnapshotRecord,
 )
 
-RECAP_ALGORITHM_VERSION = "5.2.0"
+RECAP_ALGORITHM_VERSION = "5.4.0"
 
 # Stickers and emojis kept per member, so that the user has something to choose from.
 PERSONAL_CANDIDATES = 18

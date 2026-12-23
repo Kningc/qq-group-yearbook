@@ -109,7 +109,7 @@ def verify_preview_hash(req: PreviewBindingRequest, confirmed_hash: str | None) 
     expected = compute_preview_hash(req)
     if not confirmed_hash or confirmed_hash != expected:
         raise UnverifiedAiDispatchError(
-            "AI outbound dispatch rejected: preview_hash missing or mismatched",
+            "内容或设置和确认时不一样，没有发送。请重新查看后再确认",
             details={"expected_prefix": expected[:12]},
         )
     return expected

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
+import AiNoteCard from "../../shared/ai/AiNoteCard.vue";
 import MemberName from "../../shared/components/MemberName.vue";
 import PageSection from "../../shared/components/PageSection.vue";
 import { useMembers } from "../../shared/composables/useMembers";
@@ -55,6 +56,13 @@ function openMessages(): void {
       <el-button @click="openMessages">看发言原文</el-button>
     </template>
     <MemberName v-if="who.is_bot_confirmed" :member="who" class="note" />
+    <AiNoteCard
+      v-if="!who.is_bot_confirmed && person.valid_message_count >= 30"
+      kind="member"
+      :target="person.member_key"
+      ask="让 AI 写一段小传"
+      hint="约 1 万 token"
+    />
 
     <dl class="facts">
       <div v-for="[name, value] in facts" :key="name">

@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 from app.domain.contracts import ShareSafeBundle
+from app.domain.entities import Dataset
+from app.domain.enums import SnapshotStatus
 from app.domain.errors import NotFoundError
 from app.domain.recap_models import RecapPlan, StoredSnapshotRecord
+from app.recap.ai_words import shown_payload
 from app.recap.choices import CardChoices, group_choices, personal_choices
 from app.recap.pools import personal_page_members
 from app.recap.privacy_guard import LivePrivacyContext, build_live_privacy_context
@@ -14,8 +18,12 @@ from app.recap.redactor import ShareRedactorImpl
 from app.recap.theme_registry import DEFAULT_THEME_REGISTRY
 from app.services.studio_snapshot_builder import StudioMemberOption, StudioPreviewResult
 from app.storage.repos.assets import SqliteAssetRepository
+from app.storage.repos.datasets import SqliteDatasetRepository
 from app.storage.repos.members import SqliteMemberRepository
 from app.storage.repos.recap import SqliteRecapRepository
+
+#: AI words of a dataset's pages, by kind and target.
+ReportNotes = Callable[[Dataset], dict[str, dict[str, Any]]]
 
 
 class StudioBundleBuilder:
@@ -27,10 +35,14 @@ class StudioBundleBuilder:
         member_repo: SqliteMemberRepository,
         asset_repo: SqliteAssetRepository,
         recap_repo: SqliteRecapRepository,
+        dataset_repo: SqliteDatasetRepository,
+        ai_notes: ReportNotes,
     ) -> None:
         self._member_repo = member_repo
         self._asset_repo = asset_repo
         self._recap_repo = recap_repo
+        self._dataset_repo = dataset_repo
+        self._ai_notes = ai_notes
         self._redactor = ShareRedactorImpl()
 
     def snapshot_of(self, plan: RecapPlan) -> StoredSnapshotRecord:
@@ -39,7 +51,12 @@ class StudioBundleBuilder:
         snap = self._recap_repo.get_snapshot(plan.snapshot_id)
         if snap is None:
             raise NotFoundError(f"Snapshot not found: {plan.snapshot_id}")
-        return snap
+        if plan.status == SnapshotStatus.FROZEN or plan.dataset_id is None:
+            return snap
+        # A draft always shows the words the pages show now; freezing stores them.
+        ds = self._dataset_repo.get_dataset(plan.dataset_id)
+        notes = self._ai_notes(ds) if ds is not None else {}
+        return snap.model_copy(update={"payload": {**snap.payload, "ai_notes": notes}})
 
     def build(
         self,
@@ -89,7 +106,7 @@ class StudioBundleBuilder:
 
     def choices(self, plan: RecapPlan, member_key: str | None = None) -> list[CardChoices]:
         """Candidates for the whole group, or for one member's page."""
-        payload = self.snapshot_of(plan).payload
+        payload = shown_payload(plan, self.snapshot_of(plan).payload)
         ctx = self._privacy(plan, payload)
         if member_key is None:
             return group_choices(plan, payload, ctx)

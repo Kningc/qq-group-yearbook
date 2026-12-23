@@ -70,7 +70,7 @@ const ps = computed(() => props.bundle.posterSummary ?? {});
         <p v-if="person.topPartner" class="poster-partner">聊得最多的是{{ person.topPartner }}</p>
 
         <div v-if="person.aiLines && person.aiLines.length" class="poster-ai">
-          <small>AI 解读，不是统计结果</small>
+          <small>AI 写的，不是统计结果</small>
           <p v-for="(line, idx) in person.aiLines" :key="`ai-${idx}`">{{ line }}</p>
         </div>
 
@@ -122,7 +122,7 @@ const ps = computed(() => props.bundle.posterSummary ?? {});
         </div>
 
         <div v-if="ps.aiLines && ps.aiLines.length" class="poster-ai">
-          <small>AI 解读，不是统计结果</small>
+          <small>AI 写的，不是统计结果</small>
           <p v-for="(line, idx) in ps.aiLines" :key="`ai-${idx}`">{{ line }}</p>
         </div>
 

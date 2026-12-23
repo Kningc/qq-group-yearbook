@@ -255,7 +255,7 @@ def build_fresh_snapshot_payload(
                     "unique_speakers": e.unique_speakers,
                     "thread_count": e.parallel_thread_count,
                 }
-                for e in ev_view.events[:12]
+                for e in ev_view.events
             ],
         },
         "highlights": {
@@ -264,13 +264,17 @@ def build_fresh_snapshot_payload(
                 {
                     "candidate_id": c.candidate_id,
                     "title": c.title,
+                    "time_label": datetime.fromtimestamp(c.start_ts_ms / 1000.0, tz=tz).strftime(
+                        "%Y-%m-%d %H:%M"
+                    ),
+                    "message_count": c.message_count,
                     "summary": (
                         f"{c.message_count} 条消息 · {c.unique_users} 人参与 · "
                         f"{' / '.join(c.trigger_reasons[:3])}"
                     ),
                     "score": c.score,
                 }
-                for c in hl_view.candidates[:12]
+                for c in hl_view.candidates
             ],
         },
     }

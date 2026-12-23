@@ -184,7 +184,7 @@ def draw_ai_card(
         return y
     draw.rounded_rectangle((x, y, x + width, y + height), radius=18, fill=pal.surface_alt)
     draw.rectangle((x, y + 18, x + 6, y + height - 18), fill=pal.accent_secondary)
-    draw.text((x + 28, y + 16), "AI 解读，不是统计结果", fill=pal.accent_secondary, font=f_meta)
+    draw.text((x + 28, y + 16), "AI 写的，不是统计结果", fill=pal.accent_secondary, font=f_meta)
     for i, line in enumerate(wrapped):
         draw.text((x + 28, y + 46 + i * 32), line, fill=pal.ink, font=f_body)
     return y + height + 22

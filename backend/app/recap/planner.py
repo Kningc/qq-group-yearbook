@@ -7,11 +7,13 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Unpack
 
+from app.domain.ai_models import AiSection, SectionKind
 from app.domain.enums import AvailabilityStatus, SnapshotStatus
 from app.domain.errors import DomainError, FrozenPlanError
 from app.domain.ids import DatasetId, GroupId, PlanId, SnapshotId
 from app.domain.recap_models import (
     PlanChanges,
+    RecapAiContent,
     RecapModuleConfig,
     RecapPlan,
     RecapPrivacyOptions,
@@ -237,6 +239,21 @@ def create_default_plan(
     )
 
 
+def _merged_ai(old: RecapAiContent, new: RecapAiContent) -> RecapAiContent:
+    """The user's list of AI pieces. Known ones keep their quotes and sources."""
+    known = {s.section_id: s for s in old.sections}
+    sections: list[AiSection] = []
+    for s in new.sections:
+        kept = known.get(s.section_id)
+        if kept is not None:
+            words = {"title": s.title, "text": s.text}
+            changed = (s.title, s.text) != (kept.title, kept.text)
+            sections.append(kept.model_copy(update={**words, "edited": kept.edited or changed}))
+        elif s.kind in {SectionKind.AWARD, SectionKind.THEATRE}:
+            sections.append(s)
+    return new.model_copy(update={"sections": tuple(sections)})
+
+
 def apply_plan_updates(
     plan: RecapPlan, *, now_ms: int, **changes: Unpack[PlanChanges]
 ) -> RecapPlan:
@@ -329,6 +346,11 @@ def apply_plan_updates(
             "modules": next_modules,
             "pinned_ids": next_pinned_ids,
             "personal": changes.get("personal") or plan.personal,
+            "ai_content": (
+                _merged_ai(plan.ai_content, ai)
+                if (ai := changes.get("ai_content"))
+                else plan.ai_content
+            ),
             "show_contents": plan.show_contents if show_contents is None else show_contents,
             "privacy_options": changes.get("privacy_options") or plan.privacy_options,
             "version_pins": next_pins,

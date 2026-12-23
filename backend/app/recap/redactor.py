@@ -12,6 +12,7 @@ from app.domain.metrics import MetricResult
 from app.domain.privacy import PrivacyPolicy
 from app.domain.recap_models import RecapPlan, StoredSnapshotRecord
 from app.recap.ai_sections import attach_personal_ai, poster_ai_lines, redact_ai_sections
+from app.recap.ai_words import shown_payload, story_lines, words_for
 from app.recap.blocks import group_blocks, is_blank, personal_blocks
 from app.recap.choices import removed_content_flags
 from app.recap.group_cards import build_group_card
@@ -19,6 +20,7 @@ from app.recap.media_embedder import embed_controlled_stickers
 from app.recap.personal_builder import build_personal_bundles
 from app.recap.planner import classify_period_adaptation
 from app.recap.pools import (
+    ai_filtered,
     group_stickers,
     personal_page_members,
     personal_stickers,
@@ -70,7 +72,7 @@ class ShareRedactorImpl:
         source_imports_removed: bool = False,
     ) -> tuple[ShareSafeBundle, dict[str, str]]:
         """Build a full dual-perspective ShareSafeBundle with live privacy priority override."""
-        payload = snapshot.payload
+        payload = shown_payload(plan, snapshot.payload)
         metrics = payload.get("metrics") or {}
         priv_opts = plan.privacy_options
         privacy_ctx = build_live_privacy_context(
@@ -156,7 +158,9 @@ class ShareRedactorImpl:
                 continue
             blocks = group_blocks(plan.modules, mod.id)
             subtitle = mod.subtitle
-            if blocks.picked_ids() and subtitle == MODULE_COPY.get(mod.id, ("", ""))[1]:
+            if (
+                blocks.picked_ids() or ai_filtered(payload, mod.id)
+            ) and subtitle == MODULE_COPY.get(mod.id, ("", ""))[1]:
                 subtitle = PICKED_SUBTITLES.get(mod.id, subtitle)
             r_title, ft = resolve_member_placeholders(
                 mod.title, privacy_ctx, field_label=f"模块标题({mod.id})"
@@ -201,7 +205,6 @@ class ShareRedactorImpl:
             payload,
             privacy_ctx,
             ai_review_flags,
-            frozen=plan.status == SnapshotStatus.FROZEN,
         )
         for card in cards:
             card["aiSections"] = [s for s in ai_all if s["slot"] == card["id"]]
@@ -248,7 +251,10 @@ class ShareRedactorImpl:
             selected_pins=selected_pins,
             period_badge=adaptation.period_badge,
         )
-        poster_summary["aiLines"] = poster_ai_lines(ai_all)
+        story = next((c["story"] for c in cards if c.get("story")), None)
+        poster_summary["aiLines"] = poster_ai_lines(ai_all) or story_lines(story)
+        for person in personal_bundles:
+            person["aiLines"] = person["aiLines"] or story_lines(person.get("intro"))
 
         bundle = ShareSafeBundle(
             schema_version="2.0.0",
@@ -381,15 +387,19 @@ class ShareRedactorImpl:
                             "text": sanitize_share_text(q_raw, privacy_ctx),
                         }
                     )
-            redacted.append(
-                {
-                    "pinId": str(p.get("pin_id", "")),
-                    "sourceType": str(p.get("source_type", "highlight")),
-                    "title": sanitize_share_text(raw_t, privacy_ctx),
-                    "summary": sanitize_share_text(raw_s, privacy_ctx),
-                    "quotes": quotes_out,
-                }
-            )
+            item: dict[str, Any] = {
+                "pinId": str(p.get("pin_id", "")),
+                "sourceType": str(p.get("source_type", "highlight")),
+                "title": sanitize_share_text(raw_t, privacy_ctx),
+                "summary": sanitize_share_text(raw_s, privacy_ctx),
+                "quotes": quotes_out,
+            }
+            # A saved moment carries the words the events page shows for the same span.
+            span = f"{p.get('start_ts_ms')}_{p.get('end_ts_ms')}"
+            told = words_for(payload, privacy_ctx, "moment", span, quotes=allow_quotes)
+            if told is not None:
+                item |= {**told, "quotes": told["quotes"] or quotes_out, "ai": True}
+            redacted.append(item)
         return redacted
 
     def build_scene_bundle(

@@ -77,17 +77,20 @@ export type AiSlotDto = components["schemas"]["AiSlotDto"];
 export type AiSlot = components["schemas"]["AiSlot"];
 export type AiSlotPatchRequest = components["schemas"]["AiSlotPatchRequest"];
 export type AiSettingsPatchRequest = components["schemas"]["AiSettingsPatchRequest"];
-export type AiPreviewRequest = components["schemas"]["AiPreviewRequest"];
+export type AiGrantDto = components["schemas"]["AiGrantDto"];
+export type AiGrantRequest = components["schemas"]["AiGrantRequest"];
+export type AiGenerateRequest = components["schemas"]["AiGenerateRequest"];
+export type AiKind = components["schemas"]["AiKind"];
+export type AiTone = components["schemas"]["AiTone"];
 export type AiJobResponse = components["schemas"]["AiJobResponse"];
 export type AiBatchDto = components["schemas"]["AiBatchDto"];
-export type AiBatchDetailResponse = components["schemas"]["AiBatchDetailResponse"];
-export type AiRunRequest = components["schemas"]["AiRunRequest"];
-export type AiArtifactDto = components["schemas"]["AiArtifactDto"];
-export type AiArtifactDetailResponse = components["schemas"]["AiArtifactDetailResponse"];
-export type AiSectionDto = components["schemas"]["AiSectionDto"];
-export type AiSectionEditDto = components["schemas"]["AiSectionEditDto"];
-export type PlanAiAttachResponse = components["schemas"]["PlanAiAttachResponse"];
-export type PlanAiPatchRequest = components["schemas"]["PlanAiPatchRequest"];
+export type AiPrivacyRiskDto = components["schemas"]["AiPrivacyRiskDto"];
+export type AiRequestResponse = components["schemas"]["AiRequestResponse"];
+export type AiNoteDto = components["schemas"]["AiNoteDto"];
+export type AiNotePatchRequest = components["schemas"]["AiNotePatchRequest"];
+export type AiUsageDto = components["schemas"]["AiUsageDto"];
+export type PlanAiContentDto = components["schemas"]["PlanAiContentDto"];
+export type PlanAiSectionDto = components["schemas"]["PlanAiSectionDto"];
 export type VlmCandidateDto = components["schemas"]["VlmCandidateDto"];
 
 export interface MetricsQueryParams {
@@ -114,6 +117,46 @@ export interface SearchQueryParams {
   offset?: number;
 }
 
+const FIELD_NAMES: Record<string, string> = {
+  max_input_tokens: "单批输入上限",
+  max_output_tokens: "输出上限",
+  max_budget_tokens: "单个任务的 token 上限",
+  timeout_s: "超时",
+  concurrency: "同时写几份",
+  temperature: "温度",
+  input_price: "输入单价",
+  output_price: "输出单价",
+  base_url: "服务地址",
+  model: "模型名称",
+  api_key: "密钥",
+  title: "标题",
+  text: "正文",
+};
+interface RejectedField {
+  type?: string;
+  loc?: (string | number)[];
+  limits?: Record<string, number>;
+}
+
+/** Say which field the API refused and what it allows, instead of a bare status code. */
+function rejectedFields(detail: unknown): string | undefined {
+  if (!Array.isArray(detail) || !detail.length) return undefined;
+  const texts = (detail as RejectedField[]).map(({ type = "", loc = [], limits = {} }) => {
+    const field = String(loc.filter((part) => typeof part === "string").at(-1) ?? "");
+    const name = FIELD_NAMES[field] ?? field;
+    const { le, lt, ge, gt, max_length: longest } = limits;
+    if (le !== undefined) return `${name}最多 ${le}`;
+    if (ge !== undefined) return `${name}最少 ${ge}`;
+    if (lt !== undefined) return `${name}要小于 ${lt}`;
+    if (gt !== undefined) return `${name}要大于 ${gt}`;
+    if (longest !== undefined) return `${name}太长，最多 ${longest} 项或字`;
+    if (type === "missing") return `没有填${name}`;
+    if (/^(int|float)_/.test(type)) return `${name}要填数字`;
+    return `${name}填得不对`;
+  });
+  return [...new Set(texts)].join("；");
+}
+
 async function readErrorDetail(resp: Response): Promise<string> {
   try {
     const body = (await resp.json()) as {
@@ -121,7 +164,7 @@ async function readErrorDetail(resp: Response): Promise<string> {
       message?: string;
       detail?: unknown;
     };
-    const plain = typeof body.detail === "string" ? body.detail : undefined;
+    const plain = typeof body.detail === "string" ? body.detail : rejectedFields(body.detail);
     return body.error?.message || body.message || plain || `HTTP ${resp.status}`;
   } catch {
     return `HTTP ${resp.status}`;
@@ -603,78 +646,37 @@ export const api = {
     send<AiConfigResponse>("PATCH", "/api/ai/config", body),
   patchAiSlot: (slot: AiSlot, body: AiSlotPatchRequest) =>
     send<AiSlotDto>("PATCH", `/api/ai/config/slots/${slot}`, body),
-  previewAi: (datasetId: string, body: AiPreviewRequest) =>
-    send<AiJobResponse>("POST", `/api/datasets/${encodeURIComponent(datasetId)}/ai/preview`, body),
-  runAi: (datasetId: string, body: AiRunRequest) =>
-    send<AiJobResponse>("POST", `/api/datasets/${encodeURIComponent(datasetId)}/ai/run`, body),
-  listAiJobs: (datasetId: string) =>
-    send<AiJobResponse[]>("GET", `/api/datasets/${encodeURIComponent(datasetId)}/ai/jobs`),
+  getAiGrant: (groupId: string) =>
+    send<AiGrantDto>("GET", `/api/groups/${encodeURIComponent(groupId)}/ai/grant`),
+  giveAiGrant: (groupId: string, body: AiGrantRequest) =>
+    send<AiGrantDto>("PUT", `/api/groups/${encodeURIComponent(groupId)}/ai/grant`, body),
+  withdrawAiGrant: (groupId: string) =>
+    send<AiGrantDto>("DELETE", `/api/groups/${encodeURIComponent(groupId)}/ai/grant`),
+  /** Sends at once when the grant covers it, and nothing at all otherwise. */
+  generateAi: (datasetId: string, body: AiGenerateRequest) =>
+    send<AiJobResponse>("POST", `/api/datasets/${encodeURIComponent(datasetId)}/ai/generate`, body),
+  listOpenAiJobs: (groupId: string) =>
+    send<AiJobResponse[]>("GET", `/api/groups/${encodeURIComponent(groupId)}/ai/jobs`),
+  listAiUsage: (groupId: string) =>
+    send<AiUsageDto[]>("GET", `/api/groups/${encodeURIComponent(groupId)}/ai/usage`),
   getAiJob: (jobId: string) =>
     send<AiJobResponse>("GET", `/api/ai/jobs/${encodeURIComponent(jobId)}`),
-  getAiBatch: (jobId: string, batchId: string) =>
-    send<AiBatchDetailResponse>(
+  getAiRequest: (jobId: string, batchId: string) =>
+    send<AiRequestResponse>(
       "GET",
-      `/api/ai/jobs/${encodeURIComponent(jobId)}/batches/${encodeURIComponent(batchId)}`,
+      `/api/ai/jobs/${encodeURIComponent(jobId)}/requests/${encodeURIComponent(batchId)}`,
     ),
-  retryAiJob: (jobId: string, batchIds?: string[]) =>
-    send<AiJobResponse>("POST", `/api/ai/jobs/${encodeURIComponent(jobId)}/retry`, {
-      batch_ids: batchIds ?? null,
-    }),
-  continueAiJob: (jobId: string) =>
-    send<AiJobResponse>("POST", `/api/ai/jobs/${encodeURIComponent(jobId)}/continue`),
-  listAiArtifacts: (datasetId: string) =>
-    send<AiArtifactDto[]>("GET", `/api/datasets/${encodeURIComponent(datasetId)}/ai/artifacts`),
-  getAiArtifact: (artifactId: string) =>
-    send<AiArtifactDetailResponse>("GET", `/api/ai/artifacts/${encodeURIComponent(artifactId)}`),
-  verifyAiArtifact: (artifactId: string, sections: AiSectionEditDto[]) =>
-    send<AiArtifactDetailResponse>(
-      "POST",
-      `/api/ai/artifacts/${encodeURIComponent(artifactId)}/verify`,
-      { sections },
-    ),
-  reviewAiSection: (
-    artifactId: string,
-    sectionId: string,
-    decision: components["schemas"]["ReviewDecision"],
-  ) =>
-    send<AiArtifactDetailResponse>(
-      "POST",
-      `/api/ai/artifacts/${encodeURIComponent(artifactId)}/review`,
-      { section_id: sectionId, decision },
-    ),
-  regenerateAiSection: (artifactId: string, sectionId: string) =>
-    send<AiJobResponse>(
-      "POST",
-      `/api/ai/artifacts/${encodeURIComponent(artifactId)}/regenerate`,
-      { section_id: sectionId },
-    ),
-  deleteAiArtifact: (artifactId: string) =>
-    send<components["schemas"]["AiDeleteResponse"]>(
+  resumeAiJob: (jobId: string, accepted: { batch_id: string; preview_hash: string }[] = []) =>
+    send<AiJobResponse>("POST", `/api/ai/jobs/${encodeURIComponent(jobId)}/resume`, { accepted }),
+  listAiNotes: (datasetId: string) =>
+    send<AiNoteDto[]>("GET", `/api/datasets/${encodeURIComponent(datasetId)}/ai/notes`),
+  changeAiNote: (datasetId: string, body: AiNotePatchRequest) =>
+    send<AiNoteDto>("PATCH", `/api/datasets/${encodeURIComponent(datasetId)}/ai/notes`, body),
+  clearAiNotes: (groupId: string) =>
+    send<components["schemas"]["AiClearResponse"]>(
       "DELETE",
-      `/api/ai/artifacts/${encodeURIComponent(artifactId)}`,
+      `/api/groups/${encodeURIComponent(groupId)}/ai/notes`,
     ),
-  attachPlanAi: (planId: string, artifactId: string, sectionIds?: string[]) =>
-    send<PlanAiAttachResponse>("POST", `/api/plans/${encodeURIComponent(planId)}/ai`, {
-      artifact_id: artifactId,
-      section_ids: sectionIds ?? null,
-    }),
-  patchPlanAi: (planId: string, body: PlanAiPatchRequest) =>
-    send<RecapPlanDto>("PATCH", `/api/plans/${encodeURIComponent(planId)}/ai`, body),
-  listVlmCandidates: (groupId: string, datasetId: string) =>
-    send<VlmCandidateDto[]>(
-      "GET",
-      `/api/groups/${encodeURIComponent(groupId)}/vlm/candidates${toQueryString({ dataset_id: datasetId })}`,
-    ),
-  previewVlm: (groupId: string, datasetId: string, md5s: string[]) =>
-    send<AiJobResponse>("POST", `/api/groups/${encodeURIComponent(groupId)}/vlm/preview`, {
-      dataset_id: datasetId,
-      md5s,
-    }),
-  runVlm: (groupId: string, body: AiRunRequest) =>
-    send<AiJobResponse>("POST", `/api/groups/${encodeURIComponent(groupId)}/vlm/run`, body),
-  clearVlmCache: (groupId: string) =>
-    send<components["schemas"]["VlmCacheClearResponse"]>(
-      "DELETE",
-      `/api/groups/${encodeURIComponent(groupId)}/vlm/cache`,
-    ),
+  listAiImages: (datasetId: string) =>
+    send<VlmCandidateDto[]>("GET", `/api/datasets/${encodeURIComponent(datasetId)}/ai/images`),
 };

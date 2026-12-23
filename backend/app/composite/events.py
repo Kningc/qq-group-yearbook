@@ -12,7 +12,9 @@ from collections import Counter, defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from itertools import zip_longest
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from app.domain.entities import CanonicalMessage
 from app.domain.enums import AvailabilityStatus
@@ -61,6 +63,25 @@ class EventReplayResult:
     availability: AvailabilityStatus
     events: list[DetectedEvent]
     diagnostic_reason: str | None = None
+
+
+def spread_over_months(
+    items: Sequence[tuple[int, float]], tz: ZoneInfo, *, limit: int
+) -> list[int]:
+    """Indexes of `(start_ts_ms, heat)` rows, best first, months taking turns.
+
+    The hottest one of every month comes before the second one of any month, so a long record is
+    never represented by its busiest season alone.
+    """
+    by_month: dict[str, list[int]] = defaultdict(list)
+    for i, (ts, _heat) in enumerate(items):
+        by_month[datetime.fromtimestamp(ts / 1000.0, tz=tz).strftime("%Y-%m")].append(i)
+    ranked = [sorted(ids, key=lambda i: (-items[i][1], items[i][0])) for ids in by_month.values()]
+    out: list[int] = []
+    for turn in zip_longest(*ranked):
+        found = [i for i in turn if i is not None]
+        out.extend(sorted(found, key=lambda i: (-items[i][1], items[i][0])))
+    return out[:limit]
 
 
 def _build_event_from_slice(
@@ -219,10 +240,9 @@ def detect_replay_events(
             )
 
     span_records: list[dict[str, Any]] = []
-    for sp in merged_spans[:max_events]:
+    for sp in merged_spans:
         s_idx, e_idx = int(sp["start_idx"]), int(sp["end_idx"])
         s_ts, e_ts = valid_messages[s_idx].ts_ms, valid_messages[e_idx].ts_ms
-        dt_label = datetime.fromtimestamp(s_ts / 1000.0, tz=tz).strftime("%m-%d %H:%M")
         span_records.append(
             {
                 "event_id": f"evt_{s_ts}_{e_ts}",
@@ -232,10 +252,16 @@ def detect_replay_events(
                 "end_ts": e_ts,
                 "peak_z": float(sp["peak_z"]),
                 "title": "",
-                "dt_label": dt_label,
                 "edited": False,
             }
         )
+    # Whatever the user edited stays, however quiet it was compared with the rest.
+    touched = {ov.target_key for ov in overrides}
+    touched |= {str(ov.payload.get("other_event_id") or "") for ov in overrides}
+    kept = {i for i, r in enumerate(span_records) if r["event_id"] in touched}
+    heat = [(int(r["start_ts"]), float(r["peak_z"])) for r in span_records]
+    kept |= set(spread_over_months(heat, tz, limit=max_events))
+    span_records = [r for i, r in enumerate(span_records) if i in kept]
 
     # Apply persisted user overrides in chronological order (rename / split / merge)
     for ov in overrides:
@@ -362,5 +388,6 @@ def detect_replay_events(
             )
         )
 
-    events.sort(key=lambda e: (-e.peak_z_score, -e.message_count, e.start_ts_ms, e.event_id))
-    return EventReplayResult(availability=AvailabilityStatus.OK, events=events)
+    heat = [(e.start_ts_ms, e.peak_z_score) for e in events]
+    ordered = [events[i] for i in spread_over_months(heat, tz, limit=len(events))]
+    return EventReplayResult(availability=AvailabilityStatus.OK, events=ordered)

@@ -156,20 +156,30 @@ class OpenAiGateway:
         try:
             data = httpx.Response(200, content=raw).json()
             choice = data["choices"][0]
-            text = choice["message"]["content"]
-        except (ValueError, KeyError, IndexError, TypeError):
+            text = choice["message"].get("content")
+        except (ValueError, KeyError, IndexError, TypeError, AttributeError):
             raise invalid from None
-        if not isinstance(text, str):
-            raise invalid
-        if choice.get("finish_reason") == "length":
-            raise AiDispatchError(
-                "模型输出被截断，请调高输出上限后重试", details={"category": "OUTPUT_TRUNCATED"}
-            )
         usage = data.get("usage") if isinstance(data.get("usage"), dict) else {}
 
-        def _count(name: str, fallback: int) -> int:
-            value = usage.get(name)
+        def _count(name: str, fallback: int, counts: Mapping[str, Any] = usage) -> int:
+            value = counts.get(name)
             return value if isinstance(value, int) and value >= 0 else fallback
+
+        # Checked before the text: a model cut off while thinking has written none.
+        if choice.get("finish_reason") == "length":
+            written = _count("completion_tokens", 0)
+            nested = usage.get("completion_tokens_details")
+            thought = _count("reasoning_tokens", 0, nested) if isinstance(nested, dict) else 0
+            mostly_thought = thought * 2 > written > 0
+            raise AiDispatchError(
+                "模型输出被截断，请调高输出上限后重试",
+                details={
+                    "category": "THINKING_USED_OUTPUT" if mostly_thought else "OUTPUT_TRUNCATED",
+                    "used_tokens": _count("prompt_tokens", 0) + written if written else 0,
+                },
+            )
+        if not isinstance(text, str):
+            raise invalid
 
         estimate = estimate_request_tokens(request.body, len(request.asset_hashes))
         return AiCompletion(

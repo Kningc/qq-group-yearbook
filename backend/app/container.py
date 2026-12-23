@@ -15,14 +15,13 @@ from app.jobs.runner import JobRunner
 from app.measure import domains as _measure_domains  # noqa: F401
 from app.measure.dag import MeasureEngine
 from app.measure.registry import DEFAULT_REGISTRY
-from app.services.ai_artifact_service import AiArtifactService
 from app.services.ai_config_service import AiConfigService
+from app.services.ai_grant_service import AiGrantService
 from app.services.ai_material import AiMaterialLoader
-from app.services.ai_ondemand_preview import OndemandPreviewBuilder
-from app.services.ai_preview_service import AiPreviewService
-from app.services.ai_run_factory import AiRunFactory
+from app.services.ai_note_service import AiNoteService
+from app.services.ai_report_material import ReportMaterial
+from app.services.ai_requests import AiRequestBuilder
 from app.services.ai_run_service import AiRunService
-from app.services.ai_verification import ArtifactVerifier
 from app.services.compare_service import CompareService
 from app.services.conflict_audit_service import ConflictAuditService
 from app.services.events_media_service import EventsMediaService
@@ -33,18 +32,15 @@ from app.services.lexicon_memory_service import LexiconMemoryService
 from app.services.network_service import NetworkEvolutionService
 from app.services.quote_provenance import QuoteProvenanceAuditor
 from app.services.source_browser_service import SourceBrowserService
-from app.services.studio_ai_service import StudioAiService
 from app.services.studio_service import StudioService
 from app.services.vlm_service import VlmService
 from app.services.workbench_service import WorkbenchService
 from app.storage.cache import SqliteMetricCache
 from app.storage.db import SqliteDatabase
 from app.storage.migrations.runner import run_migrations
-from app.storage.repos.ai_artifacts import (
-    SqliteAiArtifactRepository,
-    SqliteVlmCaptionRepository,
-)
+from app.storage.repos.ai_captions import SqliteVlmCaptionRepository
 from app.storage.repos.ai_config import SqliteAiConfigRepository
+from app.storage.repos.ai_notes import SqliteAiGrantRepository, SqliteAiNoteRepository
 from app.storage.repos.ai_runs import SqliteAiRunRepository
 from app.storage.repos.assets import SqliteAssetRepository
 from app.storage.repos.datasets import SqliteDatasetRepository
@@ -100,11 +96,9 @@ class AppContainer:
     ai_binder: HashPreviewBinder
     ai_gateway: OpenAiGateway
     ai_config_service: AiConfigService
-    ai_preview_service: AiPreviewService
-    ai_ondemand_preview: OndemandPreviewBuilder
+    ai_grant_service: AiGrantService
+    ai_note_service: AiNoteService
     ai_run_service: AiRunService
-    ai_artifact_service: AiArtifactService
-    studio_ai_service: StudioAiService
     vlm_service: VlmService
 
 
@@ -193,17 +187,6 @@ def build_container(
         asset_repo=asset_repo,
         thumbnail_cache=thumbnail_cache,
     )
-    studio_service = StudioService(
-        group_repo=group_repo,
-        member_repo=member_repo,
-        dataset_repo=dataset_repo,
-        asset_repo=asset_repo,
-        pin_repo=pin_repo,
-        recap_repo=recap_repo,
-        workbench_service=workbench_service,
-        network_service=network_service,
-        events_media_service=events_media_service,
-    )
     history_service = HistoryService(
         group_repo=group_repo,
         dataset_repo=dataset_repo,
@@ -227,7 +210,6 @@ def build_container(
 
     ai_run_repo = SqliteAiRunRepository(db)
     ai_run_repo.recover_running()
-    artifact_repo = SqliteAiArtifactRepository(db)
     caption_repo = SqliteVlmCaptionRepository(db)
     ai_config_service = AiConfigService(
         config_repo=SqliteAiConfigRepository(db),
@@ -246,42 +228,51 @@ def build_container(
         dataset_repo=dataset_repo,
         vlm_repo=caption_repo,
         workbench=workbench_service,
-        events=events_media_service,
     )
-    run_factory = AiRunFactory(
-        config=ai_config_service,
-        binder=ai_binder,
-        run_repo=ai_run_repo,
-        job_runner=job_runner,
+    ai_note_service = AiNoteService(
+        repo=SqliteAiNoteRepository(db),
+        captions=caption_repo,
         material=material,
+        members=member_repo,
     )
-    artifact_verifier = ArtifactVerifier(material)
-    studio_ai_service = StudioAiService(
-        recap_repo=recap_repo,
+    studio_service = StudioService(
+        group_repo=group_repo,
+        member_repo=member_repo,
         dataset_repo=dataset_repo,
-        artifact_repo=artifact_repo,
-        verifier=artifact_verifier,
-    )
-    ai_artifact_service = AiArtifactService(
-        repo=artifact_repo,
-        material=material,
-        verifier=artifact_verifier,
-        on_withdrawn=studio_ai_service.withdraw,
-    )
-    ai_ondemand_preview = OndemandPreviewBuilder(
-        config=ai_config_service,
-        factory=run_factory,
-        material=material,
-        network=network_service,
-        compare=compare_service,
+        asset_repo=asset_repo,
+        pin_repo=pin_repo,
+        recap_repo=recap_repo,
+        workbench_service=workbench_service,
+        network_service=network_service,
+        events_media_service=events_media_service,
+        ai_notes=ai_note_service.for_report,
     )
     vlm_service = VlmService(
         config=ai_config_service,
-        factory=run_factory,
         material=material,
         caption_repo=caption_repo,
         asset_repo=asset_repo,
         group_repo=group_repo,
+    )
+    ai_grant_service = AiGrantService(repo=SqliteAiGrantRepository(db), config=ai_config_service)
+    ai_run_service = AiRunService(
+        config=ai_config_service,
+        grants=ai_grant_service,
+        binder=ai_binder,
+        gateway=ai_gateway,
+        builder=AiRequestBuilder(
+            config=ai_config_service,
+            material=material,
+            network=network_service,
+            compare=compare_service,
+            notes=ai_note_service,
+            report=ReportMaterial(studio=studio_service, notes=ai_note_service),
+        ),
+        run_repo=ai_run_repo,
+        job_runner=job_runner,
+        material=material,
+        notes=ai_note_service,
+        vlm=vlm_service,
     )
 
     return AppContainer(
@@ -321,25 +312,8 @@ def build_container(
         ai_binder=ai_binder,
         ai_gateway=ai_gateway,
         ai_config_service=ai_config_service,
-        ai_preview_service=AiPreviewService(
-            config=ai_config_service,
-            factory=run_factory,
-            material=material,
-            ondemand=ai_ondemand_preview,
-        ),
-        ai_ondemand_preview=ai_ondemand_preview,
-        ai_run_service=AiRunService(
-            config=ai_config_service,
-            binder=ai_binder,
-            gateway=ai_gateway,
-            factory=run_factory,
-            run_repo=ai_run_repo,
-            job_runner=job_runner,
-            material=material,
-            artifacts=ai_artifact_service,
-            vlm=vlm_service,
-        ),
-        ai_artifact_service=ai_artifact_service,
-        studio_ai_service=studio_ai_service,
+        ai_grant_service=ai_grant_service,
+        ai_note_service=ai_note_service,
+        ai_run_service=ai_run_service,
         vlm_service=vlm_service,
     )

@@ -12,7 +12,7 @@ from app.storage.db import SqliteDatabase
 
 
 def purge_ai_for_import(conn: sqlite3.Connection, group_id: str, import_id: str) -> None:
-    """Drop AI jobs and drafts built from an import.
+    """Drop AI jobs, notes, and old drafts built from an import.
 
     Must run before its datasets go: they take `ai_runs` with them, and the job rows would stay.
     """
@@ -21,6 +21,14 @@ def purge_ai_for_import(conn: sqlite3.Connection, group_id: str, import_id: str)
     ).fetchall():
         if import_id in orjson.loads(str(row["import_ids_json"])):
             conn.execute("DELETE FROM ai_artifacts WHERE artifact_id = ?", (row["artifact_id"],))
+    for row in conn.execute(
+        "SELECT kind, target_id, import_ids_json FROM ai_notes WHERE group_id = ?", (group_id,)
+    ).fetchall():
+        if import_id in orjson.loads(str(row["import_ids_json"])):
+            conn.execute(
+                "DELETE FROM ai_notes WHERE group_id = ? AND kind = ? AND target_id = ?",
+                (group_id, row["kind"], row["target_id"]),
+            )
     for row in conn.execute(
         "SELECT job_id, run_zstd FROM ai_runs WHERE group_id = ?", (group_id,)
     ).fetchall():

@@ -50,7 +50,7 @@ def retry_job(
     ai: Annotated[AiServices, Depends(get_ai_services)],
 ) -> JobDto:
     if runner.get(JobId(job_id)).job_type.startswith("ai_"):
-        view, claimed = ai.runs.retry(job_id)
+        view, claimed = ai.runs.resume(job_id, {})
         background_tasks.add_task(ai.runs.execute, job_id, claimed)
         return JobDto.model_validate(view.job.model_dump())
     pending_job, retry_params = service.prepare_retry_job(JobId(job_id))

@@ -8,6 +8,7 @@ from typing import Any
 from app.domain.enums import EvidenceTier
 from app.domain.recap_models import RecapModuleConfig
 from app.recap import pools
+from app.recap.ai_words import words_for
 from app.recap.blocks import Candidate, CardBlocks
 from app.recap.pools import metric_data
 from app.recap.privacy_guard import LivePrivacyContext, resolve_safe_share_name
@@ -31,8 +32,9 @@ def _words_lead(blocks: CardBlocks, pool: list[Candidate]) -> str:
     kept = blocks.preferred("words", pool)
     if not kept:
         return ""
-    if kept[0] is pool[0]:
-        return f"被提到最多的是「{pool[0].label}」，有 {pool[0].count:,} 条消息说到它。"
+    top = max(pool, key=lambda c: c.count)
+    if kept[0] is top:
+        return f"被提到最多的是「{top.label}」，有 {top.count:,} 条消息说到它。"
     return f"群里常提到{quoted_terms(c.label for c in kept[:3])}。"
 
 
@@ -61,7 +63,7 @@ def build_group_card(
         "aiCopy": ai_copy,
         "availability": mod.availability.value,
         "evidenceTier": EvidenceTier.RECORDED_FACT.value,
-        "picked": blocks.picked_ids(),
+        "picked": sorted({*blocks.picked_ids(), *pools.ai_filtered(payload, mod.id)}),
     }
 
     def lead(text: str) -> str:
@@ -76,6 +78,9 @@ def build_group_card(
         return {
             **base,
             "kind": "overview",
+            "story": (
+                words_for(payload, privacy_ctx, "overview", "group") if blocks.on("story") else None
+            ),
             "summaryText": lead(
                 f"{ov.get('span_calendar_days', 0)} 天里，"
                 f"有 {ov.get('active_days', 0)} 天群里有人说话。"
@@ -240,15 +245,10 @@ def build_group_card(
 
     if mod.id == "events-highlights":
         saved = [
-            {
-                "badge": "收藏",
-                "title": p["title"],
-                "summary": p["summary"],
-                "quotes": p["quotes"],
-            }
+            {"badge": "收藏", **{k: v for k, v in p.items() if k not in {"pinId", "sourceType"}}}
             for p in selected_pins
         ]
-        moment_pool = pools.moments(payload, privacy_ctx)
+        moment_pool = pools.moments(payload, privacy_ctx, allow_quotes=allow_selected_quotes)
         busy = blocks.rows("moments", moment_pool)
         if not blocks.picked("moments"):
             busy = busy[: max(0, MAX_HIGHLIGHTS - len(saved))]

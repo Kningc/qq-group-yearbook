@@ -13,6 +13,7 @@ const max = computed(() => Math.max(1, ...props.items.map((i) => i.value)));
       <span class="who">
         <strong>{{ item.label }}</strong>
         <small v-if="item.extra">{{ item.extra }}</small>
+        <span v-if="item.note" class="about">{{ item.note }}</span>
       </span>
       <span class="count">{{ item.value.toLocaleString() }}<small v-if="unit">{{ unit }}</small></span>
       <span class="bar" aria-hidden="true"><i :style="{ width: `${(item.value / max) * 100}%` }" /></span>
@@ -52,6 +53,10 @@ const max = computed(() => Math.max(1, ...props.items.map((i) => i.value)));
 }
 .who small {
   display: inline-block;
+}
+.about {
+  display: block;
+  font-size: 15px;
 }
 .count small {
   margin-left: 3px;

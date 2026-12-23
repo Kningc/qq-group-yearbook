@@ -7,11 +7,10 @@ import uuid
 from collections.abc import Sequence
 from typing import Any, Unpack
 
-from app.domain.ai_models import AI_TASK_VERSION
 from app.domain.contracts import ShareSafeBundle
 from app.domain.entities import Dataset, Group
 from app.domain.enums import ImportStatus, SnapshotStatus
-from app.domain.errors import AiContentError, DomainError, FrozenPlanError, NotFoundError
+from app.domain.errors import DomainError, FrozenPlanError, NotFoundError
 from app.domain.ids import DatasetId, GroupId, PlanId, SnapshotId
 from app.domain.recap_models import (
     PlanChanges,
@@ -42,7 +41,7 @@ from app.recap.theme_registry import DEFAULT_THEME_REGISTRY
 from app.recap.wording import refresh_default_copy
 from app.services.events_media_service import EventsMediaService
 from app.services.network_service import NetworkEvolutionService
-from app.services.studio_bundle_builder import StudioBundleBuilder
+from app.services.studio_bundle_builder import ReportNotes, StudioBundleBuilder
 from app.services.studio_snapshot_builder import (
     StudioPreviewResult,
     build_fresh_snapshot_payload,
@@ -80,6 +79,7 @@ class StudioService:
         workbench_service: WorkbenchService,
         network_service: NetworkEvolutionService,
         events_media_service: EventsMediaService,
+        ai_notes: ReportNotes,
     ) -> None:
         self._group_repo = group_repo
         self._dataset_repo = dataset_repo
@@ -89,7 +89,11 @@ class StudioService:
         self._network = network_service
         self._events = events_media_service
         self._bundles = StudioBundleBuilder(
-            member_repo=member_repo, asset_repo=asset_repo, recap_repo=recap_repo
+            member_repo=member_repo,
+            asset_repo=asset_repo,
+            recap_repo=recap_repo,
+            dataset_repo=dataset_repo,
+            ai_notes=ai_notes,
         )
 
     def list_themes(self) -> list[ThemeManifest]:
@@ -259,10 +263,8 @@ class StudioService:
             payload, adaptation, pinned_count=len(plan.pinned_ids)
         )
         merged_modules = merge_synced_modules(plan.modules, fresh_modules)
-        # AI copy quotes the scope it was made from; it cannot follow the report to another one.
-        pinned_scope = plan.version_pins.filter_preset.get("interaction_scope", "all")
-        same = pinned_scope == plan.privacy_options.interaction_scope
-        same = same and plan_matches_dataset_scope(plan, ds)
+        # Copy written about one set of messages cannot follow the report to another one.
+        same = plan_matches_dataset_scope(plan, ds)
         ai_content = plan.ai_content if same else RecapAiContent()
         ai_ver = compute_ai_artifact_version(merged_modules, ai_content)
 
@@ -303,8 +305,6 @@ class StudioService:
         plan = self.get_plan(plan_id, dataset_id=dataset_id)
         if plan.status == SnapshotStatus.FROZEN:
             raise FrozenPlanError("该回顾报告已处于冻结状态")
-        if any(s.verified_version != AI_TASK_VERSION for s in plan.ai_content.sections):
-            raise AiContentError("草稿里有按旧规则核验的 AI 文案，请重新放入或移出后再冻结")
 
         # Ensure snapshot & filter_preset match current interaction_scope before freezing
         pinned_scope = str(plan.version_pins.filter_preset.get("interaction_scope", "all"))
@@ -314,9 +314,7 @@ class StudioService:
         old_snap_id = plan.snapshot_id
         if old_snap_id is None:
             raise DomainError("Plan has no associated snapshot to freeze")
-        snap = self._recap_repo.get_snapshot(old_snap_id)
-        if snap is None:
-            raise NotFoundError(f"Snapshot not found: {old_snap_id}")
+        snap = self._bundles.snapshot_of(plan)
 
         frozen_plan, frozen_snap = freeze_plan_and_snapshot(plan, snap, now_ms=_now_ms())
         self._recap_repo.save_snapshot(frozen_snap)

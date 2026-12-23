@@ -5,9 +5,9 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from app.domain.ai_models import AI_TASK_VERSION, SectionKind
+from app.domain.ai_models import AiSection, SectionKind
 from app.domain.ai_stats import build_stat_table, resolve_stat_placeholders
-from app.domain.recap_models import AttachedAiSection, RecapAiContent
+from app.domain.recap_models import RecapAiContent
 from app.recap.privacy_guard import (
     LivePrivacyContext,
     resolve_member_placeholders,
@@ -18,7 +18,7 @@ from app.recap.privacy_guard import (
 MAX_POSTER_LINES = 2
 
 
-def _visible(section: AttachedAiSection, content: RecapAiContent) -> bool:
+def _visible(section: AiSection, content: RecapAiContent) -> bool:
     if section.kind == SectionKind.AWARD:
         return content.show_awards
     if section.kind == SectionKind.THEATRE:
@@ -31,8 +31,6 @@ def redact_ai_sections(
     payload: Mapping[str, Any],
     ctx: LivePrivacyContext,
     review_flags: list[str],
-    *,
-    frozen: bool,
 ) -> list[dict[str, Any]]:
     """Resolve names and numbers of every displayed section; drop those about hidden members."""
     if not content.sections:
@@ -42,10 +40,7 @@ def redact_ai_sections(
     out: list[dict[str, Any]] = []
 
     for s in content.sections:
-        if not _visible(s, content) or not s.publishable:
-            continue
-        if not frozen and s.verified_version != AI_TASK_VERSION:
-            review_flags.append("草稿里有按旧规则核验的 AI 文案，已暂时撤下，请重新放入或重新生成")
+        if not _visible(s, content):
             continue
         if s.subject_member_key in ctx.hidden_keys:
             review_flags.append("一段以已隐藏成员为主角的 AI 文案已撤下，请人工复核")
@@ -86,8 +81,6 @@ def redact_ai_sections(
             ),
             "evidenceCount": len(s.evidence_ids),
             "evidenceLabels": list(s.evidence_labels[:4]),
-            "coverageRatio": s.coverage_ratio,
-            "coverageNote": s.coverage_note,
             "reviewed": s.requires_human_review,
             "edited": s.edited,
         }

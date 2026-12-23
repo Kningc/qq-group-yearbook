@@ -91,24 +91,16 @@ class RecapPrivacyOptions(BaseModel):
     interaction_scope: InteractionScope = InteractionScope.ALL
 
 
-class AttachedAiSection(AiSection):
-    """Self-contained copy of a verified section; a report never points back to a draft."""
-
-    artifact_id: str
-    lineage_id: str
-    artifact_version: int = 1
-    coverage_ratio: float | None = None
-    coverage_note: str = ""
-    # Rules this copy passed when it was attached; drafts must use the current ones.
-    verified_version: str = ""
-
-
 class RecapAiContent(BaseModel):
-    """AI copy attached to one report plus its three independent display switches."""
+    """AI copy that belongs to one report, and its independent display switches."""
 
     model_config = ConfigDict(frozen=True)
 
-    sections: tuple[AttachedAiSection, ...] = ()
+    #: Awards, the fictional scene, and copy attached by older versions.
+    sections: tuple[AiSection, ...] = ()
+    #: Titles, stories, and comments taken over from the pages.
+    show_page_words: bool = True
+    #: Copy attached by older versions. Their switch says nothing about the words of the pages.
     show_interpretation: bool = True
     show_awards: bool = True
     show_theatre: bool = True
@@ -155,6 +147,7 @@ class PlanChanges(TypedDict, total=False):
     show_contents: bool | None
     pinned_ids: Sequence[str] | None
     privacy_options: RecapPrivacyOptions | None
+    ai_content: RecapAiContent | None
 
 
 class StoredSnapshotRecord(BaseModel):

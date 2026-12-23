@@ -59,7 +59,7 @@ def _group_pools(payload: Mapping[str, Any], ctx: LivePrivacyContext, plan: Reca
         ("emotes-stickers", "stickers"): pools.group_stickers(payload),
         ("emotes-stickers", "emojis"): pools.group_emojis(payload),
         ("social-network", "pairs"): pools.pairs(payload, ctx),
-        ("events-highlights", "moments"): pools.moments(payload, ctx),
+        ("events-highlights", "moments"): pools.moments(payload, ctx, allow_quotes=allow_quotes),
         ("group-records", "revivals"): pools.revivals(payload, ctx),
     }
 

@@ -47,174 +47,11 @@
         "title": "AffectedPlanDto",
         "type": "object"
       },
-      "AiArtifactDetailResponse": {
-        "properties": {
-          "artifact": {
-            "$ref": "#/components/schemas/AiArtifactDto"
-          },
-          "versions": {
-            "items": {
-              "$ref": "#/components/schemas/AiArtifactVersionDto"
-            },
-            "title": "Versions",
-            "type": "array"
-          }
-        },
-        "required": [
-          "artifact",
-          "versions"
-        ],
-        "title": "AiArtifactDetailResponse",
-        "type": "object"
-      },
-      "AiArtifactDto": {
-        "properties": {
-          "artifact_id": {
-            "title": "Artifact Id",
-            "type": "string"
-          },
-          "captions_stale": {
-            "title": "Captions Stale",
-            "type": "boolean"
-          },
-          "coverage": {
-            "additionalProperties": true,
-            "title": "Coverage",
-            "type": "object"
-          },
-          "created_at_ms": {
-            "title": "Created At Ms",
-            "type": "integer"
-          },
-          "dataset_id": {
-            "title": "Dataset Id",
-            "type": "string"
-          },
-          "in_scope": {
-            "title": "In Scope",
-            "type": "boolean"
-          },
-          "is_latest": {
-            "title": "Is Latest",
-            "type": "boolean"
-          },
-          "job_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Job Id"
-          },
-          "label": {
-            "title": "Label",
-            "type": "string"
-          },
-          "lineage_id": {
-            "title": "Lineage Id",
-            "type": "string"
-          },
-          "mode": {
-            "$ref": "#/components/schemas/AiMode"
-          },
-          "needs_regeneration": {
-            "title": "Needs Regeneration",
-            "type": "boolean"
-          },
-          "origin": {
-            "title": "Origin",
-            "type": "string"
-          },
-          "sections": {
-            "items": {
-              "$ref": "#/components/schemas/AiSectionDto"
-            },
-            "title": "Sections",
-            "type": "array"
-          },
-          "stats": {
-            "additionalProperties": {
-              "additionalProperties": {
-                "type": "string"
-              },
-              "type": "object"
-            },
-            "title": "Stats",
-            "type": "object"
-          },
-          "version": {
-            "title": "Version",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "artifact_id",
-          "lineage_id",
-          "version",
-          "is_latest",
-          "dataset_id",
-          "job_id",
-          "mode",
-          "label",
-          "origin",
-          "in_scope",
-          "captions_stale",
-          "needs_regeneration",
-          "coverage",
-          "stats",
-          "sections",
-          "created_at_ms"
-        ],
-        "title": "AiArtifactDto",
-        "type": "object"
-      },
-      "AiArtifactVersionDto": {
-        "properties": {
-          "artifact_id": {
-            "title": "Artifact Id",
-            "type": "string"
-          },
-          "created_at_ms": {
-            "title": "Created At Ms",
-            "type": "integer"
-          },
-          "origin": {
-            "title": "Origin",
-            "type": "string"
-          },
-          "version": {
-            "title": "Version",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "artifact_id",
-          "version",
-          "origin",
-          "created_at_ms"
-        ],
-        "title": "AiArtifactVersionDto",
-        "type": "object"
-      },
-      "AiBatchConfirmationDto": {
+      "AiAcceptDto": {
         "properties": {
           "batch_id": {
             "title": "Batch Id",
             "type": "string"
-          },
-          "image_hash": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Image Hash"
           },
           "preview_hash": {
             "title": "Preview Hash",
@@ -225,57 +62,14 @@
           "batch_id",
           "preview_hash"
         ],
-        "title": "AiBatchConfirmationDto",
-        "type": "object"
-      },
-      "AiBatchDetailResponse": {
-        "description": "The request body exactly as it will be sent, plus the exact image bytes.",
-        "properties": {
-          "batch": {
-            "$ref": "#/components/schemas/AiBatchDto"
-          },
-          "images": {
-            "items": {
-              "$ref": "#/components/schemas/AiPreviewImageDto"
-            },
-            "title": "Images",
-            "type": "array"
-          },
-          "request_body": {
-            "additionalProperties": true,
-            "title": "Request Body",
-            "type": "object"
-          }
-        },
-        "required": [
-          "batch",
-          "request_body"
-        ],
-        "title": "AiBatchDetailResponse",
+        "title": "AiAcceptDto",
         "type": "object"
       },
       "AiBatchDto": {
         "properties": {
-          "attempts": {
-            "title": "Attempts",
-            "type": "integer"
-          },
-          "base_url": {
-            "title": "Base Url",
-            "type": "string"
-          },
           "batch_id": {
             "title": "Batch Id",
             "type": "string"
-          },
-          "confirmed": {
-            "title": "Confirmed",
-            "type": "boolean"
-          },
-          "coverage": {
-            "additionalProperties": true,
-            "title": "Coverage",
-            "type": "object"
           },
           "error_code": {
             "anyOf": [
@@ -288,51 +82,31 @@
             ],
             "title": "Error Code"
           },
-          "est_cost": {
-            "title": "Est Cost",
-            "type": "number"
-          },
           "est_input_tokens": {
             "title": "Est Input Tokens",
             "type": "integer"
           },
-          "image_hash": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Image Hash"
-          },
           "label": {
             "title": "Label",
-            "type": "string"
-          },
-          "max_output_tokens": {
-            "title": "Max Output Tokens",
-            "type": "integer"
-          },
-          "model": {
-            "title": "Model",
-            "type": "string"
-          },
-          "phase": {
-            "title": "Phase",
             "type": "string"
           },
           "preview_hash": {
             "title": "Preview Hash",
             "type": "string"
           },
-          "seq": {
-            "title": "Seq",
-            "type": "integer"
+          "risks": {
+            "items": {
+              "$ref": "#/components/schemas/AiPrivacyRiskDto"
+            },
+            "title": "Risks",
+            "type": "array"
           },
           "status": {
             "$ref": "#/components/schemas/AiBatchStatus"
+          },
+          "target": {
+            "title": "Target",
+            "type": "string"
           },
           "used_tokens": {
             "title": "Used Tokens",
@@ -341,22 +115,13 @@
         },
         "required": [
           "batch_id",
-          "phase",
-          "seq",
           "label",
+          "target",
           "status",
-          "confirmed",
           "preview_hash",
-          "image_hash",
-          "model",
-          "base_url",
           "est_input_tokens",
-          "max_output_tokens",
-          "est_cost",
           "used_tokens",
-          "attempts",
-          "error_code",
-          "coverage"
+          "error_code"
         ],
         "title": "AiBatchDto",
         "type": "object"
@@ -372,11 +137,21 @@
         "title": "AiBatchStatus",
         "type": "string"
       },
+      "AiClearResponse": {
+        "properties": {
+          "removed": {
+            "title": "Removed",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "removed"
+        ],
+        "title": "AiClearResponse",
+        "type": "object"
+      },
       "AiConfigResponse": {
         "properties": {
-          "default_confirm_mode": {
-            "$ref": "#/components/schemas/ConfirmMode"
-          },
           "enabled": {
             "title": "Enabled",
             "type": "boolean"
@@ -391,32 +166,21 @@
             },
             "title": "Slots",
             "type": "array"
+          },
+          "tone": {
+            "$ref": "#/components/schemas/AiTone"
           }
         },
         "required": [
           "enabled",
           "max_budget_tokens",
-          "default_confirm_mode",
+          "tone",
           "slots"
         ],
         "title": "AiConfigResponse",
         "type": "object"
       },
-      "AiDeleteResponse": {
-        "properties": {
-          "deleted_versions": {
-            "title": "Deleted Versions",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "deleted_versions"
-        ],
-        "title": "AiDeleteResponse",
-        "type": "object"
-      },
-      "AiGrantStepDto": {
-        "description": "One phase a single authorization would allow, exactly as bound by its hash.",
+      "AiEndpointDto": {
         "properties": {
           "base_url": {
             "title": "Base Url",
@@ -426,80 +190,151 @@
             "title": "Model",
             "type": "string"
           },
-          "phase": {
-            "title": "Phase",
-            "type": "string"
+          "slot": {
+            "$ref": "#/components/schemas/AiSlot"
           }
         },
         "required": [
-          "phase",
+          "slot",
           "base_url",
           "model"
         ],
-        "title": "AiGrantStepDto",
+        "title": "AiEndpointDto",
         "type": "object"
       },
-      "AiIssueDto": {
+      "AiGenerateRequest": {
+        "additionalProperties": false,
         "properties": {
-          "blocking": {
-            "title": "Blocking",
+          "awards": {
+            "default": false,
+            "title": "Awards",
             "type": "boolean"
           },
-          "code": {
-            "title": "Code",
+          "kind": {
+            "$ref": "#/components/schemas/AiKind"
+          },
+          "targets": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 200,
+            "title": "Targets",
+            "type": "array"
+          },
+          "theatre": {
+            "default": false,
+            "title": "Theatre",
+            "type": "boolean"
+          },
+          "theatre_world": {
+            "default": "",
+            "maxLength": 300,
+            "title": "Theatre World",
             "type": "string"
           },
-          "message": {
-            "title": "Message",
-            "type": "string"
+          "tone": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AiTone"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
-          "code",
-          "message",
-          "blocking"
+          "kind"
         ],
-        "title": "AiIssueDto",
+        "title": "AiGenerateRequest",
+        "type": "object"
+      },
+      "AiGrantDto": {
+        "description": "What the user allowed for one group, and whether it still covers today's settings.",
+        "properties": {
+          "created_at_ms": {
+            "default": 0,
+            "title": "Created At Ms",
+            "type": "integer"
+          },
+          "endpoints": {
+            "items": {
+              "$ref": "#/components/schemas/AiEndpointDto"
+            },
+            "title": "Endpoints",
+            "type": "array"
+          },
+          "granted": {
+            "title": "Granted",
+            "type": "boolean"
+          },
+          "image_problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Problem"
+          },
+          "max_tokens": {
+            "default": 0,
+            "title": "Max Tokens",
+            "type": "integer"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Problem"
+          }
+        },
+        "required": [
+          "granted"
+        ],
+        "title": "AiGrantDto",
+        "type": "object"
+      },
+      "AiGrantRequest": {
+        "additionalProperties": false,
+        "description": "Exactly what the dialog showed; refused when the settings say something else by now.",
+        "properties": {
+          "endpoints": {
+            "items": {
+              "$ref": "#/components/schemas/AiEndpointDto"
+            },
+            "maxItems": 2,
+            "minItems": 1,
+            "title": "Endpoints",
+            "type": "array"
+          },
+          "max_tokens": {
+            "title": "Max Tokens",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "endpoints",
+          "max_tokens"
+        ],
+        "title": "AiGrantRequest",
         "type": "object"
       },
       "AiJobResponse": {
         "properties": {
-          "artifact_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Artifact Id"
-          },
-          "awaiting_phase": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Awaiting Phase"
-          },
           "batches": {
             "items": {
               "$ref": "#/components/schemas/AiBatchDto"
             },
             "title": "Batches",
             "type": "array"
-          },
-          "confirm_mode": {
-            "$ref": "#/components/schemas/ConfirmMode"
-          },
-          "coverage": {
-            "additionalProperties": true,
-            "title": "Coverage",
-            "type": "object"
           },
           "created_at_ms": {
             "title": "Created At Ms",
@@ -509,27 +344,12 @@
             "title": "Dataset Id",
             "type": "string"
           },
-          "error_detail": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Error Detail"
-          },
-          "grant": {
-            "items": {
-              "$ref": "#/components/schemas/AiGrantStepDto"
-            },
-            "title": "Grant",
-            "type": "array"
-          },
           "job_id": {
             "title": "Job Id",
             "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/AiKind"
           },
           "label": {
             "title": "Label",
@@ -538,24 +358,6 @@
           "max_budget_tokens": {
             "title": "Max Budget Tokens",
             "type": "integer"
-          },
-          "mode": {
-            "$ref": "#/components/schemas/AiMode"
-          },
-          "preauth_confirmed": {
-            "title": "Preauth Confirmed",
-            "type": "boolean"
-          },
-          "preauth_hash": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Preauth Hash"
           },
           "progress": {
             "title": "Progress",
@@ -572,508 +374,89 @@
         "required": [
           "job_id",
           "dataset_id",
-          "mode",
+          "kind",
           "label",
           "status",
           "progress",
-          "error_detail",
-          "confirm_mode",
-          "preauth_hash",
-          "preauth_confirmed",
-          "grant",
-          "awaiting_phase",
           "max_budget_tokens",
           "spent_tokens",
-          "coverage",
-          "artifact_id",
           "created_at_ms",
           "batches"
         ],
         "title": "AiJobResponse",
         "type": "object"
       },
-      "AiMode": {
+      "AiKind": {
+        "description": "What the AI writes. Everything but images and reports becomes a note on a page.",
         "enum": [
-          "microcopy",
-          "mapreduce",
-          "ondemand",
-          "regenerate",
-          "vlm"
+          "moment",
+          "pair",
+          "member",
+          "compare",
+          "overview",
+          "term",
+          "image",
+          "report"
         ],
-        "title": "AiMode",
+        "title": "AiKind",
         "type": "string"
       },
-      "AiPeriodDto": {
+      "AiNoteDto": {
+        "description": "AI words about one thing, with the names used on this machine.",
         "properties": {
-          "end_date": {
-            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
-            "title": "End Date",
-            "type": "string"
-          },
-          "start_date": {
-            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
-            "title": "Start Date",
-            "type": "string"
-          }
-        },
-        "required": [
-          "start_date",
-          "end_date"
-        ],
-        "title": "AiPeriodDto",
-        "type": "object"
-      },
-      "AiPreviewImageDto": {
-        "properties": {
-          "asset_hash": {
-            "title": "Asset Hash",
-            "type": "string"
-          },
-          "data_uri": {
-            "title": "Data Uri",
-            "type": "string"
-          },
-          "md5": {
-            "title": "Md5",
-            "type": "string"
-          }
-        },
-        "required": [
-          "md5",
-          "asset_hash",
-          "data_uri"
-        ],
-        "title": "AiPreviewImageDto",
-        "type": "object"
-      },
-      "AiPreviewRequest": {
-        "additionalProperties": false,
-        "description": "What to generate. Only the fields of the chosen mode are used.",
-        "properties": {
-          "anchor": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Anchor"
-          },
-          "awards": {
-            "default": false,
-            "title": "Awards",
+          "can_undo": {
+            "title": "Can Undo",
             "type": "boolean"
           },
-          "confirm_mode": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ConfirmMode"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "end_ts_ms": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "End Ts Ms"
-          },
-          "event_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Event Id"
-          },
-          "interaction_scope": {
-            "$ref": "#/components/schemas/InteractionScope",
-            "default": "all"
-          },
-          "max_budget_tokens": {
-            "anyOf": [
-              {
-                "maximum": 5000000.0,
-                "minimum": 1000.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Max Budget Tokens"
-          },
-          "member_a": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Member A"
-          },
-          "member_b": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Member B"
-          },
-          "member_key": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Member Key"
-          },
-          "mode": {
-            "enum": [
-              "microcopy",
-              "mapreduce",
-              "ondemand"
-            ],
-            "title": "Mode",
-            "type": "string"
-          },
-          "modules": {
-            "items": {
-              "type": "string"
-            },
-            "maxItems": 12,
-            "title": "Modules",
-            "type": "array"
-          },
-          "period_a": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/AiPeriodDto"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "period_b": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/AiPeriodDto"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "preset": {
-            "anyOf": [
-              {
-                "enum": [
-                  "halves",
-                  "adjacent_months",
-                  "adjacent_weeks",
-                  "custom"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Preset"
-          },
-          "start_ts_ms": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Start Ts Ms"
-          },
-          "target": {
-            "anyOf": [
-              {
-                "enum": [
-                  "event",
-                  "pair",
-                  "compare"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Target"
-          },
-          "theatre": {
-            "default": false,
-            "title": "Theatre",
-            "type": "boolean"
-          },
-          "theatre_style": {
-            "default": "campus",
-            "enum": [
-              "campus",
-              "fantasy",
-              "mecha"
-            ],
-            "title": "Theatre Style",
-            "type": "string"
-          },
-          "theatre_world": {
-            "default": "",
-            "maxLength": 300,
-            "title": "Theatre World",
-            "type": "string"
-          },
-          "theme_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Theme Id"
-          },
-          "timezone": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Timezone"
-          },
-          "use_captions": {
-            "default": false,
-            "title": "Use Captions",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "mode"
-        ],
-        "title": "AiPreviewRequest",
-        "type": "object"
-      },
-      "AiQuoteDto": {
-        "properties": {
-          "msg_id": {
-            "title": "Msg Id",
-            "type": "string"
-          },
-          "text": {
-            "title": "Text",
-            "type": "string"
-          },
-          "time_label": {
-            "default": "",
-            "title": "Time Label",
-            "type": "string"
-          }
-        },
-        "required": [
-          "msg_id",
-          "text"
-        ],
-        "title": "AiQuoteDto",
-        "type": "object"
-      },
-      "AiRegenerateRequest": {
-        "properties": {
-          "section_id": {
-            "title": "Section Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "section_id"
-        ],
-        "title": "AiRegenerateRequest",
-        "type": "object"
-      },
-      "AiRetryRequest": {
-        "properties": {
-          "batch_ids": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Batch Ids"
-          }
-        },
-        "title": "AiRetryRequest",
-        "type": "object"
-      },
-      "AiReviewRequest": {
-        "properties": {
-          "decision": {
-            "$ref": "#/components/schemas/ReviewDecision"
-          },
-          "section_id": {
-            "title": "Section Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "section_id",
-          "decision"
-        ],
-        "title": "AiReviewRequest",
-        "type": "object"
-      },
-      "AiRunRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "confirmations": {
-            "items": {
-              "$ref": "#/components/schemas/AiBatchConfirmationDto"
-            },
-            "maxItems": 200,
-            "title": "Confirmations",
-            "type": "array"
-          },
-          "job_id": {
-            "title": "Job Id",
-            "type": "string"
-          },
-          "preauth_hash": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Preauth Hash"
-          }
-        },
-        "required": [
-          "job_id"
-        ],
-        "title": "AiRunRequest",
-        "type": "object"
-      },
-      "AiSectionDto": {
-        "properties": {
-          "display": {
+          "data": {
             "additionalProperties": true,
-            "title": "Display",
+            "title": "Data",
             "type": "object"
           },
           "edited": {
             "title": "Edited",
             "type": "boolean"
           },
-          "evidence_ids": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Evidence Ids",
-            "type": "array"
+          "hidden": {
+            "title": "Hidden",
+            "type": "boolean"
           },
-          "evidence_labels": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Evidence Labels",
-            "type": "array"
-          },
-          "evidence_tier": {
-            "$ref": "#/components/schemas/EvidenceTier"
-          },
-          "issues": {
-            "items": {
-              "$ref": "#/components/schemas/AiIssueDto"
-            },
-            "title": "Issues",
-            "type": "array"
+          "keep": {
+            "title": "Keep",
+            "type": "boolean"
           },
           "kind": {
-            "$ref": "#/components/schemas/SectionKind"
+            "$ref": "#/components/schemas/AiKind"
           },
-          "lines": {
-            "items": {
-              "$ref": "#/components/schemas/AiTheatreLineDto"
-            },
-            "title": "Lines",
-            "type": "array"
-          },
-          "publishable": {
-            "title": "Publishable",
-            "type": "boolean"
+          "quip": {
+            "title": "Quip",
+            "type": "string"
           },
           "quotes": {
             "items": {
-              "$ref": "#/components/schemas/AiQuoteDto"
+              "$ref": "#/components/schemas/AiNoteQuoteDto"
             },
             "title": "Quotes",
             "type": "array"
           },
-          "requires_human_review": {
-            "title": "Requires Human Review",
-            "type": "boolean"
+          "read_messages": {
+            "title": "Read Messages",
+            "type": "integer"
           },
-          "review": {
-            "$ref": "#/components/schemas/ReviewDecision"
-          },
-          "section_id": {
-            "title": "Section Id",
-            "type": "string"
-          },
-          "slot": {
-            "title": "Slot",
-            "type": "string"
-          },
-          "status": {
-            "$ref": "#/components/schemas/SectionStatus"
-          },
-          "subject_member_key": {
+          "score": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "integer"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Subject Member Key"
+            "title": "Score"
+          },
+          "target_id": {
+            "title": "Target Id",
+            "type": "string"
           },
           "text": {
             "title": "Text",
@@ -1082,81 +465,74 @@
           "title": {
             "title": "Title",
             "type": "string"
+          },
+          "updated_at_ms": {
+            "title": "Updated At Ms",
+            "type": "integer"
           }
         },
         "required": [
-          "section_id",
           "kind",
-          "slot",
+          "target_id",
           "title",
           "text",
-          "evidence_tier",
-          "evidence_ids",
-          "evidence_labels",
+          "quip",
           "quotes",
-          "lines",
-          "subject_member_key",
-          "status",
-          "requires_human_review",
-          "review",
-          "publishable",
-          "issues",
+          "score",
+          "keep",
+          "data",
+          "hidden",
           "edited",
-          "display"
+          "can_undo",
+          "read_messages",
+          "updated_at_ms"
         ],
-        "title": "AiSectionDto",
+        "title": "AiNoteDto",
         "type": "object"
       },
-      "AiSectionEditDto": {
+      "AiNotePatchRequest": {
         "additionalProperties": false,
         "properties": {
-          "evidence_ids": {
+          "hidden": {
             "anyOf": [
               {
-                "items": {
-                  "type": "string"
-                },
-                "maxItems": 100,
-                "type": "array"
+                "type": "boolean"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Evidence Ids"
+            "title": "Hidden"
           },
-          "lines": {
+          "keep": {
             "anyOf": [
               {
-                "items": {
-                  "$ref": "#/components/schemas/AiTheatreLineDto"
-                },
-                "maxItems": 60,
-                "type": "array"
+                "type": "boolean"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Lines"
+            "title": "Keep"
           },
-          "quotes": {
+          "kind": {
+            "$ref": "#/components/schemas/AiKind"
+          },
+          "quip": {
             "anyOf": [
               {
-                "items": {
-                  "$ref": "#/components/schemas/AiQuoteDto"
-                },
-                "maxItems": 20,
-                "type": "array"
+                "maxLength": 300,
+                "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Quotes"
+            "title": "Quip"
           },
-          "section_id": {
-            "title": "Section Id",
+          "target_id": {
+            "maxLength": 300,
+            "title": "Target Id",
             "type": "string"
           },
           "text": {
@@ -1182,27 +558,156 @@
               }
             ],
             "title": "Title"
+          },
+          "undo": {
+            "default": false,
+            "title": "Undo",
+            "type": "boolean"
           }
         },
         "required": [
-          "section_id"
+          "kind",
+          "target_id"
         ],
-        "title": "AiSectionEditDto",
+        "title": "AiNotePatchRequest",
+        "type": "object"
+      },
+      "AiNoteQuoteDto": {
+        "properties": {
+          "msg_id": {
+            "title": "Msg Id",
+            "type": "string"
+          },
+          "sender": {
+            "title": "Sender",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "time_label": {
+            "title": "Time Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "msg_id",
+          "text",
+          "sender",
+          "time_label"
+        ],
+        "title": "AiNoteQuoteDto",
+        "type": "object"
+      },
+      "AiPrivacyRiskDto": {
+        "properties": {
+          "excerpt": {
+            "title": "Excerpt",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "contact",
+              "account",
+              "placeholder",
+              "invisible"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "where": {
+            "title": "Where",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "where",
+          "excerpt"
+        ],
+        "title": "AiPrivacyRiskDto",
+        "type": "object"
+      },
+      "AiRequestImageDto": {
+        "properties": {
+          "asset_hash": {
+            "title": "Asset Hash",
+            "type": "string"
+          },
+          "data_uri": {
+            "title": "Data Uri",
+            "type": "string"
+          },
+          "md5": {
+            "title": "Md5",
+            "type": "string"
+          }
+        },
+        "required": [
+          "md5",
+          "asset_hash",
+          "data_uri"
+        ],
+        "title": "AiRequestImageDto",
+        "type": "object"
+      },
+      "AiRequestResponse": {
+        "description": "One request exactly as it was or will be sent, plus the exact image bytes.",
+        "properties": {
+          "base_url": {
+            "title": "Base Url",
+            "type": "string"
+          },
+          "body": {
+            "additionalProperties": true,
+            "title": "Body",
+            "type": "object"
+          },
+          "images": {
+            "items": {
+              "$ref": "#/components/schemas/AiRequestImageDto"
+            },
+            "title": "Images",
+            "type": "array"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "base_url",
+          "model",
+          "body"
+        ],
+        "title": "AiRequestResponse",
+        "type": "object"
+      },
+      "AiResumeRequest": {
+        "additionalProperties": false,
+        "description": "Requests the user looked at and sends although masking left something behind.",
+        "properties": {
+          "accepted": {
+            "items": {
+              "$ref": "#/components/schemas/AiAcceptDto"
+            },
+            "maxItems": 200,
+            "title": "Accepted",
+            "type": "array"
+          }
+        },
+        "title": "AiResumeRequest",
         "type": "object"
       },
       "AiSettingsPatchRequest": {
         "additionalProperties": false,
         "properties": {
-          "default_confirm_mode": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ConfirmMode"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "enabled": {
             "anyOf": [
               {
@@ -1226,17 +731,24 @@
               }
             ],
             "title": "Max Budget Tokens"
+          },
+          "tone": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AiTone"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "title": "AiSettingsPatchRequest",
         "type": "object"
       },
       "AiSlot": {
-        "description": "Independently configurable model slots.",
+        "description": "The two models. Values are the names earlier versions stored them under.",
         "enum": [
-          "microcopy",
-          "map",
-          "reduce",
           "ondemand",
           "vlm"
         ],
@@ -1261,10 +773,6 @@
             "title": "Has Api Key",
             "type": "boolean"
           },
-          "input_price": {
-            "title": "Input Price",
-            "type": "number"
-          },
           "json_mode": {
             "title": "Json Mode",
             "type": "boolean"
@@ -1284,10 +792,6 @@
           "model": {
             "title": "Model",
             "type": "string"
-          },
-          "output_price": {
-            "title": "Output Price",
-            "type": "number"
           },
           "slot": {
             "$ref": "#/components/schemas/AiSlot"
@@ -1324,8 +828,6 @@
           "temperature",
           "json_mode",
           "token_param",
-          "input_price",
-          "output_price",
           "has_api_key",
           "key_mask"
         ],
@@ -1379,19 +881,6 @@
             ],
             "title": "Concurrency"
           },
-          "input_price": {
-            "anyOf": [
-              {
-                "maximum": 100000.0,
-                "minimum": 0.0,
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Input Price"
-          },
           "json_mode": {
             "anyOf": [
               {
@@ -1407,7 +896,7 @@
             "anyOf": [
               {
                 "maximum": 200000.0,
-                "minimum": 1500.0,
+                "minimum": 2500.0,
                 "type": "integer"
               },
               {
@@ -1440,19 +929,6 @@
               }
             ],
             "title": "Model"
-          },
-          "output_price": {
-            "anyOf": [
-              {
-                "maximum": 100000.0,
-                "minimum": 0.0,
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Output Price"
           },
           "temperature": {
             "anyOf": [
@@ -1499,36 +975,60 @@
         "title": "AiSlotPatchRequest",
         "type": "object"
       },
-      "AiTheatreLineDto": {
+      "AiTone": {
+        "enum": [
+          "roast",
+          "warm",
+          "plain"
+        ],
+        "title": "AiTone",
+        "type": "string"
+      },
+      "AiUsageDto": {
         "properties": {
-          "speaker": {
-            "title": "Speaker",
+          "created_at_ms": {
+            "title": "Created At Ms",
+            "type": "integer"
+          },
+          "current": {
+            "title": "Current",
+            "type": "boolean"
+          },
+          "job_id": {
+            "title": "Job Id",
             "type": "string"
           },
-          "text": {
-            "title": "Text",
+          "kind": {
+            "title": "Kind",
             "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "sent": {
+            "title": "Sent",
+            "type": "integer"
+          },
+          "spent_tokens": {
+            "title": "Spent Tokens",
+            "type": "integer"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ComputeStatus"
           }
         },
         "required": [
-          "speaker",
-          "text"
+          "job_id",
+          "kind",
+          "label",
+          "status",
+          "sent",
+          "spent_tokens",
+          "created_at_ms",
+          "current"
         ],
-        "title": "AiTheatreLineDto",
-        "type": "object"
-      },
-      "AiVerifyRequest": {
-        "properties": {
-          "sections": {
-            "items": {
-              "$ref": "#/components/schemas/AiSectionEditDto"
-            },
-            "maxItems": 100,
-            "title": "Sections",
-            "type": "array"
-          }
-        },
-        "title": "AiVerifyRequest",
+        "title": "AiUsageDto",
         "type": "object"
       },
       "AvailabilityStatus": {
@@ -1546,6 +1046,11 @@
       },
       "BlockCandidateDto": {
         "properties": {
+          "about": {
+            "default": "",
+            "title": "About",
+            "type": "string"
+          },
           "count": {
             "title": "Count",
             "type": "integer"
@@ -2578,14 +2083,6 @@
         ],
         "title": "ConcentrationDto",
         "type": "object"
-      },
-      "ConfirmMode": {
-        "enum": [
-          "strict",
-          "preauthorized"
-        ],
-        "title": "ConfirmMode",
-        "type": "string"
       },
       "ConflictAuditResponse": {
         "properties": {
@@ -6403,64 +5900,13 @@
         "title": "PinHighlightDto",
         "type": "object"
       },
-      "PlanAiAttachRequest": {
-        "properties": {
-          "artifact_id": {
-            "title": "Artifact Id",
-            "type": "string"
-          },
-          "section_ids": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Section Ids"
-          }
-        },
-        "required": [
-          "artifact_id"
-        ],
-        "title": "PlanAiAttachRequest",
-        "type": "object"
-      },
-      "PlanAiAttachResponse": {
-        "properties": {
-          "attached": {
-            "title": "Attached",
-            "type": "integer"
-          },
-          "plan": {
-            "$ref": "#/components/schemas/RecapPlanDto"
-          },
-          "skipped": {
-            "items": {
-              "$ref": "#/components/schemas/PlanAiSkippedDto"
-            },
-            "title": "Skipped",
-            "type": "array"
-          }
-        },
-        "required": [
-          "plan",
-          "attached",
-          "skipped"
-        ],
-        "title": "PlanAiAttachResponse",
-        "type": "object"
-      },
       "PlanAiContentDto": {
         "properties": {
           "sections": {
             "items": {
               "$ref": "#/components/schemas/PlanAiSectionDto"
             },
+            "maxItems": 200,
             "title": "Sections",
             "type": "array"
           },
@@ -6474,6 +5920,11 @@
             "title": "Show Interpretation",
             "type": "boolean"
           },
+          "show_page_words": {
+            "default": true,
+            "title": "Show Page Words",
+            "type": "boolean"
+          },
           "show_theatre": {
             "default": true,
             "title": "Show Theatre",
@@ -6483,112 +5934,75 @@
         "title": "PlanAiContentDto",
         "type": "object"
       },
-      "PlanAiPatchRequest": {
-        "additionalProperties": false,
+      "PlanAiLineDto": {
         "properties": {
-          "remove_section_ids": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Remove Section Ids",
-            "type": "array"
+          "speaker": {
+            "maxLength": 60,
+            "title": "Speaker",
+            "type": "string"
           },
-          "show_awards": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Show Awards"
-          },
-          "show_interpretation": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Show Interpretation"
-          },
-          "show_theatre": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Show Theatre"
+          "text": {
+            "maxLength": 600,
+            "title": "Text",
+            "type": "string"
           }
         },
-        "title": "PlanAiPatchRequest",
+        "required": [
+          "speaker",
+          "text"
+        ],
+        "title": "PlanAiLineDto",
         "type": "object"
       },
       "PlanAiSectionDto": {
+        "description": "An award, the fictional scene, or a piece attached by an older version.",
         "properties": {
-          "artifact_id": {
-            "title": "Artifact Id",
-            "type": "string"
-          },
-          "artifact_version": {
-            "title": "Artifact Version",
-            "type": "integer"
-          },
           "kind": {
-            "title": "Kind",
-            "type": "string"
+            "$ref": "#/components/schemas/SectionKind"
           },
-          "lineage_id": {
-            "title": "Lineage Id",
-            "type": "string"
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/PlanAiLineDto"
+            },
+            "maxItems": 60,
+            "title": "Lines",
+            "type": "array"
           },
           "section_id": {
+            "maxLength": 60,
+            "minLength": 1,
             "title": "Section Id",
             "type": "string"
           },
-          "slot": {
-            "title": "Slot",
+          "subject_member_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject Member Key"
+          },
+          "text": {
+            "default": "",
+            "maxLength": 4000,
+            "title": "Text",
             "type": "string"
           },
           "title": {
+            "default": "",
+            "maxLength": 200,
             "title": "Title",
             "type": "string"
           }
         },
         "required": [
           "section_id",
-          "lineage_id",
-          "artifact_id",
-          "artifact_version",
-          "kind",
-          "slot",
-          "title"
+          "kind"
         ],
         "title": "PlanAiSectionDto",
-        "type": "object"
-      },
-      "PlanAiSkippedDto": {
-        "properties": {
-          "reason": {
-            "title": "Reason",
-            "type": "string"
-          },
-          "section_id": {
-            "title": "Section Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "section_id",
-          "reason"
-        ],
-        "title": "PlanAiSkippedDto",
         "type": "object"
       },
       "PlanChoicesResponse": {
@@ -7350,6 +6764,16 @@
       },
       "RecapPlanUpdateRequest": {
         "properties": {
+          "ai_content": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlanAiContentDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "epilogue": {
             "anyOf": [
               {
@@ -7557,15 +6981,6 @@
         "title": "RecapVersionPinsDto",
         "type": "object"
       },
-      "ReviewDecision": {
-        "enum": [
-          "pending",
-          "approved",
-          "rejected"
-        ],
-        "title": "ReviewDecision",
-        "type": "string"
-      },
       "SearchTermPlanDto": {
         "properties": {
           "normalized": {
@@ -7590,6 +7005,7 @@
         "type": "object"
       },
       "SectionKind": {
+        "description": "Kinds of copy stored inside a report. All but the last two come from older versions.",
         "enum": [
           "microcopy",
           "closing",
@@ -7605,15 +7021,6 @@
           "theatre"
         ],
         "title": "SectionKind",
-        "type": "string"
-      },
-      "SectionStatus": {
-        "enum": [
-          "passed",
-          "blocked",
-          "unknown"
-        ],
-        "title": "SectionStatus",
         "type": "string"
       },
       "SnapshotStatus": {
@@ -8420,19 +7827,6 @@
         "title": "ValidationError",
         "type": "object"
       },
-      "VlmCacheClearResponse": {
-        "properties": {
-          "removed": {
-            "title": "Removed",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "removed"
-        ],
-        "title": "VlmCacheClearResponse",
-        "type": "object"
-      },
       "VlmCandidateDto": {
         "properties": {
           "caption": {
@@ -8484,88 +7878,6 @@
         ],
         "title": "VlmCandidateDto",
         "type": "object"
-      },
-      "VlmCaptionDto": {
-        "properties": {
-          "caption": {
-            "title": "Caption",
-            "type": "string"
-          },
-          "created_at_ms": {
-            "title": "Created At Ms",
-            "type": "integer"
-          },
-          "md5": {
-            "title": "Md5",
-            "type": "string"
-          },
-          "meme_tag": {
-            "title": "Meme Tag",
-            "type": "string"
-          },
-          "model_id": {
-            "title": "Model Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "md5",
-          "model_id",
-          "caption",
-          "meme_tag",
-          "created_at_ms"
-        ],
-        "title": "VlmCaptionDto",
-        "type": "object"
-      },
-      "VlmCaptionsResponse": {
-        "properties": {
-          "cache_version": {
-            "title": "Cache Version",
-            "type": "integer"
-          },
-          "captions": {
-            "items": {
-              "$ref": "#/components/schemas/VlmCaptionDto"
-            },
-            "title": "Captions",
-            "type": "array"
-          },
-          "group_id": {
-            "title": "Group Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "group_id",
-          "cache_version",
-          "captions"
-        ],
-        "title": "VlmCaptionsResponse",
-        "type": "object"
-      },
-      "VlmPreviewRequest": {
-        "properties": {
-          "dataset_id": {
-            "title": "Dataset Id",
-            "type": "string"
-          },
-          "md5s": {
-            "items": {
-              "type": "string"
-            },
-            "maxItems": 200,
-            "minItems": 1,
-            "title": "Md5S",
-            "type": "array"
-          }
-        },
-        "required": [
-          "dataset_id",
-          "md5s"
-        ],
-        "title": "VlmPreviewRequest",
-        "type": "object"
       }
     }
   },
@@ -8576,245 +7888,6 @@
   },
   "openapi": "3.1.0",
   "paths": {
-    "/api/ai/artifacts/{artifact_id}": {
-      "delete": {
-        "operationId": "delete_ai_artifact_api_ai_artifacts__artifact_id__delete",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "artifact_id",
-            "required": true,
-            "schema": {
-              "title": "Artifact Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AiDeleteResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Delete Ai Artifact",
-        "tags": [
-          "ai"
-        ]
-      },
-      "get": {
-        "operationId": "get_ai_artifact_api_ai_artifacts__artifact_id__get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "artifact_id",
-            "required": true,
-            "schema": {
-              "title": "Artifact Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AiArtifactDetailResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Get Ai Artifact",
-        "tags": [
-          "ai"
-        ]
-      }
-    },
-    "/api/ai/artifacts/{artifact_id}/regenerate": {
-      "post": {
-        "description": "Prepare a rewrite of one section. It still needs its own confirmation.",
-        "operationId": "regenerate_ai_section_api_ai_artifacts__artifact_id__regenerate_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "artifact_id",
-            "required": true,
-            "schema": {
-              "title": "Artifact Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AiRegenerateRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AiJobResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Regenerate Ai Section",
-        "tags": [
-          "ai"
-        ]
-      }
-    },
-    "/api/ai/artifacts/{artifact_id}/review": {
-      "post": {
-        "operationId": "review_ai_section_api_ai_artifacts__artifact_id__review_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "artifact_id",
-            "required": true,
-            "schema": {
-              "title": "Artifact Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AiReviewRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AiArtifactDetailResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Review Ai Section",
-        "tags": [
-          "ai"
-        ]
-      }
-    },
-    "/api/ai/artifacts/{artifact_id}/verify": {
-      "post": {
-        "operationId": "verify_ai_artifact_api_ai_artifacts__artifact_id__verify_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "artifact_id",
-            "required": true,
-            "schema": {
-              "title": "Artifact Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AiVerifyRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AiArtifactDetailResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Verify Ai Artifact",
-        "tags": [
-          "ai"
-        ]
-      }
-    },
     "/api/ai/config": {
       "get": {
         "operationId": "get_ai_config_api_ai_config_get",
@@ -8968,9 +8041,9 @@
         ]
       }
     },
-    "/api/ai/jobs/{job_id}/batches/{batch_id}": {
+    "/api/ai/jobs/{job_id}/requests/{batch_id}": {
       "get": {
-        "operationId": "get_ai_batch_api_ai_jobs__job_id__batches__batch_id__get",
+        "operationId": "get_ai_request_api_ai_jobs__job_id__requests__batch_id__get",
         "parameters": [
           {
             "in": "path",
@@ -8996,7 +8069,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AiBatchDetailResponse"
+                  "$ref": "#/components/schemas/AiRequestResponse"
                 }
               }
             },
@@ -9013,57 +8086,15 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Get Ai Batch",
+        "summary": "Get Ai Request",
         "tags": [
           "ai"
         ]
       }
     },
-    "/api/ai/jobs/{job_id}/continue": {
+    "/api/ai/jobs/{job_id}/resume": {
       "post": {
-        "operationId": "continue_ai_job_api_ai_jobs__job_id__continue_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "job_id",
-            "required": true,
-            "schema": {
-              "title": "Job Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AiJobResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Continue Ai Job",
-        "tags": [
-          "ai"
-        ]
-      }
-    },
-    "/api/ai/jobs/{job_id}/retry": {
-      "post": {
-        "operationId": "retry_ai_job_api_ai_jobs__job_id__retry_post",
+        "operationId": "resume_ai_job_api_ai_jobs__job_id__resume_post",
         "parameters": [
           {
             "in": "path",
@@ -9079,18 +8110,11 @@
           "content": {
             "application/json": {
               "schema": {
-                "anyOf": [
-                  {
-                    "$ref": "#/components/schemas/AiRetryRequest"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Body"
+                "$ref": "#/components/schemas/AiResumeRequest"
               }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "200": {
@@ -9114,7 +8138,7 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Retry Ai Job",
+        "summary": "Resume Ai Job",
         "tags": [
           "ai"
         ]
@@ -9417,101 +8441,10 @@
         ]
       }
     },
-    "/api/datasets/{dataset_id}/ai/artifacts": {
-      "get": {
-        "operationId": "list_ai_artifacts_api_datasets__dataset_id__ai_artifacts_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "dataset_id",
-            "required": true,
-            "schema": {
-              "title": "Dataset Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/AiArtifactDto"
-                  },
-                  "title": "Response List Ai Artifacts Api Datasets  Dataset Id  Ai Artifacts Get",
-                  "type": "array"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "List Ai Artifacts",
-        "tags": [
-          "ai"
-        ]
-      }
-    },
-    "/api/datasets/{dataset_id}/ai/jobs": {
-      "get": {
-        "operationId": "list_ai_jobs_api_datasets__dataset_id__ai_jobs_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "dataset_id",
-            "required": true,
-            "schema": {
-              "title": "Dataset Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/AiJobResponse"
-                  },
-                  "title": "Response List Ai Jobs Api Datasets  Dataset Id  Ai Jobs Get",
-                  "type": "array"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "List Ai Jobs",
-        "tags": [
-          "ai"
-        ]
-      }
-    },
-    "/api/datasets/{dataset_id}/ai/preview": {
+    "/api/datasets/{dataset_id}/ai/generate": {
       "post": {
-        "operationId": "create_ai_preview_api_datasets__dataset_id__ai_preview_post",
+        "description": "Write something. Goes out at once when the grant covers it, otherwise not at all.",
+        "operationId": "generate_ai_api_datasets__dataset_id__ai_generate_post",
         "parameters": [
           {
             "in": "path",
@@ -9527,7 +8460,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/AiPreviewRequest"
+                "$ref": "#/components/schemas/AiGenerateRequest"
               }
             }
           },
@@ -9555,15 +8488,16 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Create Ai Preview",
+        "summary": "Generate Ai",
         "tags": [
           "ai"
         ]
       }
     },
-    "/api/datasets/{dataset_id}/ai/run": {
-      "post": {
-        "operationId": "run_ai_job_api_datasets__dataset_id__ai_run_post",
+    "/api/datasets/{dataset_id}/ai/images": {
+      "get": {
+        "description": "Popular stickers and pictures with the captions they have.",
+        "operationId": "list_ai_images_api_datasets__dataset_id__ai_images_get",
         "parameters": [
           {
             "in": "path",
@@ -9575,22 +8509,16 @@
             }
           }
         ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AiRunRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AiJobResponse"
+                  "items": {
+                    "$ref": "#/components/schemas/VlmCandidateDto"
+                  },
+                  "title": "Response List Ai Images Api Datasets  Dataset Id  Ai Images Get",
+                  "type": "array"
                 }
               }
             },
@@ -9607,7 +8535,122 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Run Ai Job",
+        "summary": "List Ai Images",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
+    "/api/datasets/{dataset_id}/ai/notes": {
+      "get": {
+        "operationId": "list_ai_notes_api_datasets__dataset_id__ai_notes_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "dataset_id",
+            "required": true,
+            "schema": {
+              "title": "Dataset Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/components/schemas/AiKind"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AiNoteDto"
+                  },
+                  "title": "Response List Ai Notes Api Datasets  Dataset Id  Ai Notes Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Ai Notes",
+        "tags": [
+          "ai"
+        ]
+      },
+      "patch": {
+        "operationId": "change_ai_note_api_datasets__dataset_id__ai_notes_patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "dataset_id",
+            "required": true,
+            "schema": {
+              "title": "Dataset Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiNotePatchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiNoteDto"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change Ai Note",
         "tags": [
           "ai"
         ]
@@ -12120,6 +11163,273 @@
         ]
       }
     },
+    "/api/groups/{group_id}/ai/grant": {
+      "delete": {
+        "operationId": "withdraw_ai_grant_api_groups__group_id__ai_grant_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "group_id",
+            "required": true,
+            "schema": {
+              "title": "Group Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiGrantDto"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Withdraw Ai Grant",
+        "tags": [
+          "ai"
+        ]
+      },
+      "get": {
+        "operationId": "get_ai_grant_api_groups__group_id__ai_grant_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "group_id",
+            "required": true,
+            "schema": {
+              "title": "Group Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiGrantDto"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Ai Grant",
+        "tags": [
+          "ai"
+        ]
+      },
+      "put": {
+        "operationId": "give_ai_grant_api_groups__group_id__ai_grant_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "group_id",
+            "required": true,
+            "schema": {
+              "title": "Group Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiGrantRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiGrantDto"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Give Ai Grant",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
+    "/api/groups/{group_id}/ai/jobs": {
+      "get": {
+        "operationId": "list_open_ai_jobs_api_groups__group_id__ai_jobs_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "group_id",
+            "required": true,
+            "schema": {
+              "title": "Group Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AiJobResponse"
+                  },
+                  "title": "Response List Open Ai Jobs Api Groups  Group Id  Ai Jobs Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Open Ai Jobs",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
+    "/api/groups/{group_id}/ai/notes": {
+      "delete": {
+        "description": "Forget all AI words about a group, captions included. Frozen reports keep theirs.",
+        "operationId": "clear_ai_notes_api_groups__group_id__ai_notes_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "group_id",
+            "required": true,
+            "schema": {
+              "title": "Group Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiClearResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Clear Ai Notes",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
+    "/api/groups/{group_id}/ai/usage": {
+      "get": {
+        "operationId": "list_ai_usage_api_groups__group_id__ai_usage_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "group_id",
+            "required": true,
+            "schema": {
+              "title": "Group Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AiUsageDto"
+                  },
+                  "title": "Response List Ai Usage Api Groups  Group Id  Ai Usage Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Ai Usage",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
     "/api/groups/{group_id}/assets/{md5}": {
       "get": {
         "description": "Serve bounded LRU thumbnail via realpath whitelist + same-MD5 backfill (no host paths).",
@@ -12726,250 +12036,6 @@
         ]
       }
     },
-    "/api/groups/{group_id}/vlm/cache": {
-      "delete": {
-        "operationId": "clear_vlm_cache_api_groups__group_id__vlm_cache_delete",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "group_id",
-            "required": true,
-            "schema": {
-              "title": "Group Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/VlmCacheClearResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Clear Vlm Cache",
-        "tags": [
-          "vlm"
-        ]
-      }
-    },
-    "/api/groups/{group_id}/vlm/candidates": {
-      "get": {
-        "operationId": "list_vlm_candidates_api_groups__group_id__vlm_candidates_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "group_id",
-            "required": true,
-            "schema": {
-              "title": "Group Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "dataset_id",
-            "required": true,
-            "schema": {
-              "title": "Dataset Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/VlmCandidateDto"
-                  },
-                  "title": "Response List Vlm Candidates Api Groups  Group Id  Vlm Candidates Get",
-                  "type": "array"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "List Vlm Candidates",
-        "tags": [
-          "vlm"
-        ]
-      }
-    },
-    "/api/groups/{group_id}/vlm/captions": {
-      "get": {
-        "operationId": "list_vlm_captions_api_groups__group_id__vlm_captions_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "group_id",
-            "required": true,
-            "schema": {
-              "title": "Group Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/VlmCaptionsResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "List Vlm Captions",
-        "tags": [
-          "vlm"
-        ]
-      }
-    },
-    "/api/groups/{group_id}/vlm/preview": {
-      "post": {
-        "operationId": "create_vlm_preview_api_groups__group_id__vlm_preview_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "group_id",
-            "required": true,
-            "schema": {
-              "title": "Group Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/VlmPreviewRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AiJobResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Create Vlm Preview",
-        "tags": [
-          "vlm"
-        ]
-      }
-    },
-    "/api/groups/{group_id}/vlm/run": {
-      "post": {
-        "description": "Every batch needs both hashes: the text request and the images are confirmed apart.",
-        "operationId": "run_vlm_job_api_groups__group_id__vlm_run_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "group_id",
-            "required": true,
-            "schema": {
-              "title": "Group Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AiRunRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AiJobResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Run Vlm Job",
-        "tags": [
-          "vlm"
-        ]
-      }
-    },
     "/api/health": {
       "get": {
         "operationId": "health_api_health_get",
@@ -13529,108 +12595,6 @@
         "summary": "Get Plan By Id",
         "tags": [
           "studio"
-        ]
-      }
-    },
-    "/api/plans/{plan_id}/ai": {
-      "patch": {
-        "operationId": "patch_plan_ai_api_plans__plan_id__ai_patch",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "plan_id",
-            "required": true,
-            "schema": {
-              "title": "Plan Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PlanAiPatchRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RecapPlanDto"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Patch Plan Ai",
-        "tags": [
-          "ai"
-        ]
-      },
-      "post": {
-        "operationId": "attach_plan_ai_api_plans__plan_id__ai_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "plan_id",
-            "required": true,
-            "schema": {
-              "title": "Plan Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PlanAiAttachRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PlanAiAttachResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Attach Plan Ai",
-        "tags": [
-          "ai"
         ]
       }
     },

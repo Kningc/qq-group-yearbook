@@ -8,10 +8,9 @@ from typing import Protocol
 from fastapi import Request
 
 from app.jobs.runner import JobRunner
-from app.services.ai_artifact_service import AiArtifactService
 from app.services.ai_config_service import AiConfigService
-from app.services.ai_ondemand_preview import OndemandPreviewBuilder
-from app.services.ai_preview_service import AiPreviewService
+from app.services.ai_grant_service import AiGrantService
+from app.services.ai_note_service import AiNoteService
 from app.services.ai_run_service import AiRunService
 from app.services.compare_service import CompareService
 from app.services.conflict_audit_service import ConflictAuditService
@@ -22,7 +21,6 @@ from app.services.import_service import ImportService
 from app.services.lexicon_memory_service import LexiconMemoryService
 from app.services.network_service import NetworkEvolutionService
 from app.services.source_browser_service import SourceBrowserService
-from app.services.studio_ai_service import StudioAiService
 from app.services.studio_service import StudioService
 from app.services.vlm_service import VlmService
 from app.services.workbench_service import WorkbenchService
@@ -33,19 +31,13 @@ class AiServiceProvider(Protocol):
     def ai_config_service(self) -> AiConfigService: ...
 
     @property
-    def ai_preview_service(self) -> AiPreviewService: ...
-
-    @property
-    def ai_ondemand_preview(self) -> OndemandPreviewBuilder: ...
+    def ai_grant_service(self) -> AiGrantService: ...
 
     @property
     def ai_run_service(self) -> AiRunService: ...
 
     @property
-    def ai_artifact_service(self) -> AiArtifactService: ...
-
-    @property
-    def studio_ai_service(self) -> StudioAiService: ...
+    def ai_note_service(self) -> AiNoteService: ...
 
     @property
     def vlm_service(self) -> VlmService: ...
@@ -56,11 +48,9 @@ class AiServices:
     """The services one AI route may need."""
 
     config: AiConfigService
-    previews: AiPreviewService
-    ondemand: OndemandPreviewBuilder
+    grants: AiGrantService
     runs: AiRunService
-    artifacts: AiArtifactService
-    studio: StudioAiService
+    notes: AiNoteService
     vlm: VlmService
 
 
@@ -68,11 +58,9 @@ def get_ai_services(request: Request) -> AiServices:
     provider: AiServiceProvider = request.app.state.container
     return AiServices(
         config=provider.ai_config_service,
-        previews=provider.ai_preview_service,
-        ondemand=provider.ai_ondemand_preview,
+        grants=provider.ai_grant_service,
         runs=provider.ai_run_service,
-        artifacts=provider.ai_artifact_service,
-        studio=provider.studio_ai_service,
+        notes=provider.ai_note_service,
         vlm=provider.vlm_service,
     )
 

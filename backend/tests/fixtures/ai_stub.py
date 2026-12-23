@@ -208,16 +208,18 @@ class StubLlm:
 def phase_of(body: dict[str, Any]) -> str:
     system = str(body["messages"][0]["content"])
     for marker, phase in (
-        ("提取之后写群史要用的素材", "map"),
-        ("合并成一份群史", "reduce"),
-        ("统计卡片写短评", "microcopy"),
-        ("写简短说明", "vlm"),
-        ("重写下面给出的一段文案", "section"),
-        ("完全虚构的小剧场", "theatre"),
+        ("写成一个“名场面”", "moment"),
+        ("两个人的若干段来往", "pair"),
+        ("写一张人物卡", "member"),
+        ("两段时间里的聊天片段", "compare"),
+        ("写一篇很短的群史", "overview"),
+        ("逐条判断并解释", "term"),
+        ("编一份群聊回顾", "report"),
+        ("表情包和图片写说明", "image"),
     ):
         if marker in system:
             return phase
-    return "ondemand"
+    raise AssertionError(f"unknown request: {system[:80]}")
 
 
 def user_text(body: dict[str, Any]) -> str:
@@ -225,20 +227,14 @@ def user_text(body: dict[str, Any]) -> str:
 
 
 def chat_lines(body: dict[str, Any]) -> list[tuple[str, str, str]]:
-    """`(evidence id, member code, text)` of every chat line in a request."""
+    """`(message id, member code, text)` of every chat line in a request."""
     return re.findall(r"^\[(m\d+) [^\]]+\] (P\d+|未知成员)：(.*)$", user_text(body), re.MULTILINE)
 
 
 def default(phase: str, body: dict[str, Any]) -> dict[str, Any]:
-    """A well-behaved answer that passes every gate."""
-    if phase == "microcopy":
-        return {
-            "comment": "这段时间一共留下 {{stat:group.valid_messages}} 条发言，热闹得很均匀。"
-            if "group.valid_messages" in user_text(body)
-            else "节奏稳定，像一本慢慢写成的册子。",
-            "closing": "下一页，继续写。",
-        }
-    if phase == "vlm":
+    """A well-behaved answer that passes every check."""
+    sent = user_text(body)
+    if phase == "image":
         count = sum(p.get("type") == "image_url" for p in body["messages"][1]["content"])
         return {
             "images": [
@@ -246,73 +242,47 @@ def default(phase: str, body: dict[str, Any]) -> dict[str, Any]:
                 for i in range(count)
             ]
         }
-    if phase == "reduce":
-        ids = sorted(set(re.findall(r"m\d{4}", user_text(body))))[:4]
-        member = re.search(r"人物志或颁奖的成员：(P\d+)", user_text(body))
-        code = member.group(1) if member else "P01"
-        item = {"text": "大家围着剧本聊了很久。", "evidence_ids": ids[:2]}
+    if phase == "term":
+        ids = re.findall(r"^(t\d\d) (.+?)（", sent, re.MULTILINE)
         return {
-            "facts": {
-                "keywords": [
-                    {"title": "剧本", "text": "群里的固定话题。", "evidence_ids": ids[:2]}
-                ],
-                "atmosphere": {**item, "title": "氛围"},
-                "stages": [{**item, "title": "开篇"}],
-                "chronicle": [{**item, "title": "接龙之夜"}],
-                "memes": [{**item, "title": "接龙"}],
-                "roles": [{**item, "title": "开场的人", "member": code}],
-                "highlights": [{**item, "title": "剧本杀开场"}],
-                "closing": {"title": "", "text": "故事先写到这里。", "evidence_ids": []},
-            },
-            "creative": {
-                "awards": [
-                    {"title": "接棒奖", "member": code, "text": "总能接住上一句。", **_ids(ids)}
-                ],
-                "theatre": {
-                    "title": "部室黄昏",
-                    "setting": "旧校舍三楼的活动室。",
-                    "lines": [{"speaker": code, "text": "窗外的钟楼又敲响啦。"}],
-                },
-            },
-        }
-    if phase == "theatre":
-        return {
-            "creative": {
-                "theatre": {
-                    "title": "雨夜",
-                    "setting": "屋檐下。",
-                    "lines": [{"speaker": "P01", "text": "雨停之前谁都别走呀。"}],
-                }
-            }
-        }
-    rows = chat_lines(body)
-    ids = [r[0] for r in rows[:3]]
-    if phase == "map":
-        return {
-            "events": [
+            "terms": [
                 {
-                    "title": "剧本讨论",
-                    "summary": "围绕剧本展开。",
-                    "evidence_ids": ids,
-                    "quotes": [{"evidence_id": ids[0], "text": rows[0][2]}],
+                    "id": i,
+                    "keep": "剧本" in term,
+                    "text": "群里的固定话题" if "剧本" in term else "",
                 }
-            ],
-            "memes": [{"term": "接龙", "note": "依次报数", "trend": "流行", "evidence_ids": ids}],
-            "highlights": [],
-            "member_notes": [{"member": rows[0][1], "note": "常常起头", "evidence_ids": ids}],
-            "atmosphere": {"text": "轻松", "evidence_ids": ids},
+                for i, term in ids
+            ]
         }
-    return {
-        "sections": [
-            {
-                "title": "经过",
-                "text": "从开场聊到收尾，话题一直围着剧本。",
-                "evidence_ids": ids,
-                "quotes": [{"evidence_id": ids[0], "text": rows[0][2]}] if rows else [],
+    if phase == "report":
+        blocks = re.findall(r"块 (\S+?)（.*?\n((?:  \d+-\d+ .*\n?)+)", sent)
+        people = re.findall(r"^  (P\d+) ", sent.split("可以颁奖的人：")[1], re.MULTILINE)
+        answer: dict[str, Any] = {
+            "picks": {
+                b: re.findall(r"^  (\d+-\d+) ", rows, re.MULTILINE)[:2] for b, rows in blocks
+            },
+            "quips": {c: "这一章全靠大家嘴硬。" for c in re.findall(r"^章 (\S+?)「", sent, re.M)},
+            "epilogue": "剧本没写完，人先聊散了。",
+        }
+        system = str(body["messages"][0]["content"])
+        if "- awards" in system:
+            answer["awards"] = [
+                {"title": "接棒奖", "member": people[0], "text": "总能接住上一句。"}
+            ]
+        if "- theatre" in system:
+            answer["theatre"] = {
+                "title": "部室黄昏",
+                "setting": "旧校舍三楼的活动室。",
+                "lines": [{"speaker": people[0], "text": "窗外的钟楼又敲响啦。"}],
             }
-        ]
+        return answer
+    if phase == "overview":
+        return {"title": "剧本未完", "text": "先是写剧本，后来全在接龙。", "quip": "谁也没写完。"}
+    rows = chat_lines(body)
+    return {
+        "title": "剧本杀开场记",
+        "text": f"{rows[0][1]} 先起了头，后面的人一路接了下去。",
+        "quip": "剧本没写完，人先笑场了。",
+        "quotes": [{"id": rows[0][0], "text": rows[0][2]}],
+        "score": 4,
     }
-
-
-def _ids(ids: list[str]) -> dict[str, list[str]]:
-    return {"evidence_ids": ids[:2]}

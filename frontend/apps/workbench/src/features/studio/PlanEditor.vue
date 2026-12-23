@@ -4,12 +4,14 @@ import { computed, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import type {
   PinHighlightDto,
+  PlanAiContentDto,
   RecapModuleDto,
   RecapPersonalConfigDto,
   RecapPlanDto,
   StudioMemberOptionDto,
 } from "../../shared/api/client";
 import ErrorNotice from "../../shared/components/ErrorNotice.vue";
+import { useWorkbenchStore } from "../../stores/workbench";
 import { withBlock, withPersonalPicks } from "./blockConfig";
 import BlockPicker from "./BlockPicker.vue";
 import ChapterList from "./ChapterList.vue";
@@ -30,7 +32,6 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{
   (e: "togglePin", id: string): void;
-  (e: "changed", planId: string): void;
   (e: "sync"): void;
   /** Bring a chapter into view in the preview. */
   (e: "show", cardId: string): void;
@@ -40,9 +41,11 @@ const subtitle = defineModel<string>("subtitle", { required: true });
 const epilogue = defineModel<string>("epilogue", { required: true });
 const modules = defineModel<RecapModuleDto[]>("modules", { required: true });
 const showContents = defineModel<boolean>("showContents", { required: true });
+const aiContent = defineModel<PlanAiContentDto>("aiContent", { required: true });
 const personal = defineModel<RecapPersonalConfigDto>("personal", { required: true });
 
 const router = useRouter();
+const store = useWorkbenchStore();
 const tab = ref<"chapters" | "cover" | "pins" | "ai">("chapters");
 const open = ref<string | null>(null);
 const picking = ref<{ card: string; block: string } | null>(null);
@@ -98,6 +101,7 @@ function startPicking(card: string, block: string): void {
       :block="pickedBlock"
       :owner="member?.display_name ?? ''"
       :frozen="frozen"
+      :readable="plan.dataset_id === store.activeDatasetId"
       @back="picking = null"
     />
     <template v-else>
@@ -105,7 +109,7 @@ function startPicking(card: string, block: string): void {
         <el-tab-pane name="chapters" label="章节" />
         <el-tab-pane name="cover" label="封面" />
         <el-tab-pane name="pins" label="片段" />
-        <el-tab-pane name="ai" label="AI 文案" />
+        <el-tab-pane name="ai" label="AI" />
       </el-tabs>
 
       <el-alert
@@ -120,10 +124,11 @@ function startPicking(card: string, block: string): void {
 
       <template v-if="tab === 'chapters'">
         <ErrorNotice :message="error" />
-        <el-alert v-if="outdated" type="info" show-icon :closable="false" title="可以挑的内容还能更多">
-          这份报告用的是旧版统计，换成最新的统计后候选会更全。你改过的内容会保留。
+        <el-alert v-if="outdated" type="info" show-icon :closable="false" title="统计方法有更新">
+          换成最新的统计后，热词更准，可以挑的内容也可能更多。你改过的内容会保留。
           <div><el-button size="small" class="sync" @click="$emit('sync')">换成最新的统计</el-button></div>
         </el-alert>
+        <el-button v-if="!frozen && !member" class="helper" @click="tab = 'ai'">让 AI 先挑一遍、写好短评</el-button>
         <el-skeleton v-if="loading && member" animated :rows="6" />
         <PersonalChapterList
           v-else-if="member"
@@ -170,7 +175,15 @@ function startPicking(card: string, block: string): void {
         </ul>
       </template>
 
-      <StudioAiPanel v-else :plan="plan" :ensure-saved="ensureSaved" @changed="$emit('changed', $event)" />
+      <StudioAiPanel
+        v-else
+        v-model:modules="modules"
+        v-model:epilogue="epilogue"
+        v-model:content="aiContent"
+        :plan="plan"
+        :frozen="frozen"
+        :ensure-saved="ensureSaved"
+      />
     </template>
   </aside>
 </template>
@@ -186,6 +199,9 @@ function startPicking(card: string, block: string): void {
   max-height: calc(100vh - 32px);
   padding-right: 4px;
   overflow-y: auto;
+}
+.helper {
+  justify-self: start;
 }
 .sync {
   margin-top: 8px;

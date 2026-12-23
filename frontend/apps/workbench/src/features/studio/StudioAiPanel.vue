@@ -1,133 +1,241 @@
 <script setup lang="ts">
+/** Lets the AI pick content and write comments for this draft. Everything it does can be undone. */
 import { ElMessage } from "element-plus";
-import { computed, ref, watch } from "vue";
+import { computed, reactive, ref, watch } from "vue";
 import { useRouter } from "vue-router";
-import { api, type AiArtifactDto, type RecapPlanDto } from "../../shared/api/client";
-import { artifactName } from "../../shared/ai/labels";
-import ErrorNotice from "../../shared/components/ErrorNotice.vue";
+import {
+  api,
+  type PlanAiContentDto,
+  type PlanAiSectionDto,
+  type RecapModuleDto,
+  type RecapPlanDto,
+} from "../../shared/api/client";
+import { useMembers } from "../../shared/composables/useMembers";
 import { errorText } from "../../shared/labels";
-import { useWorkbenchStore } from "../../stores/workbench";
+import { useAiStore } from "../../stores/ai";
+import { withBlock } from "./blockConfig";
 import type { DraftSaveResult } from "./usePlanEditor";
 
-const props = defineProps<{ plan: RecapPlanDto; ensureSaved: () => Promise<DraftSaveResult> }>();
-const emit = defineEmits<{ (e: "changed", planId: string): void }>();
+interface Proposal {
+  picks: Record<string, string[]>;
+  quips: Record<string, string>;
+  epilogue: string;
+  awards: { member_key: string; title: string; text: string }[];
+  theatre: { title: string; text: string; lines: { speaker: string; text: string }[] } | null;
+}
+interface Draft {
+  modules: RecapModuleDto[];
+  epilogue: string;
+  content: PlanAiContentDto;
+}
 
-const SWITCHES = [
-  { key: "show_interpretation", name: "AI 解读" },
-  { key: "show_awards", name: "颁奖典礼" },
-  { key: "show_theatre", name: "小剧场" },
-] as const;
+const props = defineProps<{
+  plan: RecapPlanDto;
+  frozen: boolean;
+  ensureSaved: () => Promise<DraftSaveResult>;
+}>();
+const modules = defineModel<RecapModuleDto[]>("modules", { required: true });
+const epilogue = defineModel<string>("epilogue", { required: true });
+const content = defineModel<PlanAiContentDto>("content", { required: true });
 
-const store = useWorkbenchStore();
+const ai = useAiStore();
 const router = useRouter();
-const artifacts = ref<AiArtifactDto[]>([]);
-const chosen = ref("");
-const busy = ref(false);
-const error = ref<string | null>(null);
+const member = useMembers();
+const wish = reactive({ picks: true, words: true, awards: true, theatre: false, world: "" });
+/** The draft before the last proposal went in. */
+const before = ref<Draft | null>(null);
+const summary = ref("");
+const busy = computed(() => ai.starting || ai.isWriting("report", props.plan.plan_id));
 
-const frozen = computed(() => props.plan.status === "frozen");
-const content = computed(() => props.plan.ai_content);
-const attached = computed(() => content.value?.sections ?? []);
-const usable = computed(() =>
-  artifacts.value.filter((a) => a.mode !== "ondemand" && a.in_scope && !a.needs_regeneration && a.sections.some((s) => s.publishable)),
-);
+const copy = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
+const sections = computed(() => content.value.sections ?? []);
+const awards = computed(() => sections.value.filter((s) => s.kind === "award"));
+const scene = computed(() => sections.value.find((s) => s.kind === "theatre") ?? null);
+/** Pieces attached by older versions can only be taken out. */
+const old = computed(() => sections.value.filter((s) => s.kind !== "award" && s.kind !== "theatre"));
 
-async function load(): Promise<void> {
-  const dataset = props.plan.dataset_id;
-  artifacts.value = [];
-  if (!dataset || frozen.value) return;
+async function ask(): Promise<void> {
+  // The request is built from the stored draft, so it must be what is on screen.
+  if ((await props.ensureSaved()) !== "saved") return;
+  await ai.generate(
+    {
+      kind: "report",
+      targets: [props.plan.plan_id],
+      awards: wish.awards,
+      theatre: wish.theatre,
+      theatre_world: wish.theatre ? wish.world : "",
+    },
+    () => void take(),
+  );
+}
+
+async function take(): Promise<void> {
+  const planId = props.plan.plan_id;
+  if (!props.plan.dataset_id) return;
   try {
-    const list = await api.listAiArtifacts(dataset);
-    if (props.plan.dataset_id !== dataset) return;
-    artifacts.value = list;
-    if (!usable.value.some((a) => a.artifact_id === chosen.value)) {
-      chosen.value = usable.value[0]?.artifact_id ?? "";
+    const notes = await api.listAiNotes(props.plan.dataset_id);
+    const found = notes.find((n) => n.kind === "report" && n.target_id === planId);
+    if (found && props.plan.plan_id === planId) apply(found.data as unknown as Proposal);
+  } catch (err) {
+    ElMessage.error(errorText(err));
+  }
+}
+
+function apply(p: Proposal): void {
+  before.value = copy({ modules: modules.value, epilogue: epilogue.value, content: content.value });
+  const done: string[] = [];
+  const next = copy(modules.value);
+  if (wish.picks) {
+    for (const [path, keys] of Object.entries(p.picks)) {
+      const [card, block] = path.split("/");
+      const mod = next.find((m) => m.id === card);
+      if (mod) mod.blocks = withBlock(mod.blocks ?? {}, block, { picks: keys });
     }
-  } catch (err) {
-    error.value = errorText(err);
+    done.push(`挑好了 ${Object.keys(p.picks).length} 处内容`);
   }
-}
-
-/** Unsaved edits are stored first: every AI change writes a new version of the same draft. */
-async function change(call: () => Promise<string | null>): Promise<void> {
-  busy.value = true;
-  error.value = null;
-  try {
-    if ((await props.ensureSaved()) !== "saved") return;
-    const done = await call();
-    if (done) ElMessage.success(done);
-    emit("changed", props.plan.plan_id);
-  } catch (err) {
-    error.value = errorText(err);
-  } finally {
-    busy.value = false;
+  if (wish.words) {
+    for (const mod of next) if (p.quips[mod.id]) mod.ai_copy = p.quips[mod.id];
+    if (p.epilogue) epilogue.value = p.epilogue;
+    done.push(`写了 ${Object.keys(p.quips).length} 句短评和结语`);
   }
+  modules.value = next;
+  const kept = sections.value.filter(
+    (s) => !(p.awards.length && s.kind === "award") && !(p.theatre && s.kind === "theatre"),
+  );
+  const fresh: PlanAiSectionDto[] = p.awards.map((a, i) => ({
+    section_id: `award_${Date.now()}_${i}`,
+    kind: "award",
+    title: a.title,
+    text: a.text,
+    subject_member_key: a.member_key,
+  }));
+  if (fresh.length) done.push(`发了 ${fresh.length} 个奖`);
+  if (p.theatre) {
+    fresh.push({ section_id: `theatre_${Date.now()}`, kind: "theatre", ...p.theatre });
+    done.push("写了一段小剧场");
+  }
+  content.value = {
+    ...content.value,
+    sections: [...kept, ...fresh],
+    // Asked for just now, so an old switch must not hide them.
+    show_awards: content.value.show_awards || p.awards.length > 0,
+    show_theatre: content.value.show_theatre || Boolean(p.theatre),
+  };
+  summary.value = `${done.join("，")}。都已放进草稿，可以在“章节”里接着改。`;
 }
-
-const attach = () =>
-  change(async () => {
-    const res = await api.attachPlanAi(props.plan.plan_id, chosen.value);
-    return res.skipped.length
-      ? `已放入 ${res.attached} 段，另有 ${res.skipped.length} 段未通过核验或待复核，没有放入。`
-      : `已放入 ${res.attached} 段。`;
-  });
-const toggle = (key: (typeof SWITCHES)[number]["key"], value: boolean) =>
-  change(async () => {
-    await api.patchPlanAi(props.plan.plan_id, { [key]: value });
-    return null;
-  });
-const clear = () =>
-  change(async () => {
-    const ids = attached.value.map((s) => s.section_id);
-    await api.patchPlanAi(props.plan.plan_id, { remove_section_ids: ids });
-    return "已移出全部 AI 文案。";
-  });
-
-watch(() => [props.plan.plan_id, props.plan.status], load, { immediate: true });
+function undo(): void {
+  if (!before.value) return;
+  modules.value = before.value.modules;
+  epilogue.value = before.value.epilogue;
+  content.value = before.value.content;
+  before.value = null;
+  summary.value = "";
+}
+const remove = (ids: string[]) => {
+  content.value = { ...content.value, sections: sections.value.filter((s) => !ids.includes(s.section_id)) };
+};
+const edit = (id: string, change: Partial<PlanAiSectionDto>) => {
+  content.value = {
+    ...content.value,
+    sections: sections.value.map((s) => (s.section_id === id ? { ...s, ...change } : s)),
+  };
+};
+watch(
+  () => props.plan.plan_id,
+  () => {
+    before.value = null;
+    summary.value = "";
+  },
+);
 </script>
 
 <template>
-  <section class="stack" data-testid="studio-ai">
-    <ErrorNotice :message="error" />
+  <section class="stack panel" data-testid="studio-ai">
     <template v-if="!frozen">
-      <template v-if="usable.length">
-        <el-select v-model="chosen" aria-label="选择文案">
-          <el-option
-            v-for="a in usable"
-            :key="a.artifact_id"
-            :value="a.artifact_id"
-            :label="`${artifactName(a, store.filters.timezone)}（${a.sections.filter((s) => s.publishable).length} 段可用）`"
-          />
-        </el-select>
-        <div><el-button type="primary" plain :disabled="!chosen" :loading="busy" @click="attach">放入报告</el-button></div>
-      </template>
-      <template v-else>
-        <p class="note">没有可以放入的文案。不用 AI，报告也是完整的。</p>
-        <div><el-button @click="router.push({ name: 'ai' })">打开 AI 叙事</el-button></div>
-      </template>
-    </template>
-    <template v-if="attached.length">
-      <h3 class="subhead">报告里有 {{ attached.length }} 段 AI 文案，显示：</h3>
-      <div class="stack switches">
-        <el-checkbox
-          v-for="s in SWITCHES"
-          :key="s.key"
-          :model-value="content?.[s.key] ?? true"
-          :disabled="busy || frozen"
-          @change="toggle(s.key, Boolean($event))"
-        >
-          {{ s.name }}
-        </el-checkbox>
+      <div class="stack">
+        <h3 class="subhead">让 AI 帮你编</h3>
+        <div class="stack wishes">
+          <el-checkbox v-model="wish.picks">挑词、梗、表情和名场面</el-checkbox>
+          <el-checkbox v-model="wish.words">给每章写一句短评，再写结语</el-checkbox>
+          <el-checkbox v-model="wish.awards">颁几个好笑的奖</el-checkbox>
+          <el-checkbox v-model="wish.theatre">编一段虚构的小剧场</el-checkbox>
+          <el-input v-if="wish.theatre" v-model="wish.world" maxlength="300" placeholder="小剧场的世界观，例如：海边灯塔里的值夜人" aria-label="小剧场的世界观" />
+        </div>
+        <div class="cluster">
+          <el-button
+            type="primary"
+            :loading="busy"
+            :disabled="!wish.picks && !wish.words && !wish.awards && !wish.theatre"
+            @click="ask"
+          >
+            {{ busy ? "正在编" : "开始" }}
+          </el-button>
+          <el-button v-if="before" @click="undo">撤销这次改动</el-button>
+        </div>
+        <p v-if="summary" role="status">{{ summary }}</p>
+        <p v-else class="note">
+          先在
+          <el-button link type="primary" @click="router.push({ name: 'events' })">事件与名场面</el-button>、
+          <el-button link type="primary" @click="router.push({ name: 'topics' })">话题与词库</el-button>和
+          <el-button link type="primary" @click="router.push({ name: 'members' })">成员</el-button>
+          里让 AI 整理过，这里会编得更好。不发送聊天原文，约 1 万 token。
+        </p>
       </div>
-      <p class="note">取消勾选的部分不会写进任何导出文件。</p>
-      <div v-if="!frozen"><el-button :disabled="busy" @click="clear">移出全部</el-button></div>
     </template>
-    <p v-else-if="frozen" class="note">这份报告没有 AI 文案。</p>
+
+    <div class="stack wishes">
+      <h3 class="subhead">报告里放哪些 AI 写的内容</h3>
+      <el-checkbox v-model="content.show_page_words" :disabled="frozen">页面上的标题、经过、解释和小传</el-checkbox>
+      <el-checkbox v-model="content.show_awards" :disabled="frozen">颁奖</el-checkbox>
+      <el-checkbox v-model="content.show_theatre" :disabled="frozen">小剧场</el-checkbox>
+      <el-checkbox v-if="old.length" v-model="content.show_interpretation" :disabled="frozen">
+        旧版本放进来的 {{ old.length }} 段文案
+      </el-checkbox>
+      <p class="note">在其他页面改过的内容，这里会一起变。取消勾选的部分不会写进任何导出文件。</p>
+    </div>
+
+    <div v-if="awards.length" class="stack">
+      <h3 class="subhead">奖项</h3>
+      <div v-for="a in awards" :key="a.section_id" class="stack piece">
+        <div class="cluster cluster--between">
+          <strong>{{ a.subject_member_key ? member(a.subject_member_key).display_name : "" }}</strong>
+          <el-button v-if="!frozen" link type="primary" @click="remove([a.section_id])">拿掉</el-button>
+        </div>
+        <el-input :model-value="a.title" :disabled="frozen" aria-label="奖名" @update:model-value="edit(a.section_id, { title: $event })" />
+        <el-input :model-value="a.text" :disabled="frozen" type="textarea" autosize aria-label="颁奖词" @update:model-value="edit(a.section_id, { text: $event })" />
+      </div>
+    </div>
+    <div v-if="scene" class="stack piece">
+      <div class="cluster cluster--between">
+        <h3 class="subhead">小剧场：{{ scene.title }}</h3>
+        <el-button v-if="!frozen" link type="primary" @click="remove([scene.section_id])">拿掉</el-button>
+      </div>
+      <p class="note">台词全部虚构，报告里会注明。</p>
+      <p v-for="(l, i) in scene.lines ?? []" :key="i"><strong>{{ l.speaker }}</strong> {{ l.text }}</p>
+    </div>
+    <div v-if="old.length" class="cluster">
+      <el-button v-if="!frozen" link type="primary" @click="remove(old.map((s) => s.section_id))">拿掉旧版本的 {{ old.length }} 段文案</el-button>
+    </div>
   </section>
 </template>
 
 <style scoped>
-.switches {
-  gap: 0;
+.panel {
+  gap: 26px;
+}
+.wishes {
+  gap: 2px;
+}
+.wishes .el-checkbox {
+  height: auto;
+  min-height: 30px;
+  white-space: normal;
+}
+.piece {
+  gap: 8px;
+}
+p {
+  margin: 0;
+  overflow-wrap: anywhere;
 }
 </style>

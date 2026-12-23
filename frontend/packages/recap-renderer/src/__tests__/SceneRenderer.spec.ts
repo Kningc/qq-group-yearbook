@@ -230,7 +230,6 @@ describe("AI copy zones", () => {
     lines: [],
     evidenceCount: 5,
     evidenceLabels: ["2026-01-11 12:00"],
-    coverageNote: "AI 阅读了 300 / 1,200 条有效发言（25.0%）",
     reviewed: true,
     ...over,
   });
@@ -244,7 +243,7 @@ describe("AI copy zones", () => {
     lines: [{ speaker: "鲍勃", text: "把灯打开吧。" }],
   });
 
-  it("keeps facts, interpretation with its evidence, and creation in three separate zones", () => {
+  it("keeps older AI copy and awards apart from the chapters", () => {
     const quoted = ai({
       kind: "highlight",
       quotes: [{ sender: "鲍勃", tsLabel: "2026-01-11 12:00", text: "剧本杀开场了" }],
@@ -255,10 +254,8 @@ describe("AI copy zones", () => {
     const facts = wrapper.find(".recap-cards");
     const reading = wrapper.find("#zone-interpretation");
     const creation = wrapper.find("#zone-creative");
-    expect(wrapper.find("#zone-facts").text()).toBe("记录事实");
     expect(facts.text()).not.toContain("围着剧本");
     expect(wrapper.find(".contents").text()).toContain("AI 解读AI 创作");
-    expect(reading.text()).toContain("AI 阅读了 300 / 1,200 条");
     expect(reading.text()).toContain("依据 5 条聊天记录");
     expect(reading.find("blockquote").text()).toBe("剧本杀开场了");
     expect(reading.text()).not.toContain("把灯打开吧");
@@ -269,7 +266,7 @@ describe("AI copy zones", () => {
   it("shows no AI zone when a report has none or the creative part is switched off", () => {
     const none = mount(SceneRenderer, { props: { bundle: makeBundle() } });
     expect(none.find(".ai-zone").exists()).toBe(false);
-    expect(none.find("#zone-facts").exists()).toBe(false);
+    expect(none.find(".recap-footer").text()).not.toContain("AI");
     const factsOnly = mount(SceneRenderer, { props: { bundle: makeBundle({ aiSections: [ai({})] }) } });
     expect(factsOnly.find("#zone-creative").exists()).toBe(false);
   });
@@ -280,12 +277,47 @@ describe("AI copy zones", () => {
     bundle.personalBundles![0].aiSections = [ai({ kind: "closing", slot: "personal", text: "下次见。" })];
     bundle.posterSummary = { ...bundle.posterSummary, aiLines: ["下一页，继续写。"] };
     const group = mount(SceneRenderer, { props: { bundle } });
-    expect(group.findAll(".recap-card")[0].text()).toContain("AI 解读，只依据这一章的数字");
+    expect(group.findAll(".recap-card")[0].text()).toContain("AI 写的");
     expect(group.text()).not.toContain("下次见。");
     const personal = mount(SceneRenderer, { props: { bundle, viewMode: "personal" } });
     expect(personal.find(".ai-zone").text()).toContain("下次见。");
     const poster = mount(PosterPreviewCard, { props: { bundle, scope: "group" } });
-    expect(poster.find(".poster-ai").text()).toContain("AI 解读，不是统计结果");
+    expect(poster.find(".poster-ai").text()).toContain("AI 写的，不是统计结果");
+  });
+
+  it("shows stories, portraits, and meanings in place and says once that AI wrote them", () => {
+    const story = { title: "剧本未完", text: "先写剧本。\n\n后来接龙。", quip: "谁也没写完。", quotes: [] };
+    const bundle = makeBundle();
+    bundle.cards = [
+      { ...bundle.cards[0], story },
+      {
+        ...bundle.cards[0],
+        id: "topics-words",
+        title: "大家在聊什么",
+        rankings: [{ rank: 1, label: "剧本", value: 9, note: "群里的固定话题" }],
+      },
+      {
+        ...bundle.cards[0],
+        id: "events-highlights",
+        title: "名场面",
+        highlights: [
+          { badge: "热闹时刻", title: "开场记", summary: "1 月 11 日", text: "有人先起了头。", quip: "先笑场了。", ai: true },
+          { badge: "热闹时刻", title: "没读过的", summary: "1 月 12 日" },
+        ],
+      },
+    ];
+    bundle.personalBundles![0].intro = { ...story, title: "开场的人" };
+    const group = mount(SceneRenderer, { props: { bundle } });
+    expect(group.find(".story").findAll("p")).toHaveLength(3);
+    expect(group.find(".glossary").text()).toContain("剧本群里的固定话题");
+    const [read, unread] = group.findAll(".moments li");
+    expect(read.text()).toContain("AI 整理");
+    expect(read.text()).toContain("有人先起了头。");
+    expect(unread.text()).not.toContain("AI");
+    expect(group.find(".recap-footer").text()).toContain("标着“AI”的文字");
+    expect(group.text()).not.toContain("开场的人");
+    const personal = mount(SceneRenderer, { props: { bundle, viewMode: "personal" } });
+    expect(personal.find(".story").text()).toContain("开场的人");
   });
 
   it("stops calling chosen content the most frequent and leaves out an empty first sentence", () => {
