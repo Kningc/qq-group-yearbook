@@ -12,6 +12,7 @@ import math
 from collections import Counter, defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
+from functools import lru_cache
 
 import regex
 
@@ -84,6 +85,16 @@ def _shannon_entropy(counts: Counter[str]) -> float:
     return ent
 
 
+@lru_cache(maxsize=256)
+def _gram_slices(length: int) -> tuple[tuple[int, int], ...]:
+    """Start and end of every N-gram of 2 to 6 characters in a span of this length."""
+    return tuple(
+        (start, end)
+        for start in range(length)
+        for end in range(start + 2, min(length, start + NEWWORD_MAX_LEN) + 1)
+    )
+
+
 def discover_new_words(
     messages: Sequence[NewWordMessageInput],
     *,
@@ -103,56 +114,34 @@ def discover_new_words(
             sufficient_corpus=False, analyzable_text_count=0, candidates=[]
         )
 
+    # Every candidate needs several speakers, so the messages of one member cannot yield any.
+    if len({m.member_key for m in messages}) < min_users:
+        return NewWordDiscoveryResult(
+            sufficient_corpus=sufficient, analyzable_text_count=corpus_size, candidates=[]
+        )
+
     excluded = lexicon.exclude_set if lexicon else frozenset()
     already_merged = lexicon.merge_set if lexicon else frozenset()
 
-    # Pass 1: collect unigrams & N-grams (len 1..6) for CJK spans + ASCII units + mixed phrases
+    # Pass 1: count unigrams & N-grams (len 1..6) of CJK spans, ASCII units, and mixed phrases.
+    # Most of them occur once or twice, so nothing but the count is kept for them.
     ngram_tf: Counter[str] = Counter()
     ascii_tf: Counter[str] = Counter()
-    cand_users: dict[str, set[str]] = defaultdict(set)
-    cand_days: dict[str, set[str]] = defaultdict(set)
-    cand_first_ts: dict[str, int] = {}
-    cand_samples: dict[str, list[str]] = defaultdict(list)
-    left_neighbors: dict[str, Counter[str]] = defaultdict(Counter)
-    right_neighbors: dict[str, Counter[str]] = defaultdict(Counter)
     mixed_splits: dict[str, tuple[str, str]] = {}
     total_chars = 0
-    total_ascii_units = 0
+    normalized: list[str] = []
 
-    for idx, msg in enumerate(messages):
+    for msg in messages:
         norm = normalize_for_search(strip_urls(msg.clean_text))
+        normalized.append(norm)
         if not norm.strip():
             continue
-
-        # Count standalone ASCII alphanumeric units for exact mixed-phrase marginal P(ascii)
-        for asc_m in _ASCII_UNIT_RE.finditer(norm):
-            ascii_tf[asc_m.group(0)] += 1
-            total_ascii_units += 1
-
-        # CJK contiguous spans
-        for span_m in _CJK_SPAN_RE.finditer(norm):
-            span = span_m.group(0)
-            s_len = len(span)
-            total_chars += s_len
-            max_n = min(NEWWORD_MAX_LEN, s_len)
-            for i in range(s_len):
-                ngram_tf[span[i]] += 1
-                limit = min(s_len, i + max_n)
-                for j in range(i + 2, limit + 1):
-                    gram = span[i:j]
-                    ngram_tf[gram] += 1
-                    cand_users[gram].add(msg.member_key)
-                    cand_days[gram].add(msg.day_key)
-                    if gram not in cand_first_ts or msg.ts_ms < cand_first_ts[gram]:
-                        cand_first_ts[gram] = msg.ts_ms
-                    if len(cand_samples[gram]) < 3 and msg.msg_id not in cand_samples[gram]:
-                        cand_samples[gram].append(msg.msg_id)
-                    left_ch = span[i - 1] if i > 0 else f"<B:{idx}:{span_m.start()}>"
-                    right_ch = span[j] if j < s_len else f"<E:{idx}:{span_m.end()}>"
-                    left_neighbors[gram][left_ch] += 1
-                    right_neighbors[gram][right_ch] += 1
-
-        # CJK + ASCII mixed phrases
+        # Standalone ASCII alphanumeric units for exact mixed-phrase marginal P(ascii)
+        ascii_tf.update(_ASCII_UNIT_RE.findall(norm))
+        for span in _CJK_SPAN_RE.findall(norm):
+            total_chars += len(span)
+            ngram_tf.update(span)
+            ngram_tf.update([span[a:b] for a, b in _gram_slices(len(span))])
         for mix_m in _MIXED_PHRASE_RE.finditer(norm):
             phrase = mix_m.group(0)
             if len(phrase) > 10:
@@ -162,18 +151,52 @@ def discover_new_words(
             if part_l and part_r:
                 mixed_splits[phrase] = (part_l, part_r)
             ngram_tf[phrase] += 1
-            cand_users[phrase].add(msg.member_key)
-            cand_days[phrase].add(msg.day_key)
-            if phrase not in cand_first_ts or msg.ts_ms < cand_first_ts[phrase]:
-                cand_first_ts[phrase] = msg.ts_ms
-            if len(cand_samples[phrase]) < 3 and msg.msg_id not in cand_samples[phrase]:
-                cand_samples[phrase].append(msg.msg_id)
-            l_pos = mix_m.start() - 1
-            r_pos = mix_m.end()
-            left_ch = norm[l_pos] if l_pos >= 0 else f"<B:{idx}:{mix_m.start()}>"
-            right_ch = norm[r_pos] if r_pos < len(norm) else f"<E:{idx}:{mix_m.end()}>"
-            left_neighbors[phrase][left_ch] += 1
-            right_neighbors[phrase][right_ch] += 1
+    total_ascii_units = sum(ascii_tf.values())
+
+    wanted = {
+        term
+        for term, tf in ngram_tf.items()
+        # A single repeated character such as "哈哈哈" is not a word either.
+        if tf >= min_tf and len(term) >= 2 and len(set(term)) > 1
+    }
+
+    # Pass 2: who said the frequent ones, when, and next to what.
+    cand_users: dict[str, set[str]] = defaultdict(set)
+    cand_days: dict[str, set[str]] = defaultdict(set)
+    cand_first_ts: dict[str, int] = {}
+    cand_samples: dict[str, list[str]] = defaultdict(list)
+    left_neighbors: dict[str, Counter[str]] = defaultdict(Counter)
+    right_neighbors: dict[str, Counter[str]] = defaultdict(Counter)
+
+    def note(term: str, msg: NewWordMessageInput, left: str, right: str) -> None:
+        cand_users[term].add(msg.member_key)
+        cand_days[term].add(msg.day_key)
+        if term not in cand_first_ts or msg.ts_ms < cand_first_ts[term]:
+            cand_first_ts[term] = msg.ts_ms
+        samples = cand_samples[term]
+        if len(samples) < 3 and msg.msg_id not in samples:
+            samples.append(msg.msg_id)
+        left_neighbors[term][left] += 1
+        right_neighbors[term][right] += 1
+
+    for idx, (msg, norm) in enumerate(zip(messages, normalized, strict=True)):
+        if not norm.strip():
+            continue
+        for span_m in _CJK_SPAN_RE.finditer(norm):
+            span = span_m.group(0)
+            for a, b in _gram_slices(len(span)):
+                gram = span[a:b]
+                if gram in wanted:
+                    left = span[a - 1] if a > 0 else f"<B:{idx}:{span_m.start()}>"
+                    right = span[b] if b < len(span) else f"<E:{idx}:{span_m.end()}>"
+                    note(gram, msg, left, right)
+        for mix_m in _MIXED_PHRASE_RE.finditer(norm):
+            phrase = mix_m.group(0)
+            if phrase in wanted and len(phrase) <= 10:
+                l_pos, r_pos = mix_m.start() - 1, mix_m.end()
+                left = norm[l_pos] if l_pos >= 0 else f"<B:{idx}:{mix_m.start()}>"
+                right = norm[r_pos] if r_pos < len(norm) else f"<E:{idx}:{mix_m.end()}>"
+                note(phrase, msg, left, right)
 
     if total_chars == 0 and not mixed_splits:
         return NewWordDiscoveryResult(
@@ -184,15 +207,11 @@ def discover_new_words(
     denom_mixed = max(1, total_chars + total_ascii_units)
     raw_candidates: list[NewWordCandidate] = []
 
+    # In order of first appearance, not of the set, so that equal candidates never swap places.
     for term, tf in ngram_tf.items():
-        if len(term) < 2:
-            continue
-        if tf < min_tf:
+        if term not in wanted:
             continue
         if term in excluded or term in already_merged or is_stopword(term):
-            continue
-        # Skip single repeated character runs like "哈哈哈" / "啊啊啊"
-        if len(set(term)) == 1:
             continue
 
         u_cnt = len(cand_users[term])

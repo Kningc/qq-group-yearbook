@@ -19,6 +19,23 @@ import { zonedDateEndMs, zonedDateStartMs } from "../shared/time";
 const PAGE_SIZE = 50;
 const FAR_FUTURE_MS = Date.UTC(2100, 0, 1);
 
+export interface Filters {
+  interactionScope: InteractionScope;
+  timezone: string;
+  startDate: string;
+  endDate: string;
+  memberKey: string | null;
+  elemType: string | null;
+}
+export const noFilters = (): Filters => ({
+  interactionScope: "all",
+  timezone: "Asia/Shanghai",
+  startDate: "",
+  endDate: "",
+  memberKey: null,
+  elemType: null,
+});
+
 interface MessagePage {
   total: number;
   items: PresentedMessageDto[];
@@ -63,21 +80,8 @@ export const useWorkbenchStore = defineStore("workbench", () => {
   const loading = ref(false);
   const error = ref<string | null>(null);
 
-  const filters = reactive<{
-    interactionScope: InteractionScope;
-    timezone: string;
-    startDate: string;
-    endDate: string;
-    memberKey: string | null;
-    elemType: string | null;
-  }>({
-    interactionScope: "all",
-    timezone: "Asia/Shanghai",
-    startDate: "",
-    endDate: "",
-    memberKey: null,
-    elemType: null,
-  });
+  /** The filters every number on screen was counted with. The filter bar edits a copy. */
+  const filters = reactive<Filters>(noFilters());
 
   /** The panel that shows original messages. */
   const drawer = reactive<DrawerState>(emptyDrawer());
@@ -207,14 +211,11 @@ export const useWorkbenchStore = defineStore("workbench", () => {
     jobs.value = await api.listJobs();
   }
 
-  function resetFilters(): void {
-    filters.interactionScope = "all";
-    filters.timezone = "Asia/Shanghai";
-    filters.startDate = "";
-    filters.endDate = "";
-    filters.memberKey = null;
-    filters.elemType = null;
-    void refreshMetrics();
+  /** Count again with other filters. Old numbers go at once, so none is read as a new one. */
+  async function applyFilters(next: Filters): Promise<void> {
+    Object.assign(filters, next);
+    metrics.value = {};
+    await refreshMetrics();
   }
 
   /** Show a list of messages. It replaces whatever the drawer held, including the way back. */
@@ -389,7 +390,7 @@ export const useWorkbenchStore = defineStore("workbench", () => {
     refreshMetrics,
     reload,
     refreshJobs,
-    resetFilters,
+    applyFilters,
     drawer,
     listBehind,
     openMessageContext,

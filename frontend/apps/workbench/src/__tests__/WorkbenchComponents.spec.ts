@@ -5,7 +5,9 @@ import SearchView from "../features/search/SearchView.vue";
 import { api } from "../shared/api/client";
 import AvailabilityState from "../shared/components/AvailabilityState.vue";
 import FilterBar from "../app/FilterBar.vue";
+import TrendsPanel from "../features/topics/TrendsPanel.vue";
 import { useWorkbenchStore } from "../stores/workbench";
+import { button } from "./helpers";
 
 describe("Workbench shared components", () => {
   afterEach(() => {
@@ -23,11 +25,13 @@ describe("Workbench shared components", () => {
     expect(w2.text()).toContain("确实为 0");
   });
 
-  it("shows only the filters a page uses and reads the statistics again after a change", async () => {
+  it("shows only the filters a page uses and counts again only once they are applied", async () => {
     setActivePinia(createPinia());
     const store = useWorkbenchStore();
     store.activeDatasetId = "ds_1";
-    const read = vi.spyOn(store, "refreshMetrics").mockResolvedValue();
+    const read = vi
+      .spyOn(api, "getMetrics")
+      .mockResolvedValue({ dataset_id: "ds_1", domain: "all", metrics: {}, members: {} });
 
     const wrapper = mount(FilterBar, { props: { filters: ["scope", "timezone"] } });
     await flushPromises();
@@ -39,15 +43,84 @@ describe("Workbench shared components", () => {
 
     wrapper.findAllComponents({ name: "ElSelect" })[0].vm.$emit("update:modelValue", "human_only");
     await flushPromises();
+    expect(store.filters.interactionScope).toBe("all");
+    expect(read).not.toHaveBeenCalled();
+    expect(wrapper.text()).toContain("改好后点“应用”");
+    await button(wrapper, "应用").trigger("click");
+    await flushPromises();
     expect(store.filters.interactionScope).toBe("human_only");
     expect(read).toHaveBeenCalledTimes(1);
     expect(wrapper.text()).toContain("清除筛选");
+    expect(button(wrapper, "应用").attributes("disabled")).toBeDefined();
 
     // A filter that is set but hidden here must not make this page look filtered.
     store.filters.interactionScope = "all";
     store.filters.memberKey = "uid:u1";
     await flushPromises();
     expect(wrapper.text()).not.toContain("清除筛选");
+
+    // Leaving for a page with other filters drops a choice that was never applied.
+    wrapper.findAllComponents({ name: "ElSelect" })[0].vm.$emit("update:modelValue", "bot_human");
+    await flushPromises();
+    await wrapper.setProps({ filters: ["timezone"] });
+    expect(wrapper.text()).not.toContain("改好后点");
+  });
+
+  it("replaces old numbers by a loading state until the new ones are there", async () => {
+    setActivePinia(createPinia());
+    const store = useWorkbenchStore();
+    store.activeDatasetId = "ds_1";
+    type Reply = Awaited<ReturnType<typeof api.getMetrics>>;
+    const waiting: (() => void)[] = [];
+    const reply = (domain: string, who: string): Reply => ({
+      dataset_id: "ds_1",
+      domain,
+      metrics: {
+        "word.overview": {
+          metric_id: "word.overview",
+          domain: "word",
+          layer: "L2",
+          metric_class: "FACT",
+          evidence_tier: "recorded_fact",
+          availability: "OK",
+          compute_status: "SUCCEEDED",
+          cache_hit: false,
+          tie_break_rule: "",
+          data: { cloud: [{ term: `${who}的词`, doc_freq: 3, rank: 1 }] },
+        },
+      },
+      members: {},
+    });
+    vi.spyOn(api, "getMetrics").mockImplementation((_ds, domain, params) => {
+      const who = params?.member_keys?.[0];
+      if (!who) return Promise.resolve(reply(domain, "大家"));
+      return new Promise((done) => waiting.push(() => done(reply(domain, who))));
+    });
+    const bar = mount(FilterBar, { props: { filters: ["member"] } });
+    const page = mount(TrendsPanel);
+    await flushPromises();
+    expect(page.text()).toContain("大家的词");
+
+    void store.applyFilters({ ...store.filters, memberKey: "甲" });
+    await flushPromises();
+    expect(page.text()).not.toContain("大家的词");
+    expect(page.find(".el-skeleton").exists()).toBe(true);
+
+    waiting.forEach((answer) => answer());
+    await flushPromises();
+    expect(page.text()).toContain("甲的词");
+
+    // The button says so from the click until the last answer.
+    waiting.length = 0;
+    bar.findComponent({ name: "ElSelect" }).vm.$emit("update:modelValue", "乙");
+    await flushPromises();
+    await button(bar, "应用").trigger("click");
+    await flushPromises();
+    expect(bar.text()).toContain("正在统计");
+    waiting.forEach((answer) => answer());
+    await flushPromises();
+    expect(bar.text()).not.toContain("正在统计");
+    expect(page.text()).toContain("乙的词");
   });
 
   it("converts date limits using selected timezone and retains member/type on drilldown", async () => {

@@ -83,6 +83,8 @@ const option = computed<ChartOption | null>(() => {
 });
 /** The exact list cannot respect the message type filter; the stored samples do. */
 const canOpen = computed(() => !store.filters.elemType);
+/** Some results need several people by definition. */
+const onePerson = computed(() => Boolean(store.filters.memberKey));
 type Side = "curr" | "prev";
 /** All entries of one block compare the same two periods. */
 const periodLabel = (side: Side) =>
@@ -162,7 +164,8 @@ const signed = (value: number) => `${value > 0 ? "+" : "\u2212"}${formatNumber(M
           </el-table-column>
         </el-table>
         <p v-else-if="block" class="note">这一期没有这类词。</p>
-        <el-skeleton v-else animated :rows="6" />
+        <el-skeleton v-else-if="topic.busy.value" animated :rows="6" />
+        <p v-else class="note">这个范围内没有可以比较的词。</p>
       </PageSection>
 
       <PageSection title="说得最多的词" note="点一个词查它的来历。">
@@ -202,7 +205,7 @@ const signed = (value: number) => `${value > 0 ? "+" : "\u2212"}${formatNumber(M
         </el-table-column>
       </el-table>
       <el-skeleton v-else-if="meme.busy.value" animated :rows="5" />
-      <p v-else class="note">这个范围内没有接龙复读。</p>
+      <p v-else class="note">{{ onePerson ? "接龙要两个人以上，只看一个人时没有。" : "这个范围内没有接龙复读。" }}</p>
     </PageSection>
 
     <div class="columns">
@@ -226,7 +229,9 @@ const signed = (value: number) => `${value > 0 ? "+" : "\u2212"}${formatNumber(M
           </el-table-column>
         </el-table>
         <el-skeleton v-else-if="meme.busy.value" animated :rows="5" />
-        <p v-else class="note">没有数字被至少 2 个人、在 2 天里说过 3 次以上。</p>
+        <p v-else class="note">
+          {{ onePerson ? "数字梗要两个人以上说过，只看一个人时没有。" : "没有数字被至少 2 个人、在 2 天里说过 3 次以上。" }}
+        </p>
       </PageSection>
 
       <PageSection title="热词的一生">

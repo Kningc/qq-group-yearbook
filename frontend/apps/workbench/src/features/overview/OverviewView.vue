@@ -216,7 +216,8 @@ function openChartDay(params: unknown): void {
     <div class="columns">
       <PageSection title="一周作息" note="把上面两张图合起来看：一格是某一天的某个小时，颜色越深说得越多。">
         <EChartBox v-if="rhythm" :option="heatmapOption" height="320px" label="一周内各小时的发言条数" />
-        <el-skeleton v-else animated :rows="6" />
+        <el-skeleton v-else-if="waiting" animated :rows="6" />
+        <p v-else class="note">这个范围内没有发言。</p>
       </PageSection>
 
       <PageSection title="活跃度的变化" note="按每天的消息量自动分成几个阶段，条形是平均每天的条数。">

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 
 import orjson
 
@@ -126,12 +126,18 @@ class SqliteDatasetView:
             params.append(self._dataset.end_ts_ms)
         return (" AND ".join(clauses) if clauses else "1 = 1"), params
 
-    def iter_messages(self) -> Iterator[CanonicalMessage]:
-        """Stream canonical messages in deterministic order using bounded cursor fetches."""
+    def iter_messages(self, member_keys: Sequence[MemberKey] = ()) -> Iterator[CanonicalMessage]:
+        """Stream canonical messages in deterministic order using bounded cursor fetches.
+
+        Decoding is the expensive part, so messages of other members are skipped before it.
+        """
         if not self._dataset.import_ids:
             return
         cte, cte_params = self._selected_cte(include_payload=True)
         win_sql, win_params = self._window_clause("s")
+        if member_keys:
+            win_sql += f" AND s.member_key IN ({','.join('?' for _ in member_keys)})"
+            win_params = [*win_params, *member_keys]
 
         with self._db.read_connection() as conn:
             cur = conn.execute(

@@ -170,7 +170,13 @@ function drill(side: "a" | "b", label: string, filter: EvidenceFilter): void {
 }
 
 watch(() => [store.activeDatasetId, store.filters.timezone], loadOptions, { immediate: true });
-watch(() => store.filters.interactionScope, run);
+watch(
+  () => store.filters.interactionScope,
+  () => {
+    result.value = null;
+    void run();
+  },
+);
 </script>
 
 <template>

@@ -5,7 +5,9 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import dataclass
+from threading import Lock, RLock
 from typing import Any, Protocol
+from weakref import WeakValueDictionary
 
 from app.domain.entities import Group, LexiconRule
 from app.domain.enums import AvailabilityStatus, ComputeStatus, MetricClass, MetricLayer
@@ -102,6 +104,16 @@ class MeasureEngine:
         self._registry = registry
         self._registry.validate()
         self._cache = cache
+        # Reading messages hands the interpreter over at every row, so parallel computations slow
+        # each other down many times over. One at a time, a page's requests finish far sooner.
+        self._computing = RLock()
+        # Requests of one page ask about the same messages; whoever overlaps shares one copy.
+        self._in_use: WeakValueDictionary[tuple[object, ...], _SharedRunData] = (
+            WeakValueDictionary()
+        )
+        self._in_use_lock = Lock()
+        self._known_tokens: dict[str, list[str]] = {}
+        self._known_tokens_of: tuple[object, ...] = ()
 
     @property
     def registry(self) -> MetricPluginRegistry:
@@ -137,16 +149,44 @@ class MeasureEngine:
         eval_order = self._registry.resolve_closure(requested)
         scope_hash = compute_dataset_scope_hash(dataset_view)
         filter_hash = eff_filters.filter_hash()
-        shared = _SharedRunData(
-            dataset_view=dataset_view,
-            group=group,
-            filters=eff_filters,
-            import_diagnostics=import_diagnostics or {},
-            lexicon_rules=lexicon_rules,
+        shared_key = (
+            scope_hash,
+            eff_filters,
+            group.lexicon_version,
+            group.bot_roster_version,
         )
+        with self._in_use_lock:
+            if self._known_tokens_of != (group.group_id, lexicon_rules):
+                # The same text splits differently under another lexicon.
+                self._known_tokens_of = (group.group_id, lexicon_rules)
+                self._known_tokens = {}
+            shared = self._in_use.get(shared_key)
+            if shared is None:
+                shared = _SharedRunData(
+                    dataset_view=dataset_view,
+                    group=group,
+                    filters=eff_filters,
+                    import_diagnostics=import_diagnostics or {},
+                    lexicon_rules=lexicon_rules,
+                    known_tokens=self._known_tokens,
+                )
+                self._in_use[shared_key] = shared
 
         computed_results: dict[str, MetricResult[Any]] = {}
         evaluated: dict[str, EvaluatedMetric] = {}
+
+        def read_cache(key: CacheLookupSpec, spec: MetricSpec) -> bool:
+            cached = self._cache.get(key) if self._cache is not None else None
+            if cached is None:
+                return False
+            computed_results[spec.metric_id] = cached
+            evaluated[spec.metric_id] = EvaluatedMetric(
+                spec=spec,
+                result=cached,
+                compute_status=ComputeStatus.SUCCEEDED,
+                cache_hit=True,
+            )
+            return True
 
         for mid in eval_order:
             spec = self._registry.get_spec(mid)
@@ -170,17 +210,9 @@ class MeasureEngine:
             )
 
             # Class-B local asset metrics NEVER read/write A-class derived cache (always live!)
-            if use_cache and self._cache is not None and not is_class_b:
-                cached = self._cache.get(key_spec)
-                if cached is not None:
-                    computed_results[mid] = cached
-                    evaluated[mid] = EvaluatedMetric(
-                        spec=spec,
-                        result=cached,
-                        compute_status=ComputeStatus.SUCCEEDED,
-                        cache_hit=True,
-                    )
-                    continue
+            cacheable = use_cache and self._cache is not None and not is_class_b
+            if cacheable and read_cache(key_spec, spec):
+                continue
 
             if is_class_b:
                 if asset_resolver is None:
@@ -206,10 +238,14 @@ class MeasureEngine:
                 ctx = FactMeasureContext(shared=shared, deps=computed_results)
 
             fn = self._registry.get_func(mid)
-            res = fn(ctx)
+            with self._computing:
+                # Another request may have computed the same thing while this one waited.
+                if cacheable and read_cache(key_spec, spec):
+                    continue
+                res = fn(ctx)
+                if cacheable and self._cache is not None:
+                    self._cache.put(key_spec, res)
             computed_results[mid] = res
-            if use_cache and self._cache is not None and not is_class_b:
-                self._cache.put(key_spec, res)
 
             evaluated[mid] = EvaluatedMetric(
                 spec=spec,

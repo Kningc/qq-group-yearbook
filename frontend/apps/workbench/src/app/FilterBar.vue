@@ -1,9 +1,9 @@
 <script setup lang="ts">
 /** The filters that matter on the current page, and nothing else. */
-import { computed } from "vue";
-import type { InteractionScope } from "../shared/api/client";
+import { useIsFetching } from "@tanstack/vue-query";
+import { computed, reactive, ref, watch } from "vue";
 import { SCOPE_LABELS } from "../shared/labels";
-import { useWorkbenchStore } from "../stores/workbench";
+import { noFilters, useWorkbenchStore, type Filters } from "../stores/workbench";
 import type { FilterKey } from "./pages";
 
 const props = defineProps<{ filters: FilterKey[] }>();
@@ -30,50 +30,55 @@ const TIMEZONES = [
 const has = (key: FilterKey) => props.filters.includes(key);
 const members = computed(() => Object.values(store.memberMap));
 
-/** Two-way binding that reads the statistics again after a change. */
-function bound<T>(get: () => T, set: (value: T) => void) {
-  return computed({
-    get,
-    set: (value: T) => {
-      set(value);
-      void store.refreshMetrics();
-    },
-  });
-}
-const f = store.filters;
-const scope = bound(
-  () => f.interactionScope,
-  (v: InteractionScope) => (f.interactionScope = v),
-);
-const member = bound(
-  () => f.memberKey ?? undefined,
-  (v: string | undefined) => (f.memberKey = v || null),
-);
-const type = bound(
-  () => f.elemType ?? undefined,
-  (v: string | undefined) => (f.elemType = v || null),
-);
-const timezone = bound(
-  () => f.timezone,
-  (v: string) => (f.timezone = v),
-);
-const dates = bound(
-  () => (f.startDate && f.endDate ? [f.startDate, f.endDate] : null),
-  (v: string[] | null) => {
-    f.startDate = v?.[0] ?? "";
-    f.endDate = v?.[1] ?? "";
-  },
-);
+/** What is being chosen. Nothing is counted again until it is applied. */
+const draft = reactive<Filters>({ ...store.filters });
+const fields = Object.keys(noFilters()) as (keyof Filters)[];
+const revert = () => Object.assign(draft, store.filters);
+// Another group clears the member, and a page left behind must not leave a hidden choice.
+watch(() => ({ ...store.filters }), revert);
+watch(() => props.filters, revert);
 
+const member = computed({
+  get: () => draft.memberKey ?? undefined,
+  set: (v: string | undefined) => (draft.memberKey = v || null),
+});
+const type = computed({
+  get: () => draft.elemType ?? undefined,
+  set: (v: string | undefined) => (draft.elemType = v || null),
+});
+const dates = computed({
+  get: () => (draft.startDate && draft.endDate ? [draft.startDate, draft.endDate] : null),
+  set: (v: string[] | null) => {
+    draft.startDate = v?.[0] ?? "";
+    draft.endDate = v?.[1] ?? "";
+  },
+});
+
+const pending = computed(() => fields.some((key) => draft[key] !== store.filters[key]));
 /** Only counts what is visible here, so the reset button never refers to a hidden filter. */
-const changed = computed(
-  () =>
-    (has("scope") && f.interactionScope !== "all") ||
-    (has("member") && Boolean(f.memberKey)) ||
-    (has("type") && Boolean(f.elemType)) ||
-    (has("dates") && Boolean(f.startDate || f.endDate)) ||
-    (has("timezone") && f.timezone !== "Asia/Shanghai"),
-);
+const changed = computed(() => {
+  const none = noFilters();
+  const differs = (...keys: (keyof Filters)[]) => keys.some((key) => store.filters[key] !== none[key]);
+  return (
+    (has("scope") && differs("interactionScope")) ||
+    (has("member") && differs("memberKey")) ||
+    (has("type") && differs("elemType")) ||
+    (has("dates") && differs("startDate", "endDate")) ||
+    (has("timezone") && differs("timezone"))
+  );
+});
+
+/** True from the click until every request it caused has been answered. */
+const applying = ref(false);
+const requests = useIsFetching();
+watch([requests, () => store.loading], ([count, loading]) => {
+  if (!count && !loading) applying.value = false;
+});
+async function apply(next: Filters): Promise<void> {
+  applying.value = true;
+  await store.applyFilters({ ...next });
+  if (!requests.value) applying.value = false;
+}
 </script>
 
 <template>
@@ -101,13 +106,17 @@ const changed = computed(
     <el-select v-if="has('type')" v-model="type" clearable placeholder="全部消息类型" aria-label="消息类型">
       <el-option v-for="t in TYPES" :key="t.value" v-bind="t" />
     </el-select>
-    <el-select v-if="has('scope')" v-model="scope" aria-label="互动范围">
+    <el-select v-if="has('scope')" v-model="draft.interactionScope" aria-label="互动范围">
       <el-option v-for="(label, value) in SCOPE_LABELS" :key="value" :value="value" :label="label" />
     </el-select>
-    <el-select v-if="has('timezone')" v-model="timezone" aria-label="时区">
+    <el-select v-if="has('timezone')" v-model="draft.timezone" aria-label="时区">
       <el-option v-for="t in TIMEZONES" :key="t.value" v-bind="t" />
     </el-select>
-    <el-button v-if="changed" link type="primary" @click="store.resetFilters()">清除筛选</el-button>
+    <el-button type="primary" :disabled="!pending && !applying" :loading="applying" @click="apply(draft)">
+      {{ applying ? "正在统计" : "应用" }}
+    </el-button>
+    <span v-if="pending && !applying" class="note">改好后点“应用”</span>
+    <el-button v-if="changed && !applying" link type="primary" @click="apply(noFilters())">清除筛选</el-button>
   </section>
 </template>
 

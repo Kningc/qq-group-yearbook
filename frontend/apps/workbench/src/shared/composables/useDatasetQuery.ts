@@ -8,9 +8,14 @@ interface Options {
   enabled?: () => boolean;
 }
 
+const FILTERS = ["interaction_scope", "timezone", "start_ts_ms", "end_ts_ms", "member_keys", "elem_types"];
+const filtersOf = (params: unknown) =>
+  JSON.stringify(FILTERS.map((name) => (params as Record<string, unknown>)[name] ?? null));
+
 /**
- * Read something about the current dataset. Results are cached per dataset and parameters, late
- * answers can never replace newer ones, and while a filter changes the old result stays visible.
+ * Read something about the current dataset. Results are cached per dataset and parameters, and late
+ * answers can never replace newer ones. Turning a page keeps the old result until the new one is
+ * there; changing a filter does not, because old numbers under a new filter would be wrong.
  */
 export function useDatasetQuery<T, P extends object>(
   name: string,
@@ -26,7 +31,10 @@ export function useDatasetQuery<T, P extends object>(
     queryFn: ({ queryKey: [, datasetId, p] }) => fetcher(datasetId as string, p as P),
     enabled: computed(() => Boolean(store.activeDatasetId) && (options.enabled?.() ?? true)),
     placeholderData: (previous: unknown, previousQuery?: { queryKey: readonly unknown[] }) =>
-      previousQuery?.queryKey[1] === store.activeDatasetId ? previous : undefined,
+      previousQuery?.queryKey[1] === store.activeDatasetId &&
+      filtersOf(previousQuery.queryKey[2]) === filtersOf(params())
+        ? previous
+        : undefined,
   });
   return {
     queryKey,

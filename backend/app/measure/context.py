@@ -73,6 +73,10 @@ def _matches_elem_types(msg: CanonicalMessage, elem_types: tuple[str, ...]) -> b
     return False
 
 
+#: Texts whose words stay in memory, about 60 MB when full.
+MAX_KNOWN_TEXTS = 200_000
+
+
 @dataclass
 class _SharedRunData:
     """In-memory per-evaluation memoization so L1 metrics scan SQLite at most once."""
@@ -82,6 +86,8 @@ class _SharedRunData:
     filters: MeasureFilter
     import_diagnostics: dict[str, Any] = field(default_factory=dict)
     lexicon_rules: tuple[LexiconRule, ...] = ()
+    #: Words of texts seen before under the same lexicon. Another filter reads the same texts.
+    known_tokens: dict[str, list[str]] = field(default_factory=dict)
     _compiled_lexicon: CompiledLexicon | None = None
     _analyzed_tokens: list[list[str]] | None = None
     _all_messages: list[CanonicalMessage] | None = None
@@ -100,10 +106,19 @@ class _SharedRunData:
         """Memoized per-valid-message tokenized word list using group-isolated lexicon."""
         if self._analyzed_tokens is None:
             lex = self.compiled_lexicon()
-            self._analyzed_tokens = [
-                tokenize_for_analysis(m.clean_text, lex) if m.has_analyzable_text else []
-                for m in self.valid_messages()
-            ]
+            known = self.known_tokens
+            tokens: list[list[str]] = []
+            for m in self.valid_messages():
+                if not m.has_analyzable_text:
+                    tokens.append([])
+                    continue
+                words = known.get(m.clean_text)
+                if words is None:
+                    words = tokenize_for_analysis(m.clean_text, lex)
+                    if len(known) < MAX_KNOWN_TEXTS:
+                        known[m.clean_text] = words
+                tokens.append(words)
+            self._analyzed_tokens = tokens
         return self._analyzed_tokens
 
     def valid_time_parts(self, tz: ZoneInfo) -> list[tuple[date, int, int, str]]:
@@ -132,10 +147,7 @@ class _SharedRunData:
 
     def all_messages(self) -> list[CanonicalMessage]:
         if self._all_messages is None:
-            raw = list(self.dataset_view.iter_messages())
-            if self.filters.member_keys:
-                allowed_m = set(self.filters.member_keys)
-                raw = [m for m in raw if m.member_key in allowed_m]
+            raw = list(self.dataset_view.iter_messages(self.filters.member_keys))
             if self.filters.elem_types:
                 raw = [m for m in raw if _matches_elem_types(m, self.filters.elem_types)]
             self._all_messages = raw

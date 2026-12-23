@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from typing import Protocol
 
 from app.domain.entities import (
@@ -45,7 +45,9 @@ class DatasetView(Protocol):
     @property
     def dataset(self) -> Dataset: ...
 
-    def iter_messages(self) -> Iterator[CanonicalMessage]: ...
+    def iter_messages(
+        self, member_keys: Sequence[MemberKey] = ()
+    ) -> Iterator[CanonicalMessage]: ...
 
     def get_message(self, msg_id: MsgId) -> CanonicalMessage | None: ...
 
