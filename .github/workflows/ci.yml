@@ -27,7 +27,7 @@ jobs:
           python-version: ${{ matrix.python-version }}
           cache: pip
           cache-dependency-path: backend/pyproject.toml
-      - name: Install a CJK font for posters
+      - name: Install a CJK font for the report pictures
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-noto-cjk
       - run: pip install -e "backend[dev]"
       - run: ruff check --config backend/pyproject.toml backend/app backend/tests scripts frontend/e2e
@@ -78,7 +78,7 @@ jobs:
           node-version: 24
           cache: pnpm
           cache-dependency-path: frontend/pnpm-lock.yaml
-      - name: Install a CJK font for posters
+      - name: Install a CJK font for the report pictures
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-noto-cjk
       - run: pip install -e "backend[dev]"
       - run: pnpm --dir frontend install --frozen-lockfile

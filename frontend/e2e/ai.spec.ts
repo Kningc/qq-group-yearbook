@@ -57,7 +57,11 @@ async function photograph(browser: Browser, file: string, width: number): Promis
   return picture;
 }
 
-/** Share of pixels that clearly differ, or 1 when the sizes do. */
+/**
+ * Share of the picture that clearly differs, or 1 when the sizes do. Compared in blocks
+ * of 16 pixels: systems smooth the edges of letters differently on a page and on a canvas, which
+ * says nothing about the report, while a line that moved or is missing still shows.
+ */
 async function differentPixels(page: Page, a: Buffer, b: Buffer): Promise<number> {
   return page.evaluate(
     async (sources) => {
@@ -66,17 +70,24 @@ async function differentPixels(page: Page, a: Buffer, b: Buffer): Promise<number
           const image = new Image();
           image.src = src;
           await image.decode();
-          const canvas = Object.assign(document.createElement("canvas"), { width: image.width, height: image.height });
-          const pen = canvas.getContext("2d")!;
+          const [width, height] = [Math.floor(image.width / 16), Math.floor(image.height / 16)];
+          const pen = Object.assign(document.createElement("canvas"), { width, height }).getContext("2d")!;
+          // Halving four times averages every pixel; one big step would skip most of them.
+          pen.canvas.width = width * 16;
+          pen.canvas.height = height * 16;
           pen.drawImage(image, 0, 0);
-          return pen.getImageData(0, 0, image.width, image.height);
+          for (let k = 16; k > 1; k /= 2) {
+            pen.globalCompositeOperation = "copy";
+            pen.drawImage(pen.canvas, 0, 0, width * k, height * k, 0, 0, (width * k) / 2, (height * k) / 2);
+          }
+          return pen.getImageData(0, 0, width, height);
         }),
       );
-      if (x.width !== y.width || Math.abs(x.height - y.height) > 2) return 1;
+      if (x.width !== y.width || Math.abs(x.height - y.height) > 1) return 1;
       const size = Math.min(x.data.length, y.data.length);
       let differ = 0;
       for (let i = 0; i < size; i += 4)
-        if ([0, 1, 2].some((k) => Math.abs(x.data[i + k] - y.data[i + k]) > 48)) differ += 1;
+        if ([0, 1, 2].some((k) => Math.abs(x.data[i + k] - y.data[i + k]) > 40)) differ += 1;
       return differ / (size / 4);
     },
     [a, b].map((png) => `data:image/png;base64,${png.toString("base64")}`),
@@ -275,8 +286,9 @@ test("AI words on the pages, in the report, and in offline exports", async ({ pa
     await file.saveAs(made);
     const person = who === "整个群" ? {} : { person_id: preview.personalBundles.find((p) => who.startsWith(p.displayName))?.personId };
     const want = await photograph(browser, await save("html", `${name}.html`, person), width);
+    fs.writeFileSync(test.info().outputPath(`${name}-page.png`), want);
     const share = await differentPixels(page, fs.readFileSync(made), want);
-    check(`${name} looks like the page (${(share * 100).toFixed(3)} % of pixels differ)`, share < 0.002);
+    check(`${name} looks like the page (${(share * 100).toFixed(3)} % of it differs)`, share < 0.0001);
   }
   await shot("9-export");
   await page.keyboard.press("Escape");
