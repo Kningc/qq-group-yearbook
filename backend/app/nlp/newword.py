@@ -133,6 +133,8 @@ def discover_new_words(
 
     for msg in messages:
         norm = normalize_for_search(strip_urls(msg.clean_text))
+        if lexicon is not None:
+            norm = lexicon.strip_mentions(norm)
         normalized.append(norm)
         if not norm.strip():
             continue

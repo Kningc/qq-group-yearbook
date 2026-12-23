@@ -20,7 +20,7 @@ from app.measure.context import FactMeasureContext
 from app.measure.registry import register_metric
 
 _ALG_VER = "2.3.0"
-_LEXICON_ALG_VER = "2.4.0"  # for the two metrics that count words
+_LEXICON_ALG_VER = "2.6.0"  # for the two metrics that count words
 CARD_MIN_SPEAKERS = 5
 CARD_MIN_MEMBER_MSGS = 30
 TWIN_MIN_MEMBER_MSGS = 15

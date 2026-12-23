@@ -233,7 +233,8 @@ class NetworkEvolutionService:
         members = view.list_members()
 
         compiled = compile_lexicon_rules(
-            self._lexicon_repo.list_rules(ds.group_id, active_only=True)
+            self._lexicon_repo.list_rules(ds.group_id, active_only=True),
+            member_names=view.list_member_names(),
         )
         tokens_per_msg = [
             tokenize_for_analysis(m.clean_text, compiled)

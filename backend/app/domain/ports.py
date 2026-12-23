@@ -67,6 +67,8 @@ class DatasetView(Protocol):
 
     def list_members(self) -> list[MemberProfile]: ...
 
+    def list_member_names(self) -> list[str]: ...
+
 
 class AssetResolver(Protocol):
     """Read-only resolver for local media assets (never exposed to Class-A FACT metrics)."""

@@ -156,9 +156,10 @@ class MeasureEngine:
             group.bot_roster_version,
         )
         with self._in_use_lock:
-            if self._known_tokens_of != (group.group_id, lexicon_rules):
-                # The same text splits differently under another lexicon.
-                self._known_tokens_of = (group.group_id, lexicon_rules)
+            # The same text splits differently under another lexicon or among other members.
+            tokens_of = (group.group_id, dataset_view.dataset.import_ids, lexicon_rules)
+            if self._known_tokens_of != tokens_of:
+                self._known_tokens_of = tokens_of
                 self._known_tokens = {}
             shared = self._in_use.get(shared_key)
             if shared is None:

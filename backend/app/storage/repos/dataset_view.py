@@ -354,6 +354,12 @@ class SqliteDatasetView:
             ).fetchone()
         return int(row["inv_cnt"]) if row is not None else 0
 
+    def list_member_names(self) -> list[str]:
+        """Names from these imports alone, so a dataset's statistics depend on nothing else."""
+        return SqliteMemberRepository(self._db).list_observed_names(
+            self._dataset.group_id, self._dataset.import_ids
+        )
+
     def list_members(self) -> list[MemberProfile]:
         """Return members strictly scoped to this Dataset's imports with isolated observations."""
         if not self._dataset.import_ids:

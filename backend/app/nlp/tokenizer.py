@@ -150,16 +150,16 @@ def tokenize_for_analysis(
     """Segment Chinese/mixed chat text with read-only jieba + group-isolated lexicon rules.
 
     Pipeline:
-    1. Strip URLs and normalize fullwidth/case;
+    1. Strip URLs, normalize fullwidth/case, and drop typed mentions of members;
     2. Pre-segment protected `merge`/`split`/`alias` terms via longest-match regex;
     3. Segment residual spans with read-only `jieba.Tokenizer`;
     4. Expand `split`, map `alias`, filter `exclude`, stopwords, and pure numbers/punct.
     """
-    cleaned = normalize_for_search(strip_urls(text))
+    eff_lex = lexicon or EMPTY_LEXICON
+    cleaned = eff_lex.strip_mentions(normalize_for_search(strip_urls(text)))
     if not cleaned.strip():
         return []
 
-    eff_lex = lexicon or EMPTY_LEXICON
     tok = _get_base_tokenizer()
 
     raw_pieces: list[tuple[str, bool]] = []  # (piece, is_protected_atomic)

@@ -19,8 +19,8 @@ from app.measure.ranking import RankCandidate, rank_candidates
 from app.measure.registry import register_metric
 from app.nlp.newword import NewWordMessageInput, discover_new_words
 
-_ALG_VER = "2.4.0"
-_TRENDS_ALG_VER = "2.4.0"
+_ALG_VER = "2.6.0"
+_TRENDS_ALG_VER = "2.6.0"
 _QA_REPLY_WINDOW_MS = 30 * 60 * 1000  # 30 minutes
 _QA_DISCLAIMER = (
     "疑似问句由规则识别，分别报告直接引用、后续有他人发言与推测相关回应，不将接话等同于问题已解决。"

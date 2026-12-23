@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 import time
+from collections.abc import Sequence
 from typing import Any
 
 import orjson
@@ -11,6 +12,7 @@ import orjson
 from app.domain.entities import MemberObservation, MemberProfile
 from app.domain.errors import NotFoundError
 from app.domain.ids import GroupId, ImportId, MemberKey
+from app.nlp.tokenizer import normalize_for_search
 from app.storage.db import SqliteDatabase
 from app.storage.repos.groups import PRIORITY_ORDER_SQL
 
@@ -231,6 +233,24 @@ class SqliteMemberRepository:
                         for obs in observations
                     ],
                 )
+
+    def list_observed_names(self, group_id: GroupId, import_ids: Sequence[ImportId]) -> list[str]:
+        """Normalized group cards and nicknames of these imports, past ones included."""
+        if not import_ids:
+            return []
+        placeholders = ",".join("?" for _ in import_ids)
+        with self._db.read_connection() as conn:
+            rows = conn.execute(
+                f"""
+                SELECT DISTINCT value FROM member_observations
+                WHERE group_id = ?
+                  AND import_id IN ({placeholders})
+                  AND field_type IN ('group_card', 'nickname')
+                """,
+                [group_id, *import_ids],
+            ).fetchall()
+        names = (normalize_for_search(str(row["value"])).strip().lstrip("@") for row in rows)
+        return sorted({name for name in names if name})
 
     def list_members(self, group_id: GroupId) -> list[MemberProfile]:
         with self._db.read_connection() as conn:

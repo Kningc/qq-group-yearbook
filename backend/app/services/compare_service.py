@@ -122,7 +122,8 @@ class CompareService:
 
     def _tokenizer(self, dataset: Dataset) -> Tokenizer:
         lexicon = compile_lexicon_rules(
-            self._lexicon_repo.list_rules(dataset.group_id, active_only=True)
+            self._lexicon_repo.list_rules(dataset.group_id, active_only=True),
+            member_names=self._dataset_repo.open_view_for_dataset(dataset).list_member_names(),
         )
         return lambda text: tokenize_for_analysis(text, lexicon)
 

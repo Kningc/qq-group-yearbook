@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
 import regex
@@ -20,6 +20,19 @@ def strip_urls(text: str) -> str:
     return str(_URL_STRIP_RE.sub(" ", text))
 
 
+def compile_mentions(names: Iterable[str]) -> regex.Pattern[str] | None:
+    """Pattern of a typed `@name`, for names as `normalize_for_search` writes them.
+
+    Real mentions lose their name on import; this finds those that are plain text. A name counts
+    only as a whole, so `@火锅` stays a word although someone is called 火.
+    """
+    ordered = sorted({n for n in names if n}, key=lambda n: (-len(n), n))
+    if not ordered:
+        return None
+    options = "|".join(regex.escape(n) for n in ordered)
+    return regex.compile(rf"(?<![a-z0-9._%+-])@(?:{options})(?!\w)")
+
+
 @dataclass(frozen=True)
 class CompiledLexicon:
     """Immutable compiled view of active group lexicon rules (zero global state)."""
@@ -30,6 +43,7 @@ class CompiledLexicon:
     alias_map: dict[str, str] = None  # type: ignore[assignment]
     exclude_set: frozenset[str] = frozenset()
     merge_pattern: regex.Pattern[str] | None = None
+    mention_pattern: regex.Pattern[str] | None = None
 
     def __post_init__(self) -> None:
         if self.split_map is None:
@@ -51,6 +65,12 @@ class CompiledLexicon:
             cur = nxt
         return cur
 
+    def strip_mentions(self, normalized: str) -> str:
+        """Drop typed mentions of members, so that a name is not counted as a word."""
+        if self.mention_pattern is None or "@" not in normalized:
+            return normalized
+        return str(self.mention_pattern.sub(" ", normalized))
+
 
 EMPTY_LEXICON = CompiledLexicon()
 
@@ -58,12 +78,15 @@ EMPTY_LEXICON = CompiledLexicon()
 def compile_lexicon_rules(
     rules: Sequence[LexiconRule],
     *,
-    normalize_fn: regex.Pattern[str] | None = None,
+    member_names: Iterable[str] = (),
 ) -> CompiledLexicon:
-    """Compile active group lexicon rules into an immutable fast-lookup object."""
-    _ = normalize_fn
+    """Compile active group lexicon rules into an immutable fast-lookup object.
+
+    `member_names` are the normalized names whose typed mentions are not words.
+    """
+    mentions = compile_mentions(member_names)
     if not rules:
-        return EMPTY_LEXICON
+        return CompiledLexicon(mention_pattern=mentions) if mentions else EMPTY_LEXICON
 
     merges: set[str] = set()
     splits: dict[str, tuple[str, ...]] = {}
@@ -107,4 +130,5 @@ def compile_lexicon_rules(
         alias_map=aliases,
         exclude_set=frozenset(excludes),
         merge_pattern=pattern,
+        mention_pattern=mentions,
     )

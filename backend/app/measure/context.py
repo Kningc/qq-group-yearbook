@@ -99,7 +99,9 @@ class _SharedRunData:
 
     def compiled_lexicon(self) -> CompiledLexicon:
         if self._compiled_lexicon is None:
-            self._compiled_lexicon = compile_lexicon_rules(self.lexicon_rules)
+            self._compiled_lexicon = compile_lexicon_rules(
+                self.lexicon_rules, member_names=self.dataset_view.list_member_names()
+            )
         return self._compiled_lexicon
 
     def analyzed_tokens(self) -> list[list[str]]:
