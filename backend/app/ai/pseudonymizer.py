@@ -1,4 +1,4 @@
-"""Round trip between real members and session codes `P01..Pnn` (ADR-005 §3).
+"""Round trip between real members and session codes `P01..Pnn` (ADR-005 §5).
 
 Three text forms exist:
 - canonical: what is stored and compared, members as `{{member:key}}`, contacts already masked;

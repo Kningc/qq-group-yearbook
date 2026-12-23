@@ -1,4 +1,4 @@
-"""Renders attached AI copy into the share bundle under the latest privacy rules (ADR-005 §7)."""
+"""Renders attached AI copy into the share bundle under the latest privacy rules (ADR-005 §8)."""
 
 from __future__ import annotations
 

@@ -1,7 +1,6 @@
-"""Deterministic `{{stat:...}}` table built from Class-A metric payloads (ADR-005 §6–§7).
+"""Values behind `{{stat:...}}`, which only report copy of earlier versions uses (ADR-005 §8).
 
-Generation, verification, and report rendering share this table, so a number in AI copy is
-always the number the local statistics produced for that very report.
+They come from the Class-A metrics of that very report, never from a model.
 """
 
 from __future__ import annotations

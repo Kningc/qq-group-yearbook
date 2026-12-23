@@ -1,6 +1,6 @@
 # ADR-002 · 互动网络、社群与关系演化
 
-适用：`measure/domains/network_graph.py`、`measure/domains/social_network.py`、`composite/evolution.py`。算法版本 `2.2.0`，用词相似为 `2.4.0`。
+适用：`measure/domains/network_graph.py`、`measure/domains/social_network.py`、`composite/evolution.py`。算法版本 `2.2.0`，用词相似为 `2.6.0`。
 
 ## 1. 目标
 

@@ -1,4 +1,4 @@
-"""Removes addresses, logins, and parameters from chat text (ADR-005 §3).
+"""Removes addresses, logins, and parameters from chat text (ADR-005 §5).
 
 Text is read one run of non-blank characters at a time, because an address may contain any script.
 When a run could be a login or an ordinary sentence, it is treated as a login: losing a few words

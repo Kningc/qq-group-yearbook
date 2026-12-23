@@ -1,4 +1,4 @@
-"""Binds every outbound request to what the user allowed (ADR-005 §2)."""
+"""Binds every outbound request to what the user allowed (ADR-005 §3)."""
 
 from __future__ import annotations
 
