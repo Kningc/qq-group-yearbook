@@ -15,8 +15,6 @@ from app.recap.privacy_guard import (
     sanitize_share_text,
 )
 
-MAX_POSTER_LINES = 2
-
 
 def _visible(section: AiSection, content: RecapAiContent) -> bool:
     if section.kind == SectionKind.AWARD:
@@ -112,21 +110,3 @@ def attach_personal_ai(
         owner = by_person.get(member_to_person.get(subjects.get(row["id"]) or "", ""))
         if owner is not None:
             owner["aiSections"].append(row)
-    for person in personal_bundles:
-        person["aiLines"] = _lines(person["aiSections"])
-
-
-def _lines(rows: Sequence[dict[str, Any]]) -> list[str]:
-    order = {SectionKind.CLOSING.value: 0, SectionKind.MICROCOPY.value: 1}
-    ranked = sorted(rows, key=lambda r: order.get(str(r["kind"]), 2))
-    return [str(r["text"]) for r in ranked if r["text"]][:MAX_POSTER_LINES]
-
-
-def poster_ai_lines(rows: Sequence[dict[str, Any]]) -> list[str]:
-    """Copy for the group poster: poster closings first, then the narrative closing."""
-    poster = [r for r in rows if r["slot"] == "poster"]
-    narrative = [
-        r for r in rows if r["slot"] == "narrative" and r["kind"] == SectionKind.CLOSING.value
-    ]
-    overview = [r for r in rows if r["slot"] == "group-overview"]
-    return _lines(poster or narrative or overview)

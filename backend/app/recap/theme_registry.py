@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from app.domain.errors import DomainError
-from app.domain.recap_models import ThemeManifest, ThemePalette, ThemePosterPreset
+from app.domain.recap_models import ThemeManifest, ThemePalette
 
 _PREFERRED_ORDER: tuple[str, ...] = ("yearbook", "editorial", "neon")
 
@@ -28,7 +28,6 @@ def validate_theme_manifest(raw: dict[str, Any]) -> ThemeManifest:
     """Validate and normalize a declarative theme manifest dictionary."""
     try:
         tokens = ThemePalette.model_validate(raw["tokens"])
-        presets = tuple(ThemePosterPreset.model_validate(p) for p in raw.get("poster_presets", []))
         manifest = ThemeManifest(
             id=str(raw["id"]).strip(),
             name=str(raw["name"]).strip(),
@@ -39,7 +38,6 @@ def validate_theme_manifest(raw: dict[str, Any]) -> ThemeManifest:
             ai_slots=tuple(str(s) for s in raw.get("ai_slots", [])),
             group_scenes=tuple(str(s) for s in raw.get("group_scenes", [])),
             personal_scenes=tuple(str(s) for s in raw.get("personal_scenes", [])),
-            poster_presets=presets,
             tokens=tokens,
         )
     except Exception as exc:
@@ -49,8 +47,6 @@ def validate_theme_manifest(raw: dict[str, Any]) -> ThemeManifest:
         raise DomainError("Theme manifest must declare non-empty id and name")
     if not manifest.group_scenes or not manifest.personal_scenes:
         raise DomainError(f"Theme '{manifest.id}' must declare both group and personal scenes")
-    if not manifest.poster_presets:
-        raise DomainError(f"Theme '{manifest.id}' must declare at least one poster preset")
     return manifest
 
 
@@ -109,21 +105,6 @@ class ThemeRegistry:
 
     def has_theme(self, theme_id: str) -> bool:
         return theme_id in self._by_id
-
-    def resolve_preset(
-        self, theme_id: str, preset_id: str | None, *, scope: str
-    ) -> ThemePosterPreset:
-        theme = self.get_theme(theme_id)
-        if preset_id:
-            for p in theme.poster_presets:
-                if p.id == preset_id:
-                    return p
-            raise DomainError(f"Unknown poster preset '{preset_id}' for theme '{theme_id}'")
-        default_id = "personal-card" if scope == "personal" else "group-card"
-        for p in theme.poster_presets:
-            if p.id == default_id:
-                return p
-        return theme.poster_presets[0]
 
 
 DEFAULT_THEME_REGISTRY = ThemeRegistry()

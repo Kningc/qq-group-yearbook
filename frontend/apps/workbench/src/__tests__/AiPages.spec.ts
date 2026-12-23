@@ -359,6 +359,27 @@ describe("AI help with a report", () => {
     theatre: null,
   };
 
+  it("offers to comment on the words that only have an explanation", async () => {
+    const term = (target_id: string, over: Partial<AiNoteDto> = {}) => note({ kind: "term", target_id, title: "", quip: "", ...over });
+    setUp({ notes: [term("剧本"), term("接龙", { quip: "接到忘了在接什么。" }), term("时间", { keep: false }), note()] });
+    const generate = vi.spyOn(api, "generateAi").mockResolvedValue(job({ kind: "term" }));
+    const w = mount(StudioAiPanel, {
+      props: {
+        plan: { plan_id: "p1", dataset_id: "ds1" } as RecapPlanDto,
+        frozen: false,
+        ensureSaved: vi.fn(async () => "saved" as const),
+        modules: [],
+        epilogue: "",
+        content: { sections: [], show_page_words: true, show_awards: false, show_theatre: false },
+      },
+    });
+    await flushPromises();
+    expect(w.text()).toContain("有 1 个词和梗还没有锐评");
+    await button(w, "让 AI 补写").trigger("click");
+    await flushPromises();
+    expect(generate).toHaveBeenCalledWith("ds1", expect.objectContaining({ kind: "term", targets: ["剧本"] }));
+  });
+
   it("puts a proposal into the draft and takes all of it back with one click", async () => {
     const { list } = setUp();
     const plan = { plan_id: "p1", dataset_id: "ds1" } as RecapPlanDto;

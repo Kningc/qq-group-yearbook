@@ -46,6 +46,43 @@ async function openOffline(browser: Browser, file: string, name: string) {
   return { page, problems, close: () => context.close() };
 }
 
+/** The exported page as a browser shows it, without the buttons on top. */
+async function photograph(browser: Browser, file: string, width: number): Promise<Buffer> {
+  const context = await browser.newContext({ viewport: { width, height: 600 }, deviceScaleFactor: 2 });
+  const page = await context.newPage();
+  await page.goto(pathToFileURL(file).href);
+  await page.locator(".recap-toolbar").evaluate((e) => e.remove());
+  const picture = await page.locator(".recap-scene").screenshot();
+  await context.close();
+  return picture;
+}
+
+/** Share of pixels that clearly differ, or 1 when the sizes do. */
+async function differentPixels(page: Page, a: Buffer, b: Buffer): Promise<number> {
+  return page.evaluate(
+    async (sources) => {
+      const [x, y] = await Promise.all(
+        sources.map(async (src) => {
+          const image = new Image();
+          image.src = src;
+          await image.decode();
+          const canvas = Object.assign(document.createElement("canvas"), { width: image.width, height: image.height });
+          const pen = canvas.getContext("2d")!;
+          pen.drawImage(image, 0, 0);
+          return pen.getImageData(0, 0, image.width, image.height);
+        }),
+      );
+      if (x.width !== y.width || Math.abs(x.height - y.height) > 2) return 1;
+      const size = Math.min(x.data.length, y.data.length);
+      let differ = 0;
+      for (let i = 0; i < size; i += 4)
+        if ([0, 1, 2].some((k) => Math.abs(x.data[i + k] - y.data[i + k]) > 48)) differ += 1;
+      return differ / (size / 4);
+    },
+    [a, b].map((png) => `data:image/png;base64,${png.toString("base64")}`),
+  );
+}
+
 test("AI words on the pages, in the report, and in offline exports", async ({ page, browser }) => {
   const btn = (name: string | RegExp, scope: Page | Locator = page) =>
     scope.getByRole("button", { name, exact: typeof name === "string" });
@@ -154,7 +191,7 @@ test("AI words on the pages, in the report, and in offline exports", async ({ pa
   await btn("新建报告").click();
   await btn("生成", dialog).click();
   const canvas = page.locator(".preview-canvas");
-  await canvas.locator(".moments").getByText("AI 整理").first().waitFor();
+  await canvas.locator(".moments").locator(".ai-mark").first().waitFor();
   check("the report took the edited title over", (await canvas.innerText()).includes("爱丽丝开场夜"));
   await page.getByRole("button", { name: /^名场面/ }).first().click();
   await page.getByRole("button", { name: /^热闹时刻/ }).click();
@@ -182,6 +219,9 @@ test("AI words on the pages, in the report, and in offline exports", async ({ pa
   const group = (await (await fetch(`${server.apiBase}/api/groups`)).json())[0].group_id;
   const plans = await (await fetch(`${server.apiBase}/api/groups/${group}/plans`)).json();
   const planId = plans[0].plan_id;
+  const preview: { personalBundles: { personId: string; displayName: string }[] } = (
+    await (await fetch(`${server.apiBase}/api/plans/${planId}/preview`)).json()
+  ).bundle;
   const save = async (kind: string, file: string, body: object = {}) => {
     const res = await fetch(`${server.apiBase}/api/plans/${planId}/export/${kind}`, {
       method: "POST",
@@ -196,12 +236,14 @@ test("AI words on the pages, in the report, and in offline exports", async ({ pa
   const text = await html.page.locator("body").innerText();
   check(
     "offline HTML has the story, the comments, and the awards",
-    ["剧本未完", "这一章全靠大家嘴硬", "接棒奖", "标着“AI”的文字"].every((t) => text.includes(t)),
+    ["剧本未完", "这一章全靠大家嘴硬", "接棒奖", "由人工智能依据聊天记录生成"].every((t) => text.includes(t)),
   );
   await html.page.screenshot({ path: test.info().outputPath("7-offline-html.png"), fullPage: true });
+  check("the closing strip is on the page", await html.page.getByText("生成同款报告").isVisible());
   for (const theme of ["现代纪实", "暗黑霓虹"]) {
     const pill = html.page.getByRole("button", { name: theme });
     if (await pill.count()) await pill.first().click();
+    await html.page.screenshot({ path: test.info().outputPath(`7-${theme}.png`), fullPage: true });
   }
   await html.page.getByRole("button", { name: "个人回顾" }).click();
   await html.page.locator(".story").first().waitFor();
@@ -216,11 +258,28 @@ test("AI words on the pages, in the report, and in offline exports", async ({ pa
   await index.close();
   const member = fs.readdirSync(path.join(site, "members")).find((f) => /^p\d+\.html$/.test(f)) ?? "";
   await (await openOffline(browser, path.join(site, "members", member), "member page")).close();
-  for (const [name, body] of [
-    ["9-poster-group", { scope: "group" }],
-    ["9-poster-personal", { scope: "personal" }],
-  ] as const)
-    fs.copyFileSync(await save("poster", `${name}.png`, body), test.info().outputPath(`${name}.png`));
+
+  // The picture is the report itself, compared pixel by pixel with the exported page.
+  await page.getByRole("button", { name: "导出", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "导出" });
+  for (const [name, who, layout, width] of [
+    ["9-picture-group", "整个群", "电脑版式", 800],
+    ["9-picture-personal", "爱丽丝的个人回顾", "手机版式", 430],
+  ] as const) {
+    await drawer.getByLabel("图片里是谁的回顾").click();
+    await page.getByRole("option", { name: who }).click();
+    await drawer.locator(".el-segmented__item", { hasText: layout }).click();
+    const [file] = await Promise.all([page.waitForEvent("download"), btn("导出图片", drawer).click()]);
+    check(`${name} is named after the report`, file.suggestedFilename().startsWith("合成叙事群"));
+    const made = test.info().outputPath(`${name}.png`);
+    await file.saveAs(made);
+    const person = who === "整个群" ? {} : { person_id: preview.personalBundles.find((p) => who.startsWith(p.displayName))?.personId };
+    const want = await photograph(browser, await save("html", `${name}.html`, person), width);
+    const share = await differentPixels(page, fs.readFileSync(made), want);
+    check(`${name} looks like the page (${(share * 100).toFixed(3)} % of pixels differ)`, share < 0.002);
+  }
+  await shot("9-export");
+  await page.keyboard.press("Escape");
 
   // 7. Hiding a member reaches the frozen AI copy.
   await fetch(`${server.apiBase}/api/groups/${group}/members/${encodeURIComponent("uid:u_alice_ai")}`, {

@@ -61,7 +61,6 @@ class ShareSafeBundle(BaseModel):
     manual_copy_warnings: list[str] = Field(default_factory=list)
     ai_review_flags: list[str] = Field(default_factory=list)
     ai_sections: list[dict[str, Any]] = Field(default_factory=list)
-    poster_summary: dict[str, Any] = Field(default_factory=dict)
     show_contents: bool = True
     show_personal_contents: bool = True
 

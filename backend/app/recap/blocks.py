@@ -112,7 +112,7 @@ class CardBlocks:
 
     specs: Mapping[str, BlockSpec]
     config: Mapping[str, RecapBlockConfig] = field(default_factory=dict)
-    #: False when the whole chapter is off, so that posters leave its content out as well.
+    #: False when the whole chapter is off.
     active: bool = True
 
     def on(self, block_id: str) -> bool:

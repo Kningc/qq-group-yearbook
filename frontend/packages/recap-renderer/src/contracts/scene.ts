@@ -13,15 +13,6 @@ export type EvidenceTier =
   | "ai_interpretation"
   | "ai_creative";
 
-export interface ThemePosterPreset {
-  id: string;
-  name: string;
-  scope: string;
-  width: number;
-  height: number;
-  description: string;
-}
-
 export interface ThemeTokens {
   bg: string;
   surface: string;
@@ -49,7 +40,6 @@ export interface ThemeManifest {
   aiSlots: string[];
   groupScenes: string[];
   personalScenes: string[];
-  posterPresets: ThemePosterPreset[];
   tokens: ThemeTokens;
 }
 
@@ -68,7 +58,7 @@ export interface SceneRankingItem {
   label: string;
   value: number;
   extra?: string;
-  /** What a word means in this group, or how two people get along. Written by AI. */
+  /** A comment on a word or on two people, written by AI. */
   note?: string;
 }
 
@@ -211,33 +201,13 @@ export interface PersonalSceneBundle {
   nightSharePct: number;
   behaviorCode?: string | null;
   behaviorCard?: BehaviorCardData | null;
-  topWords?: string[];
-  topPartner?: string | null;
-  topStickers?: StickerWallItem[];
   periodLabel: string;
   periodBadge: string;
   epilogue: string;
   /** Portrait on top of the personal page. */
   intro?: SceneStory | null;
   aiSections?: AiSceneSection[];
-  aiLines?: string[];
   cards: SceneCard[];
-}
-
-export interface PosterSummaryData {
-  periodBadge?: string;
-  validMessages?: number;
-  speakerCount?: number;
-  activeDays?: number;
-  spanCalendarDays?: number;
-  peakHour?: number;
-  topSpeakers?: { name: string; count: number }[];
-  topPairs?: { label: string; count: number }[];
-  topWords?: string[];
-  topStickers?: StickerWallItem[];
-  stickersPicked?: boolean;
-  highlightTitles?: string[];
-  aiLines?: string[];
 }
 
 export interface SceneBundle {
@@ -264,7 +234,6 @@ export interface SceneBundle {
   manualCopyWarnings?: string[];
   aiReviewFlags?: string[];
   aiSections?: AiSceneSection[];
-  posterSummary?: PosterSummaryData;
   /** Table of contents of the group report and of the personal pages; shown unless false. */
   showContents?: boolean;
   showPersonalContents?: boolean;

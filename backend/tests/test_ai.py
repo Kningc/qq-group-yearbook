@@ -18,7 +18,6 @@ import pytest
 from app.config import AppConfig
 from app.main import create_app
 from fastapi.testclient import TestClient
-from PIL import Image, ImageDraw
 
 from tests.fixtures.ai_stub import (
     API_KEY,
@@ -187,7 +186,7 @@ def test_ai_off_sends_nothing_and_offline_reports_stay_complete(
         assert frozen["version_pins"]["ai_artifact_version"] == "none"
         preview = client.get(f"/api/plans/{plan['plan_id']}/preview").json()["bundle"]
         assert preview["aiSections"] == [] and len(preview["cards"]) >= 6
-        for kind in ("html", "zip", "poster"):
+        for kind in ("html", "zip"):
             assert client.post(f"/api/plans/{plan['plan_id']}/export/{kind}").status_code == 200
     assert attempts == []
 
@@ -596,9 +595,16 @@ def test_words_are_judged_and_explained(world: World) -> None:
     w.generate("term")
     notes = w.notes("term")
     assert notes["剧本"]["keep"] and notes["剧本"]["text"] == "群里的固定话题"
+    assert notes["剧本"]["quip"] == "写了一年，还停在第一页"
     ordinary = [t for t, n in notes.items() if not n["keep"]]
     assert ordinary and all(notes[t]["text"] == "" for t in ordinary)
     assert w.change("term", ordinary[0], keep=True)["keep"]
+
+    # An invented number costs the comment, not the explanation next to it.
+    row = {"id": "t01", "keep": True, "text": "老话题", "quip": "说了 98765 遍"}
+    w.llm.override = lambda _phase, _body: {"terms": [row]}
+    w.generate("term", "剧本")
+    assert (w.notes("term")["剧本"]["text"], w.notes("term")["剧本"]["quip"]) == ("老话题", "")
 
 
 def test_a_highlight_and_an_event_of_the_same_conversation_share_their_words(world: World) -> None:
@@ -744,18 +750,6 @@ def test_usage_lists_what_was_spent(world: World) -> None:
 # ---- 5. reports ----------------------------------------------------------------------------
 
 
-def _texts_drawn(monkeypatch: pytest.MonkeyPatch) -> list[str]:
-    drawn: list[str] = []
-    original = ImageDraw.ImageDraw.text
-
-    def _spy(self: Any, xy: Any, text: Any, *args: Any, **kwargs: Any) -> Any:
-        drawn.append(str(text))
-        return original(self, xy, text, *args, **kwargs)
-
-    monkeypatch.setattr(ImageDraw.ImageDraw, "text", _spy)
-    return drawn
-
-
 def card(bundle: Any, card_id: str) -> Any:
     return next(c for c in bundle["cards"] if c["id"] == card_id)
 
@@ -777,12 +771,21 @@ def test_reports_take_over_the_words_of_the_pages(world: World) -> None:
     assert moments[0]["ai"] and moments[0]["title"] == "剧本杀开场记" and moments[0]["quotes"]
     assert "手改过的一句" in {m["quip"] for m in moments}
     words = card(bundle, "topics-words")["rankings"]
-    assert words[0]["label"] == "剧本" and words[0]["note"] == "群里的固定话题"
+    assert words[0]["label"] == "剧本" and words[0]["note"] == "写了一年，还停在第一页"
     assert "被提到最多" not in card(bundle, "topics-words")["summaryText"] or (
         "剧本" in card(bundle, "topics-words")["summaryText"]
     )
     intro = {p["displayName"]: p["intro"] for p in bundle["personalBundles"]}
     assert intro["爱丽丝"]["title"] and intro["鲍勃"] is None
+
+    assert "群里的固定话题" not in json.dumps(bundle, ensure_ascii=False)
+
+    # A word explained by an older version has no comment: the explanation does not stand in for it.
+    w.change("term", "剧本", quip="")
+    without = card(w.bundle(plan), "topics-words")["rankings"][0]
+    assert without["label"] == "剧本" and not without.get("note")
+    w.generate("term", "剧本")
+    assert card(w.bundle(plan), "topics-words")["rankings"][0]["note"]
 
     # Back to the original on the page, and it is gone from the report as well.
     w.change("moment", event, hidden=True)
@@ -803,7 +806,7 @@ def test_reports_take_over_the_words_of_the_pages(world: World) -> None:
 
 
 def test_frozen_report_keeps_its_words_and_follows_names(
-    world: World, monkeypatch: pytest.MonkeyPatch
+    world: World,
 ) -> None:
     w = world
     w.enable()
@@ -819,19 +822,13 @@ def test_frozen_report_keeps_its_words_and_follows_names(
     w.ok("POST", f"/api/datasets/{w.dataset_id}/plans/{pid}/freeze")
     w.ok("DELETE", f"/api/groups/{w.group_id}/ai/notes")  # frozen reports stand on their own
 
-    drawn = _texts_drawn(monkeypatch)
-
     def export() -> tuple[str, Any]:
-        """Everything a recipient could read, from all three formats."""
+        """Everything a recipient could read, from both formats."""
         html = w.client.post(f"/api/plans/{pid}/export/html").text
         raw = w.client.post(f"/api/plans/{pid}/export/zip").content
         with zipfile.ZipFile(io.BytesIO(raw)) as zf:
             site = "".join(zf.read(n).decode("utf-8", "ignore") for n in zf.namelist())
-        drawn.clear()
-        for scope in ("group", "personal"):
-            png = w.client.post(f"/api/plans/{pid}/export/poster", json={"scope": scope})
-            assert Image.open(io.BytesIO(png.content)).format == "PNG"
-        return html + site + "\n".join(drawn), w.bundle(plan)
+        return html + site, w.bundle(plan)
 
     text, _ = export()
     assert "爱丽丝 起了头" in text

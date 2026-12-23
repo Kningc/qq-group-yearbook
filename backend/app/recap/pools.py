@@ -1,6 +1,6 @@
 """Candidates each block can show, already filtered by the current privacy rules.
 
-Cards, posters, embedded pictures and the picker all read these lists, so they always agree.
+Cards, embedded pictures and the picker all read these lists, so they always agree.
 """
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ from itertools import zip_longest
 from typing import Any
 
 from app.domain.moments import moment_span, moment_target
-from app.recap.ai_words import meaning_of, score_of, too_ordinary, words_for
+from app.recap.ai_words import quip_on, score_of, too_ordinary, words_for
 from app.recap.blocks import GROUP_BLOCKS, PERSONAL_BLOCKS, Candidate
 from app.recap.privacy_guard import (
     LivePrivacyContext,
@@ -48,13 +48,13 @@ def _ranked(key: str, label: str, count: Any, extra: str = "") -> Candidate:
     return Candidate(key=key, label=label, count=int(count), extra=extra, row=row)
 
 
-def _explained(
+def _commented(
     payload: Mapping[str, Any], ctx: LivePrivacyContext, found: list[Candidate]
 ) -> list[Candidate]:
-    """Add what a word means in this group, and move words the AI found too ordinary to the end."""
+    """Add the comment on a word, and move words the AI found too ordinary to the end."""
     out: list[Candidate] = []
     for c in found:
-        told = meaning_of(payload, ctx, c.key)
+        told = quip_on(payload, ctx, c.key)
         extra = "，".join(x for x in (c.extra, told) if x)
         out.append(replace(c, extra=extra, row={**c.row, "note": told}) if told else c)
     return sorted(out, key=lambda c: too_ordinary(payload, c.key))
@@ -106,7 +106,7 @@ def words(payload: Mapping[str, Any], ctx: LivePrivacyContext) -> list[Candidate
         for w in cloud
         if not contains_sensitive_share_term(str(w.get("term", "")), ctx)
     ]
-    return _explained(payload, ctx, found)[: _LIMITS["topics-words", "words"]]
+    return _commented(payload, ctx, found)[: _LIMITS["topics-words", "words"]]
 
 
 def rising_words(payload: Mapping[str, Any], ctx: LivePrivacyContext) -> list[Candidate]:
@@ -137,7 +137,7 @@ def phrases(payload: Mapping[str, Any], ctx: LivePrivacyContext) -> list[Candida
             continue
         label = sanitize_share_text(text, ctx)
         out.append(_ranked(text, label, item["count"], f"{item.get('unique_users', 0)} 人说过"))
-    return _explained(payload, ctx, out)[: _LIMITS["memes-repeats", "phrases"]]
+    return _commented(payload, ctx, out)[: _LIMITS["memes-repeats", "phrases"]]
 
 
 def _opening(text: str) -> str:
@@ -204,7 +204,7 @@ def pairs(payload: Mapping[str, Any], ctx: LivePrivacyContext) -> list[Candidate
         pair = _ranked(f"{a}|{b}", name, p["total"], extra)
         told = words_for(payload, ctx, "pair", "|".join(sorted((a, b))))
         if told is not None:
-            pair.row["note"] = told["title"] or told["quip"]
+            pair.row["note"] = told["quip"] or told["title"]
         out.append(pair)
     return out[: _LIMITS["social-network", "pairs"]]
 

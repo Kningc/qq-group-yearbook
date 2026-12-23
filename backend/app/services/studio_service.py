@@ -21,7 +21,6 @@ from app.domain.recap_models import (
 )
 from app.recap.choices import PlanChoices
 from app.recap.exporters.html import render_offline_html
-from app.recap.exporters.poster import render_poster_png
 from app.recap.exporters.zip_site import build_static_site_zip
 from app.recap.freezer import (
     RECAP_ALGORITHM_VERSION,
@@ -370,9 +369,17 @@ class StudioService:
         plan_id: PlanId,
         *,
         theme_id: str | None = None,
+        person_id: str | None = None,
     ) -> tuple[str, str]:
         plan, bundle, _ = self._build_redacted_bundle(plan_id, theme_id=theme_id)
-        html_doc = render_offline_html(bundle)
+        if person_id is None:
+            html_doc = render_offline_html(bundle)
+        elif any(p.get("personId") == person_id for p in bundle.personal_bundles):
+            html_doc = render_offline_html(
+                bundle, initial_view="personal", initial_person_id=person_id
+            )
+        else:  # hidden since the page was opened: never show somebody else instead
+            raise NotFoundError("这位成员没有个人回顾，可能已经隐藏")
         return f"recap_{plan.plan_id}_{bundle.theme_id}.html", html_doc
 
     def export_plan_zip(
@@ -384,38 +391,6 @@ class StudioService:
         plan, bundle, _ = self._build_redacted_bundle(plan_id, theme_id=theme_id)
         zip_bytes = build_static_site_zip(bundle)
         return f"recap_{plan.plan_id}_{bundle.theme_id}_site.zip", zip_bytes
-
-    def export_plan_poster(
-        self,
-        plan_id: PlanId,
-        *,
-        scope: str = "group",
-        member_key: str | None = None,
-        person_id: str | None = None,
-        preset_id: str | None = None,
-        theme_id: str | None = None,
-    ) -> tuple[str, bytes]:
-        plan, bundle, mk_to_pid = self._build_redacted_bundle(plan_id, theme_id=theme_id)
-        eff_pid = person_id
-        if scope == "personal":
-            if member_key is not None:
-                eff_pid = mk_to_pid.get(member_key)
-                if eff_pid is None:
-                    raise NotFoundError("指定成员已隐藏、未达标或当前计划未开启个人视角")
-            elif eff_pid is not None:
-                # Strictly verify explicit person_id exists and is not hidden!
-                if not any(p.get("personId") == eff_pid for p in bundle.personal_bundles):
-                    raise NotFoundError(f"指定成员个人视角已隐藏或不可用: {eff_pid}")
-            elif bundle.personal_bundles:
-                eff_pid = str(bundle.personal_bundles[0]["personId"])
-        png_bytes = render_poster_png(
-            bundle,
-            scope=scope,
-            person_id=eff_pid,
-            preset_id=preset_id,
-        )
-        suffix = f"personal_{eff_pid}" if (scope == "personal" and eff_pid) else "group"
-        return f"poster_{plan.plan_id}_{bundle.theme_id}_{suffix}.png", png_bytes
 
     def _require_dataset_and_group(self, dataset_id: DatasetId) -> tuple[Dataset, Group]:
         ds = self._dataset_repo.get_dataset(dataset_id)

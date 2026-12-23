@@ -1,4 +1,4 @@
-"""Controlled local sticker thumbnail embedder for offline HTML / ZIP / Poster exports."""
+"""Controlled local sticker thumbnail embedder for offline HTML and ZIP exports."""
 
 from __future__ import annotations
 

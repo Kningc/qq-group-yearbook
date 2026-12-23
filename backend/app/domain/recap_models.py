@@ -166,19 +166,6 @@ class StoredSnapshotRecord(BaseModel):
     updated_at_ms: int
 
 
-class ThemePosterPreset(BaseModel):
-    """Declarative poster canvas preset defined by a theme manifest."""
-
-    model_config = ConfigDict(frozen=True)
-
-    id: str
-    name: str
-    scope: str  # "group" | "personal" | "both"
-    width: int
-    height: int
-    description: str = ""
-
-
 class ThemePalette(BaseModel):
     """Theme color and zero-network system typography tokens."""
 
@@ -214,5 +201,4 @@ class ThemeManifest(BaseModel):
     ai_slots: tuple[str, ...]
     group_scenes: tuple[str, ...]
     personal_scenes: tuple[str, ...]
-    poster_presets: tuple[ThemePosterPreset, ...]
     tokens: ThemePalette

@@ -64,16 +64,12 @@ def score_of(payload: Mapping[str, Any], target: str) -> int | None:
     return int(note["score"]) if note is not None and note.get("score") else None
 
 
-def meaning_of(payload: Mapping[str, Any], ctx: LivePrivacyContext, term: str) -> str:
+def quip_on(payload: Mapping[str, Any], ctx: LivePrivacyContext, term: str) -> str:
+    """The comment on a word. What it means is known to the readers and stays on the topics page."""
     note = _raw(payload, "term", term)
-    return safe(note.get("text"), ctx) if note is not None else ""
+    return safe(note.get("quip"), ctx) if note is not None else ""
 
 
 def too_ordinary(payload: Mapping[str, Any], term: str) -> bool:
     note = _raw(payload, "term", term)
     return note is not None and not note.get("keep", True)
-
-
-def story_lines(story: Mapping[str, Any] | None) -> list[str]:
-    """What a poster has room for: the title and the comment."""
-    return [str(x) for x in (story["title"], story["quip"]) if x] if story else []

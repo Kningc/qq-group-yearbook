@@ -2,6 +2,7 @@
 import { computed } from "vue";
 import type { SceneCard } from "../contracts/scene";
 import { crossesYears, dayText, listStyle } from "../text";
+import AiMark from "./AiMark.vue";
 import AiSectionList from "./AiSectionList.vue";
 import BarChart from "./BarChart.vue";
 import BehaviorLetterCard from "./BehaviorLetterCard.vue";
@@ -15,8 +16,8 @@ import WordFlow from "./WordFlow.vue";
 const props = defineProps<{ card: SceneCard }>();
 
 const list = computed(() => listStyle(props.card.id, props.card.picked));
-/** Words the AI could explain, for readers who missed the joke. */
-const glossary = computed(() =>
+/** Words the AI had something to say about. */
+const remarks = computed(() =>
   list.value.as === "words" ? (props.card.rankings ?? []).filter((r) => r.note).slice(0, 8) : [],
 );
 const isClosing = computed(() => props.card.kind === "epilogue");
@@ -49,7 +50,6 @@ const segmentYears = computed(() => {
         <p>{{ card.aiCopy }}</p>
       </blockquote>
       <div v-if="card.aiSections?.length" class="aside" data-tier="ai_interpretation">
-        <small>AI 写的</small>
         <AiSectionList :sections="card.aiSections" compact />
       </div>
       <p v-if="card.note" class="aside">{{ card.note }}</p>
@@ -97,9 +97,8 @@ const segmentYears = computed(() => {
           :items="card.rankings"
           :unit="list.unit"
         />
-        <dl v-if="glossary.length" class="glossary">
-          <div v-for="g in glossary" :key="g.label"><dt>{{ g.label }}</dt><dd>{{ g.note }}</dd></div>
-          <small>解释是 AI 写的</small>
+        <dl v-if="remarks.length" class="remarks">
+          <div v-for="g in remarks" :key="g.label"><dt>{{ g.label }}</dt><dd>{{ g.note }}<AiMark /></dd></div>
         </dl>
       </section>
 
@@ -122,8 +121,8 @@ const segmentYears = computed(() => {
 
       <ul v-if="card.highlights?.length" class="moments">
         <li v-for="(hl, idx) in card.highlights" :key="idx">
-          <small>{{ hl.badge }}{{ hl.ai ? "，AI 整理" : "" }}</small>
-          <h3>{{ hl.title }}</h3>
+          <small>{{ hl.badge }}</small>
+          <h3>{{ hl.title }}<AiMark v-if="hl.ai" /></h3>
           <p v-if="hl.text" class="moments__text">{{ hl.text }}</p>
           <p v-if="hl.quip" class="moments__quip">{{ hl.quip }}</p>
           <p>{{ hl.summary }}</p>
@@ -192,7 +191,6 @@ const segmentYears = computed(() => {
 .aside p {
   margin: 2px 0 0;
 }
-.aside small,
 .moments small {
   color: var(--accent-secondary);
   font-size: 13px;
@@ -268,25 +266,21 @@ const segmentYears = computed(() => {
   margin-bottom: 6px;
   color: var(--accent-secondary);
 }
-.glossary {
+.remarks {
   display: grid;
   gap: 6px;
   margin: 18px 0 0;
 }
-.glossary div {
+.remarks div {
   display: flex;
   flex-wrap: wrap;
   gap: 0 12px;
 }
-.glossary dt {
+.remarks dt {
   font-weight: 600;
 }
-.glossary dd {
+.remarks dd {
   margin: 0;
-}
-.glossary small {
-  color: var(--muted);
-  font-size: 13px;
 }
 .moments figure {
   margin: 12px 0 0;

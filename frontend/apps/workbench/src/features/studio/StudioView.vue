@@ -228,14 +228,11 @@ async function onMore(command: string): Promise<void> {
         v-if="exporting && previewBundle"
         :plan="activePlan"
         :bundle="previewBundle"
-        :themes="themes"
-        :member-options="memberOptions"
         :active-theme-id="previewThemeId"
+        :person-id="previewViewMode === 'personal' ? previewPersonId : null"
         :draft-privacy="draftPrivacy"
-        :busy="busy"
         :ensure-saved="editor.ensureDraftSaved"
         @update:draft-privacy="draftPrivacy = $event"
-        @save-privacy="editor.save()"
         @close="exporting = false"
       />
       <ModalDialog v-if="showBasis" title="统计依据" @close="showBasis = false">

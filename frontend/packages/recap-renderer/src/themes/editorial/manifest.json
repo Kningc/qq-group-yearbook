@@ -60,32 +60,6 @@
     "personal-behavior-card",
     "personal-epilogue"
   ],
-  "poster_presets": [
-    {
-      "id": "group-card",
-      "name": "群海报（3:4）",
-      "scope": "group",
-      "width": 1080,
-      "height": 1440,
-      "description": "适合直接发到群里，有消息数、常聊的词和热门表情包。"
-    },
-    {
-      "id": "group-long",
-      "name": "群长图（9:16）",
-      "scope": "group",
-      "width": 1080,
-      "height": 1920,
-      "description": "比群海报更长，能放下更多内容。"
-    },
-    {
-      "id": "personal-card",
-      "name": "个人海报（3:4）",
-      "scope": "personal",
-      "width": 1080,
-      "height": 1440,
-      "description": "一位群友的消息数、常说的词、常用表情包和聊得最多的人。"
-    }
-  ],
   "tokens": {
     "bg": "#f4f6fa",
     "surface": "#ffffff",

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import AiMark from "./components/AiMark.vue";
 import AiSectionList from "./components/AiSectionList.vue";
+import ReportColophon from "./components/ReportColophon.vue";
 import StoryText from "./components/StoryText.vue";
 import SceneChapter from "./components/SceneChapter.vue";
 import type { PersonalSceneBundle, SceneBundle } from "./contracts/scene";
@@ -139,7 +141,7 @@ const personalAi = computed(() =>
   effectiveView.value === "personal" ? (activePerson.value?.aiSections ?? []) : [],
 );
 const intro = computed(() => (effectiveView.value === "personal" ? activePerson.value?.intro : null) ?? null);
-/** Readers are told once that some words are not statistics. */
+/** The notes explain the mark once, if it appears anywhere. */
 const hasAiWords = computed(
   () =>
     Boolean(intro.value || narrative.value.length || personalAi.value.length) ||
@@ -157,9 +159,9 @@ const chapters = computed(() => displayedCards.value.filter((c) => isShown(c) &&
 const leftOut = computed(() => displayedCards.value.filter((c) => !isShown(c)));
 
 const contents = computed(() => [
-  ...chapters.value.map((c) => ({ id: `chapter-${c.id}`, title: c.title })),
-  ...(interpretation.value.length ? [{ id: "zone-interpretation", title: "AI 解读" }] : []),
-  ...(creative.value.length ? [{ id: "zone-creative", title: "AI 创作" }] : []),
+  ...chapters.value.map((c) => ({ id: `chapter-${c.id}`, title: c.title, ai: false })),
+  ...(interpretation.value.length ? [{ id: "zone-interpretation", title: "解读", ai: true }] : []),
+  ...(creative.value.length ? [{ id: "zone-creative", title: "创作", ai: true }] : []),
 ]);
 
 const showContents = computed(() => {
@@ -269,12 +271,12 @@ function goTo(id: string): void {
       </ul>
 
       <nav v-if="showContents" class="contents no-print" aria-label="目录">
-        <button v-for="c in contents" :key="c.id" type="button" @click="goTo(c.id)">{{ c.title }}</button>
+        <button v-for="c in contents" :key="c.id" type="button" @click="goTo(c.id)">{{ c.title }}<AiMark v-if="c.ai" /></button>
       </nav>
 
       <StoryText v-if="intro" :story="intro" class="intro" />
       <aside v-if="personalAi.length" class="ai-zone" data-tier="ai_interpretation">
-        <header><h2>AI 解读</h2><p>AI 根据这位群友的统计写成，有人核对过，但不是统计结果。</p></header>
+        <header><h2>解读<AiMark /></h2></header>
         <AiSectionList :sections="personalAi" compact />
       </aside>
 
@@ -290,8 +292,7 @@ function goTo(id: string): void {
         tabindex="-1"
       >
         <header>
-          <h2>AI 解读</h2>
-          <p>AI 读过聊天记录后写的，可能理解错；里面的数字来自统计。</p>
+          <h2>解读<AiMark /></h2>
         </header>
         <AiSectionList :sections="interpretation" />
       </section>
@@ -304,8 +305,7 @@ function goTo(id: string): void {
         tabindex="-1"
       >
         <header>
-          <h2>AI 创作</h2>
-          <p>颁奖和小剧场是编的，只为好玩。</p>
+          <h2>创作<AiMark /></h2>
         </header>
         <AiSectionList :sections="creative" />
       </section>
@@ -326,10 +326,13 @@ function goTo(id: string): void {
         </p>
       </section>
 
+      <ReportColophon />
+
       <footer class="recap-footer">
-        <p>系统提示和撤回的消息不算在内。有些群友可能用编号代替，或者没有出现。</p>
-        <p v-if="hasAiWords">标着“AI”的文字是 AI 读过聊天片段后写的，可能有理解错的地方；数字都来自统计。</p>
-        <p>由 QQ 群年鉴在本机生成，断网也能看。</p>
+        <p>系统提示及已撤回的消息未计入统计。部分成员以编号代称，或未予列出。</p>
+        <p v-if="hasAiWords">
+          标有<AiMark />的内容由人工智能依据聊天记录生成，可能与事实存在出入<template v-if="creative.length">，其中奖项与剧场纯属虚构</template>。各项数字均由程序统计得出。
+        </p>
       </footer>
     </div>
   </section>
@@ -495,11 +498,6 @@ select:focus-visible {
   color: var(--accent);
   font-size: 17px;
 }
-.ai-zone > header p {
-  margin: 2px 0 0;
-  color: var(--muted);
-  font-size: 14px;
-}
 .intro {
   margin-bottom: 64px;
 }
@@ -552,11 +550,9 @@ aside.ai-zone {
   margin: 0;
 }
 .recap-footer {
-  margin-top: 56px;
-  padding-top: 16px;
-  border-top: 1px solid var(--border);
+  margin-top: 28px;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 12px;
 }
 
 /* 纸质年鉴: a bound book, with a centred title page and chapter openings. */

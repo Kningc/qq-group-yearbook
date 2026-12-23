@@ -1,4 +1,4 @@
-"""Switches and choices inside report chapters, from the plan down to posters and pictures."""
+"""Switches and choices inside report chapters, from the plan down to the pictures."""
 
 from __future__ import annotations
 
@@ -225,7 +225,7 @@ def test_a_chapter_without_any_part_disappears() -> None:
     assert "time-rhythm" not in [c["id"] for c in _bundle(_plan({"time-rhythm": off})).cards]
 
 
-def test_choosing_words_changes_the_list_the_text_and_the_poster() -> None:
+def test_choosing_words_changes_the_list_and_the_text() -> None:
     picks = RecapBlockConfig(picks=("词30", "词05", "没有这个词"))
     bundle = _bundle(_plan({"topics-words": {"words": picks}}))
     card = _card(bundle, "topics-words")
@@ -233,7 +233,6 @@ def test_choosing_words_changes_the_list_the_text_and_the_poster() -> None:
     assert card["summaryText"] == "群里常提到「词05」和「词30」。"
     assert card["subtitle"] != MODULE_COPY["topics-words"][1]
     assert card["picked"] == ["words"]
-    assert bundle.poster_summary["topWords"] == ["词05", "词30"]
 
 
 def test_the_top_word_is_still_called_the_top_while_it_is_kept() -> None:
@@ -257,17 +256,6 @@ def test_choices_never_exceed_the_limit_and_rankings_keep_their_order() -> None:
     assert len(_card(bundle, "memes-repeats")["rankings"]) == 10
     speakers = _labels(_card(bundle, "group-overview")["rankings"])
     assert speakers == ["成员1", "成员2", "成员3"]
-
-
-def test_posters_leave_out_chapters_that_are_off() -> None:
-    plan = _plan()
-    modules = tuple(
-        m.model_copy(update={"enabled": m.id not in ("emotes-stickers", "social-network")})
-        for m in plan.modules
-    )
-    summary = _bundle(plan.model_copy(update={"modules": modules})).poster_summary
-    assert summary["topStickers"] == [] and summary["topPairs"] == []
-    assert summary["topSpeakers"] and summary["topWords"]
 
 
 def test_moments_can_be_chosen_by_event() -> None:
@@ -300,7 +288,6 @@ def test_personal_switches_apply_to_everyone_but_choices_only_to_one() -> None:
     cards = {c["id"]: c for c in people["成员3"]["cards"]}
     assert _labels(cards["personal-vocab"]["rankings"]) == ["口头禅3"]
     assert cards["personal-vocab"]["summaryText"] == "常说「口头禅3」。"
-    assert people["成员3"]["topWords"] == ["口头禅3"]
     assert [s["md5"] for s in cards["personal-emotes"]["stickers"]] == [_md5(1207)]
     other = {c["id"]: c for c in people["成员4"]["cards"]}
     assert len(other["personal-emotes"]["stickers"]) == 6

@@ -12,6 +12,7 @@ import {
 } from "../../shared/api/client";
 import { useMembers } from "../../shared/composables/useMembers";
 import { errorText } from "../../shared/labels";
+import { useQuips } from "../../shared/ai/useQuips";
 import { useAiStore } from "../../stores/ai";
 import { withBlock } from "./blockConfig";
 import type { DraftSaveResult } from "./usePlanEditor";
@@ -39,6 +40,7 @@ const epilogue = defineModel<string>("epilogue", { required: true });
 const content = defineModel<PlanAiContentDto>("content", { required: true });
 
 const ai = useAiStore();
+const quips = useQuips();
 const router = useRouter();
 const member = useMembers();
 const wish = reactive({ picks: true, words: true, awards: true, theatre: false, world: "" });
@@ -185,12 +187,16 @@ watch(
 
     <div class="stack wishes">
       <h3 class="subhead">报告里放哪些 AI 写的内容</h3>
-      <el-checkbox v-model="content.show_page_words" :disabled="frozen">页面上的标题、经过、解释和小传</el-checkbox>
+      <el-checkbox v-model="content.show_page_words" :disabled="frozen">页面上的标题、经过、小传，以及词和梗的锐评</el-checkbox>
       <el-checkbox v-model="content.show_awards" :disabled="frozen">颁奖</el-checkbox>
       <el-checkbox v-model="content.show_theatre" :disabled="frozen">小剧场</el-checkbox>
       <el-checkbox v-if="old.length" v-model="content.show_interpretation" :disabled="frozen">
         旧版本放进来的 {{ old.length }} 段文案
       </el-checkbox>
+      <div v-if="!frozen && content.show_page_words && quips.missing.value.length" class="cluster">
+        <span>有 {{ quips.missing.value.length }} 个词和梗还没有锐评，报告里先空着。</span>
+        <el-button :loading="quips.writing.value" @click="quips.write()">让 AI 补写</el-button>
+      </div>
       <p class="note">在其他页面改过的内容，这里会一起变。取消勾选的部分不会写进任何导出文件。</p>
     </div>
 

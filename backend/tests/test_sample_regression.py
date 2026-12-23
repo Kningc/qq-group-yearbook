@@ -34,7 +34,6 @@ from app.domain.recap_models import RecapPrivacyOptions
 from app.main import create_app
 from app.measure.context import MeasureFilter
 from fastapi.testclient import TestClient
-from PIL import Image
 
 SAMPLE_DIR = os.environ.get("QCE_REAL_SAMPLE_DIR")
 
@@ -391,20 +390,6 @@ def test_external_real_sample_readonly_baseline(tmp_path: Path) -> None:
         assert "members/index.html" in znames
         assert sum(1 for n in znames if n.startswith("assets/stickers/")) >= 10
         real_bundle_json = zf.read("data/bundle.json").decode("utf-8")
-
-    _, real_group_png = container.studio_service.export_plan_poster(
-        frozen_real.plan_id, scope="group", preset_id="group-card"
-    )
-    assert real_group_png[:8] == b"\x89PNG\r\n\x1a\n"
-    with Image.open(io.BytesIO(real_group_png)) as im:
-        assert im.size == (1080, 1440)
-
-    _, real_personal_png = container.studio_service.export_plan_poster(
-        frozen_real.plan_id,
-        scope="personal",
-        person_id=str(prev_on.bundle.personal_bundles[0]["personId"]),
-    )
-    assert real_personal_png[:8] == b"\x89PNG\r\n\x1a\n"
 
     # Full-pipeline zero remark leakage across the HTML and ZIP bundle
     for rem in remark_only:

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /** The AI's words about one thing, on the page of that thing, with everything to change them. */
 import { computed, reactive, ref, watch } from "vue";
+import { AiMark } from "@qq-group-yearbook/recap-renderer";
 import { useAiStore } from "../../stores/ai";
 import { useWorkbenchStore } from "../../stores/workbench";
 import type { AiKind } from "../api/client";
@@ -62,7 +63,7 @@ watch(
         </li>
       </ul>
       <div class="cluster tools">
-        <span class="note">AI 写的{{ note.edited ? "，你改过" : "" }}</span>
+        <AiMark class="mark" /><span v-if="note.edited" class="note">你改过</span>
         <el-button link type="primary" @click="edit">改一改</el-button>
         <el-button link type="primary" :loading="writing" @click="write">换一版</el-button>
         <el-button v-if="note.can_undo" link type="primary" @click="notes.change(target, { undo: true })">换回上一版</el-button>
@@ -148,7 +149,8 @@ watch(
 .tools {
   gap: 4px 14px;
 }
-.tools .el-button {
+.tools .el-button,
+.mark {
   margin: 0;
 }
 </style>

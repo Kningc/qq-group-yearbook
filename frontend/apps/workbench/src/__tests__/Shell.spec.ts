@@ -19,6 +19,10 @@ describe("app shell", () => {
     await flushPromises();
     expect(router.currentRoute.value.name).toBe("imports");
     expect(w.get("h1").text()).toBe("导入与数据集");
+    const link = (label: string) => w.get(`a[aria-label="${label}"]`).attributes();
+    expect(link("GitHub 仓库").href).toBe("https://github.com/Kningc/qq-group-yearbook");
+    expect(link("项目介绍").href).toBe("https://kningc.com/projects/qq-group-yearbook");
+    expect(link("项目介绍").target).toBe("_blank");
   });
 
   it("offers a retry instead of an import when the server cannot be reached", async () => {

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import type { SceneRankingItem } from "../contracts/scene";
+import AiMark from "./AiMark.vue";
 
 const props = defineProps<{ items: SceneRankingItem[]; unit: string }>();
 const max = computed(() => Math.max(1, ...props.items.map((i) => i.value)));
@@ -13,7 +14,7 @@ const max = computed(() => Math.max(1, ...props.items.map((i) => i.value)));
       <span class="who">
         <strong>{{ item.label }}</strong>
         <small v-if="item.extra">{{ item.extra }}</small>
-        <span v-if="item.note" class="about">{{ item.note }}</span>
+        <span v-if="item.note" class="about">{{ item.note }}<AiMark /></span>
       </span>
       <span class="count">{{ item.value.toLocaleString() }}<small v-if="unit">{{ unit }}</small></span>
       <span class="bar" aria-hidden="true"><i :style="{ width: `${(item.value / max) * 100}%` }" /></span>

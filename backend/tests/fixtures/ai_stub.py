@@ -250,6 +250,7 @@ def default(phase: str, body: dict[str, Any]) -> dict[str, Any]:
                     "id": i,
                     "keep": "剧本" in term,
                     "text": "群里的固定话题" if "剧本" in term else "",
+                    "quip": "写了一年，还停在第一页" if "剧本" in term else "",
                 }
                 for i, term in ids
             ]

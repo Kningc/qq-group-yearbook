@@ -983,13 +983,7 @@ export interface components {
       outdated?: boolean;
     };
     PlanExportHtmlRequest: {
-      theme_id?: string | null;
-    };
-    PlanExportPosterRequest: {
-      member_key?: string | null;
       person_id?: string | null;
-      preset_id?: string | null;
-      scope?: string;
       theme_id?: string | null;
     };
     PlanExportZipRequest: {
@@ -1190,7 +1184,6 @@ export interface components {
       personalBundles?: Record<string, unknown>[];
       pinnedHighlights?: Record<string, unknown>[];
       planId?: string | null;
-      posterSummary?: Record<string, unknown>;
       privacyOptions?: Record<string, unknown>;
       privacyWarnings?: string[];
       schemaVersion: string;
@@ -1223,7 +1216,6 @@ export interface components {
       metric_slots: string[];
       name: string;
       personal_scenes: string[];
-      poster_presets: components["schemas"]["ThemePosterPresetDto"][];
       tokens: components["schemas"]["ThemePaletteDto"];
       tone: string;
       version: string;
@@ -1243,14 +1235,6 @@ export interface components {
       muted: string;
       surface: string;
       surface_alt: string;
-    };
-    ThemePosterPresetDto: {
-      description: string;
-      height: number;
-      id: string;
-      name: string;
-      scope: string;
-      width: number;
     };
     ThumbnailCacheClearResponse: {
       freed_bytes: number;

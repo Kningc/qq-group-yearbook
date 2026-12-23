@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
+import { AiMark } from "@qq-group-yearbook/recap-renderer";
 import { useAiNotes } from "../../shared/ai/useAiNotes";
+import { useQuips } from "../../shared/ai/useQuips";
 import { categoryAxis, legend, SERIES, tooltip, valueAxis } from "../../shared/charts/theme";
 import type { ChartOption } from "../../shared/charts/echarts";
 import AvailabilityState from "../../shared/components/AvailabilityState.vue";
@@ -53,6 +55,7 @@ const block = computed(() => trends.value?.[period.value] ?? null);
 const changes = computed(() => (block.value?.[change.value] ?? []).slice(0, 12));
 const ai = useAiStore();
 const told = useAiNotes("term");
+const quips = useQuips();
 /** Words the AI found too ordinary are left out until the user asks for them. */
 const everyWord = ref(false);
 const isKept = (term: string) => everyWord.value || (told.note(term)?.keep ?? true);
@@ -183,11 +186,14 @@ const signed = (value: number) => `${value > 0 ? "+" : "\u2212"}${formatNumber(M
 
       <PageSection title="说得最多的词" note="点一个词查它的来历。">
         <template #actions>
+          <el-button v-if="quips.missing.value.length" :loading="quips.writing.value" @click="quips.write()">
+            给 {{ quips.missing.value.length }} 个词补写锐评
+          </el-button>
           <el-button
             :loading="ai.starting || ai.isWriting('term')"
             @click="ai.generate({ kind: 'term', targets: [] })"
           >
-            {{ told.all.value.size ? "让 AI 重新挑一遍" : "让 AI 挑词并解释（约 2 万 token）" }}
+            {{ told.all.value.size ? "让 AI 重新挑一遍" : "让 AI 挑词、解释和锐评（约 2 万 token）" }}
           </el-button>
         </template>
         <RankList
@@ -202,6 +208,7 @@ const signed = (value: number) => `${value > 0 ? "+" : "\u2212"}${formatNumber(M
         >
           <template #default="{ item }">
             {{ item.term }}<span v-if="told.note(item.term)?.text" class="note meaning">{{ told.note(item.term)?.text }}</span>
+            <span v-if="told.note(item.term)?.quip" class="meaning quip">{{ told.note(item.term)?.quip }}<AiMark /></span>
           </template>
         </RankList>
         <el-skeleton v-else-if="word.busy.value" animated :rows="6" />
@@ -213,11 +220,17 @@ const signed = (value: number) => `${value > 0 ? "+" : "\u2212"}${formatNumber(M
       </PageSection>
     </div>
 
-    <PageSection v-if="sayings.length" title="群里的梗" note="大家整句重复说的话，解释是 AI 写的。">
+    <PageSection v-if="sayings.length" title="群里的梗" note="大家整句重复说的话。报告里只放锐评。">
       <el-table :data="sayings" row-key="text">
         <el-table-column prop="text" label="梗" min-width="120" />
         <el-table-column label="什么意思" min-width="280">
-          <template #default="{ row }">{{ told.note(row.text)?.text }}</template>
+          <template #default="{ row }">{{ told.note(row.text)?.text }}<AiMark /></template>
+        </el-table-column>
+        <el-table-column label="锐评" min-width="240">
+          <template #default="{ row }">
+            <template v-if="told.note(row.text)?.quip">{{ told.note(row.text)?.quip }}<AiMark /></template>
+            <span v-else class="note">还没有</span>
+          </template>
         </el-table-column>
         <el-table-column prop="count" label="次数" width="90" align="right" sortable />
         <el-table-column prop="unique_users" label="人数" width="90" align="right" sortable />
@@ -297,6 +310,9 @@ const signed = (value: number) => `${value > 0 ? "+" : "\u2212"}${formatNumber(M
 <style scoped>
 .meaning {
   display: block;
+}
+.quip {
+  font-size: 13px;
 }
 .chain {
   display: -webkit-box;

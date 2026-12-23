@@ -62,6 +62,7 @@ class _Term(_Loose):
     id: str = ""
     keep: bool = True
     text: str = ""
+    quip: str = ""
 
 
 class _Terms(_Loose):
@@ -239,16 +240,19 @@ class Reader:
         return version
 
     def terms(self, raw: str, terms: Mapping[str, str]) -> dict[str, AiNoteVersion]:
-        """`{term: version}`. One bad explanation costs that explanation, not the whole answer."""
+        """`{term: version}`. One bad sentence costs that sentence, not the whole answer."""
         found: dict[str, AiNoteVersion] = {}
         for row in parse_json(raw, _Terms).terms:
             term = terms.get(row.id.strip())
             if term is None:
                 continue
-            text = self._text(row.text, term, MAX_QUIP) if row.keep else ""
-            if self._problems:
-                text, self._problems = "", []
-            found[term] = AiNoteVersion(text=text, keep=row.keep)
+            said = []
+            for raw_text in (row.text, row.quip):
+                text = self._text(raw_text, term, MAX_QUIP) if row.keep else ""
+                if self._problems:
+                    text, self._problems = "", []
+                said.append(text)
+            found[term] = AiNoteVersion(text=said[0], quip=said[1], keep=row.keep)
         if len(found) * 2 < len(terms):
             raise UnusableAnswerError(["漏掉了一多半的词，每个 id 都要给出结果"])
         return found

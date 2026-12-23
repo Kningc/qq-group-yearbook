@@ -17,7 +17,6 @@ from app.api.schemas.studio_dto import (
     PlanAiSectionDto,
     PlanChoicesResponse,
     PlanExportHtmlRequest,
-    PlanExportPosterRequest,
     PlanExportZipRequest,
     PlanNetworkMemberDto,
     PlanNetworkResponse,
@@ -33,7 +32,6 @@ from app.api.schemas.studio_dto import (
     StudioSceneBundleDto,
     ThemeManifestDto,
     ThemePaletteDto,
-    ThemePosterPresetDto,
 )
 from app.domain.ids import DatasetId, GroupId, PlanId
 from app.domain.recap_models import (
@@ -62,17 +60,6 @@ def _theme_dto(t: ThemeManifest) -> ThemeManifestDto:
         ai_slots=list(t.ai_slots),
         group_scenes=list(t.group_scenes),
         personal_scenes=list(t.personal_scenes),
-        poster_presets=[
-            ThemePosterPresetDto(
-                id=p.id,
-                name=p.name,
-                scope=p.scope,
-                width=p.width,
-                height=p.height,
-                description=p.description,
-            )
-            for p in t.poster_presets
-        ],
         tokens=ThemePaletteDto(**t.tokens.model_dump()),
     )
 
@@ -372,7 +359,6 @@ def _preview_response(res: StudioPreviewResult) -> StudioPreviewResponse:
             manualCopyWarnings=b.manual_copy_warnings,
             aiReviewFlags=b.ai_review_flags,
             aiSections=b.ai_sections,
-            posterSummary=b.poster_summary,
             showContents=b.show_contents,
             showPersonalContents=b.show_personal_contents,
         ),
@@ -395,8 +381,9 @@ def export_plan_html(
     studio: Annotated[StudioService, Depends(get_studio_service)],
     body: PlanExportHtmlRequest | None = None,
 ) -> HTMLResponse:
+    req = body or PlanExportHtmlRequest()
     filename, html_doc = studio.export_plan_html(
-        PlanId(plan_id), theme_id=body.theme_id if body else None
+        PlanId(plan_id), theme_id=req.theme_id, person_id=req.person_id
     )
     return HTMLResponse(
         content=html_doc,
@@ -417,27 +404,5 @@ def export_plan_zip(
     return Response(
         content=zip_bytes,
         media_type="application/zip",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
-    )
-
-
-@router.post("/plans/{plan_id}/export/poster")
-def export_plan_poster(
-    plan_id: str,
-    studio: Annotated[StudioService, Depends(get_studio_service)],
-    body: PlanExportPosterRequest | None = None,
-) -> Response:
-    req = body or PlanExportPosterRequest()
-    filename, png_bytes = studio.export_plan_poster(
-        PlanId(plan_id),
-        scope=req.scope,
-        member_key=req.member_key,
-        person_id=req.person_id,
-        preset_id=req.preset_id,
-        theme_id=req.theme_id,
-    )
-    return Response(
-        content=png_bytes,
-        media_type="image/png",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )

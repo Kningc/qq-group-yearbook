@@ -11,8 +11,8 @@ from app.domain.enums import SnapshotStatus
 from app.domain.metrics import MetricResult
 from app.domain.privacy import PrivacyPolicy
 from app.domain.recap_models import RecapPlan, StoredSnapshotRecord
-from app.recap.ai_sections import attach_personal_ai, poster_ai_lines, redact_ai_sections
-from app.recap.ai_words import shown_payload, story_lines, words_for
+from app.recap.ai_sections import attach_personal_ai, redact_ai_sections
+from app.recap.ai_words import shown_payload, words_for
 from app.recap.blocks import group_blocks, is_blank, personal_blocks
 from app.recap.choices import removed_content_flags
 from app.recap.group_cards import build_group_card
@@ -26,7 +26,6 @@ from app.recap.pools import (
     personal_stickers,
     pictures_on_show,
 )
-from app.recap.poster_summary import build_poster_summary
 from app.recap.privacy_guard import (
     LivePrivacyContext,
     build_live_privacy_context,
@@ -243,19 +242,6 @@ class ShareRedactorImpl:
         if removed_flag:
             privacy_warnings.append("原始聊天记录已删除，这里显示的是冻结时保存的统计")
 
-        poster_summary = build_poster_summary(
-            payload=payload,
-            modules=plan.modules,
-            privacy_ctx=privacy_ctx,
-            embedded_assets=embedded_assets,
-            selected_pins=selected_pins,
-            period_badge=adaptation.period_badge,
-        )
-        story = next((c["story"] for c in cards if c.get("story")), None)
-        poster_summary["aiLines"] = poster_ai_lines(ai_all) or story_lines(story)
-        for person in personal_bundles:
-            person["aiLines"] = person["aiLines"] or story_lines(person.get("intro"))
-
         bundle = ShareSafeBundle(
             schema_version="2.0.0",
             plan_id=str(plan.plan_id),
@@ -280,7 +266,6 @@ class ShareRedactorImpl:
             manual_copy_warnings=manual_warnings,
             ai_review_flags=list(dict.fromkeys(ai_review_flags)),
             ai_sections=[s for s in ai_all if s["slot"] == "narrative"],
-            poster_summary=poster_summary,
             show_contents=plan.show_contents,
             show_personal_contents=plan.personal.show_contents,
         )

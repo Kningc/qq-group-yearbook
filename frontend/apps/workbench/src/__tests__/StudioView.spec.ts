@@ -2,6 +2,7 @@ import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { ElMessageBox } from "element-plus";
 import { createPinia, setActivePinia } from "pinia";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import * as reportImage from "../features/studio/reportImage";
 import StudioView from "../features/studio/StudioView.vue";
 import { api, type RecapPlanDto, type StudioPreviewResponse, type ThemeManifestDto } from "../shared/api/client";
 import { useWorkbenchStore } from "../stores/workbench";
@@ -18,10 +19,6 @@ const mockThemes: ThemeManifestDto[] = [
     ai_slots: ["epilogue_letter"],
     group_scenes: ["group-overview"],
     personal_scenes: ["personal-cover"],
-    poster_presets: [
-      { id: "group-card", name: "群聊经典海报", scope: "group", width: 1080, height: 1440, description: "" },
-      { id: "personal-card", name: "个人海报", scope: "personal", width: 1080, height: 1440, description: "" },
-    ],
     tokens: {
       bg: "#f6f1e7",
       surface: "#fffdf8",
@@ -49,9 +46,6 @@ const mockThemes: ThemeManifestDto[] = [
     ai_slots: ["epilogue_letter"],
     group_scenes: ["group-overview"],
     personal_scenes: ["personal-cover"],
-    poster_presets: [
-      { id: "group-card", name: "群聊经典海报", scope: "group", width: 1080, height: 1440, description: "" },
-    ],
     tokens: {
       bg: "#090e1a",
       surface: "#121a2d",
@@ -196,14 +190,6 @@ function makePreview(status: "editing" | "frozen" = "editing"): StudioPreviewRes
       privacyWarnings: [],
       manualCopyWarnings: ["自定义文案「回顾结语」疑似包含已隐藏成员的名称关键词"],
       aiReviewFlags: [],
-      posterSummary: {
-        periodBadge: "阶段回顾",
-        validMessages: 20091,
-        speakerCount: 22,
-        activeDays: 91,
-        spanCalendarDays: 100,
-        peakHour: 22,
-      },
     },
     member_options: [
       {
@@ -291,7 +277,7 @@ describe("RecapStudioView", () => {
 
     // Open export wizard and trigger offline HTML export
     await openExport(wrapper);
-    await button(wrapper, "导出 HTML").trigger("click");
+    await button(wrapper, "导出网页").trigger("click");
     await flushPromises();
     expect(htmlSpy).toHaveBeenCalledWith("plan_m3_01", "yearbook");
   });
@@ -366,7 +352,7 @@ describe("RecapStudioView", () => {
     await setTitle(wrapper, "最终标题");
     await page().get('input[aria-label="全员匿名"]').trigger("change");
 
-    await button(wrapper, "导出 HTML").trigger("click");
+    await button(wrapper, "导出网页").trigger("click");
     await flushPromises();
 
     expect(updateSpy).toHaveBeenCalledTimes(1);
@@ -389,10 +375,33 @@ describe("RecapStudioView", () => {
     expect(planNetSpy).toHaveBeenCalledWith("plan_m3_01", "merged");
   });
 
+  it("turns the page that is on screen into a picture named after the report", async () => {
+    const store = useWorkbenchStore();
+    store.activeGroupId = "grp_1";
+    store.activeDatasetId = "ds_1";
+    vi.spyOn(api, "listThemes").mockResolvedValue(mockThemes);
+    vi.spyOn(api, "listGroupPlans").mockResolvedValue([makePlan("editing")]);
+    vi.spyOn(api, "listPins").mockResolvedValue([]);
+    vi.spyOn(api, "getPlanPreview").mockResolvedValue(makePreview("editing"));
+    vi.stubGlobal("URL", { createObjectURL: vi.fn(() => "blob:mock"), revokeObjectURL: vi.fn() });
+    const html = vi.spyOn(api, "exportPlanHtml").mockResolvedValue({ blob: new Blob(["<p>报告</p>"]), filename: "x.html" });
+    const draw = vi.spyOn(reportImage, "drawReport").mockResolvedValue(new Blob(["png"]));
+
+    const wrapper = mount(StudioView);
+    await flushPromises();
+    await choose(wrapper, "个人");
+    await openExport(wrapper);
+    await button(wrapper, "导出图片").trigger("click");
+    await vi.waitFor(() => expect(page().find('[data-testid="export-done"]').exists()).toBe(true));
+    expect(html).toHaveBeenCalledWith("plan_m3_01", "yearbook", "p01");
+    expect(draw).toHaveBeenCalledWith("<p>报告</p>", 800);
+    expect(page().get('[data-testid="export-done"]').text()).toMatch(/星灯社.*鲍勃\.png/);
+  });
+
   it.each([
-    ["导出 HTML", "exportPlanHtml"],
-    ["导出 ZIP", "exportPlanZip"],
-    ["导出海报", "exportPlanPoster"],
+    ["导出图片", "exportPlanHtml"],
+    ["导出网页", "exportPlanHtml"],
+    ["导出压缩包", "exportPlanZip"],
     ["导出关系网", "getPlanNetwork"],
   ] as const)("tells a rebuilt draft from a failed save before %s", async (label, method) => {
     const store = useWorkbenchStore();

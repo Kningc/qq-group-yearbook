@@ -10,6 +10,10 @@ from typing import Any
 from app.domain.contracts import ShareSafeBundle
 from app.domain.enums import EvidenceTier
 
+#: Also in `recap-renderer/src/project.ts`, which draws the full closing strip.
+PROJECT_REPO_URL = "https://github.com/Kningc/qq-group-yearbook"
+PROJECT_PAGE_URL = "https://kningc.com/projects/qq-group-yearbook"
+
 _CSP_SINGLEFILE = (
     '<meta http-equiv="Content-Security-Policy" '
     "content=\"default-src 'none'; script-src 'unsafe-inline'; "
@@ -76,7 +80,6 @@ def bundle_to_camel_payload(
         "manualCopyWarnings": bundle.manual_copy_warnings,
         "aiReviewFlags": bundle.ai_review_flags,
         "aiSections": bundle.ai_sections,
-        "posterSummary": bundle.poster_summary,
         "showContents": bundle.show_contents,
         "showPersonalContents": bundle.show_personal_contents,
         "initialView": initial_view,
@@ -212,7 +215,8 @@ def _render_clean_fallback_html(
             for x in section.get("lines") or []
         )
         cards_html.append(
-            f'<article class="card"><small>{"AI 创作" if creative else "AI 解读"}</small>'
+            f'<article class="card"><small>{"创作" if creative else "解读"} '
+            f'<span class="ai">AI</span></small>'
             f"<h2>{html.escape(str(section.get('title', '')))}</h2>"
             f"<p>{html.escape(str(section.get('text', '')))}</p>{lines}</article>"
         )
@@ -234,6 +238,7 @@ def _render_clean_fallback_html(
         ".kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:12px}"
         ".kpi{background:#f6f1e7;border:1px solid #dfd5c3;border-radius:8px;padding:10px}"
         ".kpi-label{display:block;font-size:12px;color:#6c6257}.kpi-value{font-size:18px}"
+        ".ai{padding:0 4px;border:1px solid;border-radius:4px;color:#6c6257;opacity:.55}"
         ".ranks{padding-left:20px;margin-top:12px}.ranks li{margin:4px 0}"
         "</style>\n"
         "</head>\n"
@@ -246,6 +251,10 @@ def _render_clean_fallback_html(
         "    </header>\n"
         f"    {''.join(cards_html)}\n"
         "  </main>\n"
+        f'  <footer><p><a href="{PROJECT_PAGE_URL}">生成同款报告</a> · '
+        f'<a href="{PROJECT_REPO_URL}">GitHub</a></p>'
+        "<p>本项目与腾讯及 QQ 无关。统计可能存在误差，仅供娱乐。"
+        "报告内容由制作者负责，转发前请征得相关成员同意。</p></footer>\n"
         "</body>\n"
         "</html>\n"
     )

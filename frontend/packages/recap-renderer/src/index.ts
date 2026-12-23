@@ -1,8 +1,8 @@
+export { default as AiMark } from "./components/AiMark.vue";
 export { default as AiSectionList } from "./components/AiSectionList.vue";
 export { default as BehaviorLetterCard } from "./components/BehaviorLetterCard.vue";
 export { default as DailySparkChart } from "./components/DailySparkChart.vue";
 export { default as HeatmapGrid } from "./components/HeatmapGrid.vue";
-export { default as PosterPreviewCard } from "./components/PosterPreviewCard.vue";
 export { default as StickerWall } from "./components/StickerWall.vue";
 export type {
   AiSceneSection,
@@ -12,7 +12,6 @@ export type {
   EvidenceTier,
   PersonalSceneBundle,
   PersonalTrajectoryData,
-  PosterSummaryData,
   SceneBundle,
   SceneCard,
   SceneHighlightItem,
@@ -25,8 +24,8 @@ export type {
   SceneSeriesPoint,
   StickerWallItem,
   ThemeManifest,
-  ThemePosterPreset,
   ThemeTokens,
 } from "./contracts/scene";
+export { PROJECT_PAGE_URL, PROJECT_REPO_URL } from "./project";
 export { default as SceneRenderer } from "./SceneRenderer.vue";
 export { BUILTIN_THEMES, resolveThemeManifest } from "./themes/manifests";

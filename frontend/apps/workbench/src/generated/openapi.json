@@ -6050,6 +6050,17 @@
       },
       "PlanExportHtmlRequest": {
         "properties": {
+          "person_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person Id"
+          },
           "theme_id": {
             "anyOf": [
               {
@@ -6063,62 +6074,6 @@
           }
         },
         "title": "PlanExportHtmlRequest",
-        "type": "object"
-      },
-      "PlanExportPosterRequest": {
-        "properties": {
-          "member_key": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Member Key"
-          },
-          "person_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Person Id"
-          },
-          "preset_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Preset Id"
-          },
-          "scope": {
-            "default": "group",
-            "pattern": "^(group|personal)$",
-            "title": "Scope",
-            "type": "string"
-          },
-          "theme_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Theme Id"
-          }
-        },
-        "title": "PlanExportPosterRequest",
         "type": "object"
       },
       "PlanExportZipRequest": {
@@ -7317,11 +7272,6 @@
             ],
             "title": "Planid"
           },
-          "posterSummary": {
-            "additionalProperties": true,
-            "title": "Postersummary",
-            "type": "object"
-          },
           "privacyOptions": {
             "additionalProperties": true,
             "title": "Privacyoptions",
@@ -7508,13 +7458,6 @@
             "title": "Personal Scenes",
             "type": "array"
           },
-          "poster_presets": {
-            "items": {
-              "$ref": "#/components/schemas/ThemePosterPresetDto"
-            },
-            "title": "Poster Presets",
-            "type": "array"
-          },
           "tokens": {
             "$ref": "#/components/schemas/ThemePaletteDto"
           },
@@ -7537,7 +7480,6 @@
           "ai_slots",
           "group_scenes",
           "personal_scenes",
-          "poster_presets",
           "tokens"
         ],
         "title": "ThemeManifestDto",
@@ -7619,44 +7561,6 @@
           "is_dark"
         ],
         "title": "ThemePaletteDto",
-        "type": "object"
-      },
-      "ThemePosterPresetDto": {
-        "properties": {
-          "description": {
-            "title": "Description",
-            "type": "string"
-          },
-          "height": {
-            "title": "Height",
-            "type": "integer"
-          },
-          "id": {
-            "title": "Id",
-            "type": "string"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "scope": {
-            "title": "Scope",
-            "type": "string"
-          },
-          "width": {
-            "title": "Width",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "scope",
-          "width",
-          "height",
-          "description"
-        ],
-        "title": "ThemePosterPresetDto",
         "type": "object"
       },
       "ThumbnailCacheClearResponse": {
@@ -12733,63 +12637,6 @@
           }
         },
         "summary": "Export Plan Html",
-        "tags": [
-          "studio"
-        ]
-      }
-    },
-    "/api/plans/{plan_id}/export/poster": {
-      "post": {
-        "operationId": "export_plan_poster_api_plans__plan_id__export_poster_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "plan_id",
-            "required": true,
-            "schema": {
-              "title": "Plan Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "anyOf": [
-                  {
-                    "$ref": "#/components/schemas/PlanExportPosterRequest"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Body"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Export Plan Poster",
         "tags": [
           "studio"
         ]

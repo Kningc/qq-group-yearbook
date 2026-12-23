@@ -618,23 +618,16 @@ export const api = {
       `/api/plans/${encodeURIComponent(planId)}/network${qs}`,
     );
   },
-  exportPlanHtml: (planId: string, themeId?: string | null) =>
+  /** The whole report in one file; with a person it opens on their page. */
+  exportPlanHtml: (planId: string, themeId?: string | null, personId?: string | null) =>
     requestBlob(`/api/plans/${encodeURIComponent(planId)}/export/html`, {
       method: "POST",
-      body: JSON.stringify({ theme_id: themeId ?? null }),
+      body: JSON.stringify({ theme_id: themeId ?? null, person_id: personId ?? null }),
     }),
   exportPlanZip: (planId: string, themeId?: string | null) =>
     requestBlob(`/api/plans/${encodeURIComponent(planId)}/export/zip`, {
       method: "POST",
       body: JSON.stringify({ theme_id: themeId ?? null }),
-    }),
-  exportPlanPoster: (
-    planId: string,
-    payload: components["schemas"]["PlanExportPosterRequest"],
-  ) =>
-    requestBlob(`/api/plans/${encodeURIComponent(planId)}/export/poster`, {
-      method: "POST",
-      body: JSON.stringify(payload),
     }),
   deleteGroup: (groupId: string, deleteFrozenPlans: boolean) =>
     send<components["schemas"]["GroupDeleteResponse"]>(

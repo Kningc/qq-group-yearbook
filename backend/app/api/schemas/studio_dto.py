@@ -10,15 +10,6 @@ from app.domain.ai_models import SectionKind
 from app.domain.enums import AvailabilityStatus, InteractionScope, SnapshotStatus
 
 
-class ThemePosterPresetDto(BaseModel):
-    id: str
-    name: str
-    scope: str
-    width: int
-    height: int
-    description: str
-
-
 class ThemePaletteDto(BaseModel):
     bg: str
     surface: str
@@ -46,7 +37,6 @@ class ThemeManifestDto(BaseModel):
     ai_slots: list[str]
     group_scenes: list[str]
     personal_scenes: list[str]
-    poster_presets: list[ThemePosterPresetDto]
     tokens: ThemePaletteDto
 
 
@@ -206,7 +196,6 @@ class StudioSceneBundleDto(BaseModel):
     manualCopyWarnings: list[str] = Field(default_factory=list)  # noqa: N815
     aiReviewFlags: list[str] = Field(default_factory=list)  # noqa: N815
     aiSections: list[dict[str, Any]] = Field(default_factory=list)  # noqa: N815
-    posterSummary: dict[str, Any] = Field(default_factory=dict)  # noqa: N815
     showContents: bool = True  # noqa: N815
     showPersonalContents: bool = True  # noqa: N815
 
@@ -249,17 +238,11 @@ class PlanChoicesResponse(BaseModel):
 
 class PlanExportHtmlRequest(BaseModel):
     theme_id: str | None = None
+    #: Opens on the page of this person instead of the whole group.
+    person_id: str | None = None
 
 
 class PlanExportZipRequest(BaseModel):
-    theme_id: str | None = None
-
-
-class PlanExportPosterRequest(BaseModel):
-    scope: str = Field(default="group", pattern="^(group|personal)$")
-    member_key: str | None = None
-    person_id: str | None = None
-    preset_id: str | None = None
     theme_id: str | None = None
 
 

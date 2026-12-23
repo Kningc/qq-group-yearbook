@@ -267,7 +267,6 @@ def test_plan_crud_period_adaptation_and_themes(tmp_path: Path) -> None:
         assert len(t["metric_slots"]) >= 10
         assert len(t["group_scenes"]) >= 6
         assert len(t["personal_scenes"]) >= 6
-        assert len(t["poster_presets"]) >= 2
 
     # 2. Import 100-day dataset -> period adaptation MUST choose `stage` & auto-omit annual
     exp_100, _ = _build_synthetic_export(tmp_path / "exp_100", span_days=100)
@@ -398,7 +397,6 @@ def test_sync_freeze_9_pin_immutability_and_deleted_source_import(tmp_path: Path
     after_preview = client.get(f"/api/plans/{pid}/preview").json()
     assert after_preview["plan"]["version_pins"] == pins
     assert after_preview["bundle"]["cards"] == before_preview["cards"]
-    assert after_preview["bundle"]["posterSummary"] == before_preview["posterSummary"]
 
     # Delete original source import -> frozen plan MUST survive and flag `source_imports_removed`
     del_imp = client.delete(f"/api/imports/{imp1_id}")
@@ -412,7 +410,7 @@ def test_sync_freeze_9_pin_immutability_and_deleted_source_import(tmp_path: Path
     assert survived_preview["sourceImportsRemoved"] is True
     assert any("原始聊天记录已删除" in w for w in survived_preview["privacyWarnings"])
 
-    # HTML / ZIP / Poster exports STILL work cleanly even after source import removal
+    # HTML / ZIP exports STILL work cleanly even after source import removal
     html_res = client.post(f"/api/plans/{pid}/export/html", json={})
     assert html_res.status_code == 200
     assert "原始聊天记录已删除" in html_res.text
@@ -477,7 +475,6 @@ def test_live_privacy_override_placeholders_manual_scan_canary_and_xss(tmp_path:
         {
             "cards": preview["cards"],
             "personalBundles": preview["personalBundles"],
-            "posterSummary": preview["posterSummary"],
         },
         ensure_ascii=False,
     )
@@ -489,7 +486,6 @@ def test_live_privacy_override_placeholders_manual_scan_canary_and_xss(tmp_path:
         {
             "cards": non_epilogue_cards,
             "personalBundles": preview["personalBundles"],
-            "posterSummary": preview["posterSummary"],
         },
         ensure_ascii=False,
     )
@@ -526,16 +522,16 @@ def test_live_privacy_override_placeholders_manual_scan_canary_and_xss(tmp_path:
     assert "<script>alert('m3_xss')</script>" not in html_text
     assert "\\u003cscript\\u003ealert('m3_xss')\\u003c/script\\u003e" in html_text
 
-    # 6. Personal poster for hidden member MUST be rejected (404)
-    hidden_poster = client.post(
-        f"/api/plans/{pid}/export/poster",
-        json={"scope": "personal", "member_key": "uid:u_alice_m3"},
-    )
-    assert hidden_poster.status_code == 404
+    # 6. A page of its own opens on that person, and an unknown person never falls back to another
+    bob = preview["personalBundles"][0]["personId"]
+    mine = client.post(f"/api/plans/{pid}/export/html", json={"person_id": bob}).text
+    assert '"initialView":"personal"' in mine and f'"initialPersonId":"{bob}"' in mine
+    gone = client.post(f"/api/plans/{pid}/export/html", json={"person_id": "p99"})
+    assert gone.status_code == 404
 
 
-def test_four_exports_sticker_embedding_caps_and_missing_resources(tmp_path: Path) -> None:
-    """Verify HTML, ZIP (no traversal, no hidden personal page), Group & Personal PNG posters,
+def test_exports_sticker_embedding_caps_and_missing_resources(tmp_path: Path) -> None:
+    """Verify HTML, ZIP (no traversal, no hidden personal page),
     sticker embed toggle + byte cap, and graceful missing-resources degradation."""
     client = _create_client(tmp_path)
     exp, _md5_map = _build_synthetic_export(tmp_path / "exp_exp", span_days=100)
@@ -603,25 +599,6 @@ def test_four_exports_sticker_embedding_caps_and_missing_resources(tmp_path: Pat
         assert "爱丽丝" not in members_idx
         assert "鲍勃" in members_idx
 
-    # Validate Group & Personal PNG posters (PNG magic + exact preset dimensions)
-    g_poster = client.post(
-        f"/api/plans/{pid}/export/poster",
-        json={"scope": "group", "preset_id": "group-long", "theme_id": "neon"},
-    )
-    assert g_poster.status_code == 200
-    assert g_poster.content[:8] == b"\x89PNG\r\n\x1a\n"
-    with Image.open(io.BytesIO(g_poster.content)) as im:
-        assert im.size == (1080, 1920)
-
-    p_poster = client.post(
-        f"/api/plans/{pid}/export/poster",
-        json={"scope": "personal", "member_key": "uid:u_bob_m3", "preset_id": "personal-card"},
-    )
-    assert p_poster.status_code == 200
-    assert p_poster.content[:8] == b"\x89PNG\r\n\x1a\n"
-    with Image.open(io.BytesIO(p_poster.content)) as im:
-        assert im.size == (1080, 1440)
-
     # Case C: Delete local resources/ -> graceful degradation, 0 errors, rankings intact
     shutil.rmtree(exp / "resources")
     prev_missing = client.get(f"/api/plans/{pid}/preview").json()["bundle"]
@@ -634,9 +611,6 @@ def test_four_exports_sticker_embedding_caps_and_missing_resources(tmp_path: Pat
 
     assert client.post(f"/api/plans/{pid}/export/html", json={}).status_code == 200
     assert client.post(f"/api/plans/{pid}/export/zip", json={}).status_code == 200
-    assert (
-        client.post(f"/api/plans/{pid}/export/poster", json={"scope": "group"}).status_code == 200
-    )
 
 
 def test_audit_privacy_hardening_and_lifecycle(tmp_path: Path) -> None:
@@ -708,8 +682,8 @@ def test_audit_privacy_hardening_and_lifecycle(tmp_path: Path) -> None:
     client.patch(f"/api/groups/{gid}/members/uid:u_alice_m3", json={"hide_in_share": True})
     assert (
         client.post(
-            f"/api/plans/{pid}/export/poster",
-            json={"scope": "personal", "person_id": alice_pid},
+            f"/api/plans/{pid}/export/html",
+            json={"person_id": alice_pid},
         ).status_code
         == 404
     )
@@ -849,7 +823,7 @@ def test_retest_identity_accounts_case_clear_subset_sparse_and_delete_choice(
     assert client2.delete(f"/api/imports/{imp2_id}?delete_frozen_plans=true").status_code == 200
     assert client2.get(f"/api/plans/{p2}").status_code == 404
 
-    # Subset re-import preserves stable unique personIds & distinct posters
+    # Subset re-import preserves stable unique personIds
     client3 = _create_client(tmp_path / "case3")
     exp3, _ = _build_synthetic_export(tmp_path / "case3_exp", span_days=100)
     imp3 = client3.post("/api/imports", json={"source_path": str(exp3)}).json()
@@ -882,16 +856,6 @@ def test_retest_identity_accounts_case_clear_subset_sparse_and_delete_choice(
         for p in client3.get(f"/api/plans/{p3}/preview").json()["bundle"]["personalBundles"]
     }
     assert cur_pids == init_pids
-    pa = client3.post(
-        f"/api/plans/{p3}/export/poster",
-        json={"scope": "personal", "member_key": "uid:u_alice_m3"},
-    )
-    pb = client3.post(
-        f"/api/plans/{p3}/export/poster",
-        json={"scope": "personal", "member_key": "uid:u_bob_m3"},
-    )
-    assert pa.status_code == pb.status_code == 200
-    assert pa.content != pb.content
 
 
 def test_second_retest_width_variants_single_char_placeholders_unhide_and_zero_residue(
@@ -1106,7 +1070,6 @@ def test_unsaved_choices_preview_then_persist_and_freeze(tmp_path: Path) -> None
     def check(bundle: dict[str, Any]) -> None:
         card = next(c for c in bundle["cards"] if c["id"] == "emotes-stickers")
         assert [s["md5"] for s in card["stickers"]] == [keep] and card["summaryText"] == ""
-        assert [s["md5"] for s in bundle["posterSummary"]["topStickers"]] == [keep]
         for person in bundle["personalBundles"]:
             assert "personal-rhythm" not in [c["id"] for c in person["cards"]]
         assert member not in json.dumps(bundle)
@@ -1125,7 +1088,6 @@ def test_unsaved_choices_preview_then_persist_and_freeze(tmp_path: Path) -> None
     assert client.post(f"/api/datasets/{ds_id}/plans/{pid}/freeze").status_code == 200
     check(client.get(f"/api/plans/{pid}/preview").json()["bundle"])
     assert client.post(f"/api/plans/{pid}/preview", json=changes).status_code == 409
-    assert client.post(f"/api/plans/{pid}/export/poster", json={}).content[:4] == b"\x89PNG"
 
     group_id = plan["group_id"]
     client.patch(f"/api/groups/{group_id}/members/{member}", json={"hide_in_share": True})

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import type { AiSceneSection } from "../contracts/scene";
+import AiMark from "./AiMark.vue";
 
+/** A compact list has no heading of its own, so its texts carry the mark. */
 withDefaults(defineProps<{ sections: AiSceneSection[]; compact?: boolean }>(), { compact: false });
 
 const KIND_NAMES: Record<string, string> = {
@@ -28,13 +30,13 @@ const KIND_NAMES: Record<string, string> = {
       :data-tier="s.tier"
     >
       <h4 v-if="!compact && (i === 0 || sections[i - 1].kind !== s.kind)" class="ai-kind">
-        {{ KIND_NAMES[s.kind] ?? "AI 文案" }}
+        {{ KIND_NAMES[s.kind] ?? "文案" }}
       </h4>
       <h3 v-if="s.title" class="ai-title">
         {{ s.title }}<span v-if="s.subject" class="ai-subject">{{ s.subject }}</span>
       </h3>
       <p v-else-if="s.subject && !compact" class="ai-title">{{ s.subject }}</p>
-      <p v-if="s.text" class="ai-text">{{ s.text }}</p>
+      <p v-if="s.text" class="ai-text">{{ s.text }}<AiMark v-if="compact" /></p>
 
       <figure v-for="(q, qi) in s.quotes" :key="`q${qi}`" class="ai-quote">
         <blockquote>{{ q.text }}</blockquote>
