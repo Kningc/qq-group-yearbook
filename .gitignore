@@ -37,3 +37,7 @@ playwright-report/
 .vscode/
 .idea/
 *.swp
+
+# Promo video sources and generated pictures (local only)
+/promo/
+/generated_images/
