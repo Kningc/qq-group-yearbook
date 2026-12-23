@@ -182,6 +182,7 @@ async function onMore(command: string): Promise<void> {
           :pinned-ids="draftPinnedIds"
           :frozen="isFrozen"
           :member="editedMember"
+          :members="memberOptions"
           :ensure-saved="editor.ensureDraftSaved"
           @toggle-pin="editor.togglePinId"
           @sync="editor.sync()"

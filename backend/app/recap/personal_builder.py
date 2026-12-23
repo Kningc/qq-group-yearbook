@@ -6,8 +6,8 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from app.domain.enums import AvailabilityStatus, EvidenceTier
-from app.domain.recap_models import RecapPersonalConfig
-from app.recap.ai_words import words_for
+from app.domain.recap_models import RecapPersonalConfig, RecapPersonalWords
+from app.recap.ai_words import mbti_of, words_for
 from app.recap.blocks import (
     PERSONAL_BLOCKS,
     PERSONAL_TITLES,
@@ -24,8 +24,10 @@ from app.recap.pools import (
 )
 from app.recap.privacy_guard import (
     LivePrivacyContext,
+    resolve_member_placeholders,
     resolve_safe_share_name,
     resolve_safe_share_title,
+    sanitize_share_text,
 )
 from app.recap.wording import STATUS_TEXT, hour_text, number_text, quoted_terms
 
@@ -51,6 +53,7 @@ def build_personal_bundles(
     page_members: Sequence[str],
     config: RecapPersonalConfig,
     embedded_assets: Mapping[str, str],
+    review_flags: list[str],
 ) -> tuple[list[dict[str, Any]], dict[str, str]]:
     """Build personal perspective scene bundles for `page_members`.
 
@@ -69,10 +72,6 @@ def build_personal_bundles(
     traj_data = (metrics.get("life.trajectory") or {}).get("data") or {}
     week_labels = list(traj_data.get("week_labels") or [])
     traj_by_mk = {str(lane["member_key"]): lane for lane in (traj_data.get("lanes") or [])}
-
-    beh_res = metrics.get("play.behavior_card") or {}
-    beh_data = beh_res.get("data") or {}
-    beh_by_mk = {str(c["member_key"]): c for c in (beh_data.get("cards") or [])}
 
     personal_raw = snapshot_payload.get("personal_raw") or {}
     partners_by_mk = personal_partners(snapshot_payload, privacy_ctx)
@@ -107,9 +106,18 @@ def build_personal_bundles(
         night_pct = round(float(prof.get("night_share", 0.0)) * 100.0, 1)
 
         lane = traj_by_mk.get(mk)
-        beh = beh_by_mk.get(mk)
 
         blocks = {card_id: personal_blocks(config, card_id, mk) for card_id in PERSONAL_BLOCKS}
+
+        written = config.words.get(mk) or RecapPersonalWords()
+
+        def copy(text: str, name: str = display_name) -> str:
+            """Words the user may have edited, under the privacy rules of today."""
+            named, flags = resolve_member_placeholders(
+                text, privacy_ctx, field_label=f"{name}的个人页"
+            )
+            review_flags.extend(flags)
+            return sanitize_share_text(named, privacy_ctx)
 
         def lead(card_id: str, text: str, blocks: dict[str, CardBlocks] = blocks) -> str:
             return text if blocks[card_id].on("lead") else ""
@@ -118,7 +126,12 @@ def build_personal_bundles(
         vocab = blocks["personal-vocab"]
         emotes = blocks["personal-emotes"]
         words = personal_words(snapshot_payload, privacy_ctx, mk)
-        vocab_terms = vocab.rows("words", words)
+        vocab_terms = [
+            {**row, "note": copy(remark)}
+            if (remark := written.remarks.get(str(row["label"])))
+            else row
+            for row in vocab.rows("words", words)
+        ]
         partners = partners_by_mk.get(mk, [])
         partner_rankings = blocks["personal-partners"].rows("partners", partners)
         sticker_pool = personal_stickers(snapshot_payload, mk, embedded_assets)
@@ -136,40 +149,12 @@ def build_personal_bundles(
             if prof.get(key)
         ]
 
-        # Behavior 4-letter card (strictly de-psychometric)
-        behavior_card: dict[str, Any] | None = None
-        if beh is not None and blocks["personal-behavior-card"].active:
-            axes_raw = beh.get("axes") or {}
-            axis_meta = [
-                ("EI", "话多话少", "E 一开口就停不下", "I 点到为止"),
-                ("NS", "用词", "N 花样多", "S 有固定说法"),
-                ("FT", "和人互动", "F 常接话、常被接", "T 多半自己说"),
-                ("JP", "出现时间", "J 比较固定", "P 随缘出现"),
-            ]
-            axes_list = []
-            for key, title_zh, left_desc, right_desc in axis_meta:
-                ax = axes_raw.get(key) or {}
-                axes_list.append(
-                    {
-                        "axis": key,
-                        "title": title_zh,
-                        "letter": str(ax.get("letter", "")),
-                        "value": float(ax.get("value", 0.0)),
-                        "median": float(ax.get("median", 0.0)),
-                        "isBoundaryTie": bool(ax.get("is_boundary_tie", False)),
-                        "leftLabel": left_desc,
-                        "rightLabel": right_desc,
-                        "formula": str(ax.get("formula", "")),
-                    }
-                )
-            behavior_card = {
-                "availability": AvailabilityStatus.OK.value,
-                "evidenceTier": EvidenceTier.ALGORITHMIC_INFERENCE.value,
-                "code": str(beh.get("code", "")),
-                "hasBoundaryTie": bool(beh.get("has_boundary_tie", False)),
-                "axes": axes_list,
-                "disclaimer": "只是和群里其他人比聊天习惯，图个好玩，不是性格测试。",
-            }
+        letters = blocks["personal-behavior-card"]
+        mbti = (
+            mbti_of(snapshot_payload, privacy_ctx, mk, reasons=letters.on("letters"))
+            if letters.active
+            else None
+        )
 
         cards: list[dict[str, Any]] = [
             {
@@ -294,23 +279,23 @@ def build_personal_bundles(
             },
         ]
 
-        if behavior_card is not None:
+        if mbti is not None:
             cards.append(
                 {
                     "id": "personal-behavior-card",
-                    "kind": "behavior_card",
+                    "kind": "mbti",
                     "title": PERSONAL_TITLES["personal-behavior-card"],
-                    "subtitle": "和群里其他人比出来的，图个好玩",
+                    "subtitle": "只看在群里说过的话",
                     "availability": AvailabilityStatus.OK.value,
-                    "evidenceTier": EvidenceTier.ALGORITHMIC_INFERENCE.value,
-                    "summaryText": lead(
-                        "personal-behavior-card", f"这段时间的组合是 {behavior_card['code']}。"
-                    ),
-                    "behaviorCard": behavior_card
-                    if blocks["personal-behavior-card"].on("letters")
-                    else None,
+                    "evidenceTier": EvidenceTier.AI_INTERPRETATION.value,
+                    "summaryText": "",
+                    "mbti": mbti,
                 }
             )
+
+        for card in cards:
+            if quip := written.quips.get(str(card["id"])):
+                card["aiCopy"] = copy(quip)
 
         bundles.append(
             {
@@ -329,11 +314,11 @@ def build_personal_bundles(
                 "longestStreakDays": int(prof.get("longest_streak_days", 0)),
                 "peakHour": peak_hr,
                 "nightSharePct": night_pct,
-                "behaviorCode": behavior_card["code"] if behavior_card else None,
-                "behaviorCard": behavior_card,
+                "mbtiCode": mbti["code"] if mbti else None,
                 "periodLabel": period_label,
                 "periodBadge": period_badge,
-                "epilogue": f"谢谢{display_name}这段时间在群里说过的每一句话。",
+                "epilogue": copy(written.epilogue)
+                or f"谢谢{display_name}这段时间在群里说过的每一句话。",
                 "cards": [c for c in cards if blocks[c["id"]].active and not is_blank(c)],
             }
         )

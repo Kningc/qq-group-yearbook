@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import io
 import json
+import re
 import socket
 import sqlite3
 import zipfile
@@ -410,6 +411,8 @@ def test_outbound_text_and_storage_hold_no_identity(world: World) -> None:
     w.generate("compare", "2026-01-01~2026-01-20|2026-02-01~2026-02-20")
     plan = w.plan()
     w.generate("report", plan["plan_id"], awards=True, theatre=True)
+    w.generate("mbti", ALICE)
+    w.generate("page", *(f"{plan['plan_id']}|{mk}" for mk in (ALICE, BOB)))
     sent = w.llm.sent_text
     assert "P01" in sent and "接龙" in sent
     for secret in SECRETS:
@@ -915,6 +918,128 @@ def test_help_with_a_report_is_a_proposal_until_it_is_saved(world: World) -> Non
     w.ok("POST", f"/api/datasets/{w.dataset_id}/plans/{pid}/freeze")
     body = {"kind": "report", "targets": [pid]}
     assert w.error("POST", w.generate_url, json=body) == "FROZEN_PLAN_IMMUTABLE"
+
+
+def test_a_personal_page_is_put_together_for_its_owner(world: World) -> None:
+    w = world
+    w.enable()
+    w.generate("member", ALICE)
+    plan = w.plan()
+    pid = plan["plan_id"]
+    alice, bob = f"{pid}|{ALICE}", f"{pid}|{BOB}"
+    job = w.generate("page", alice, bob)
+    assert job["status"] == "SUCCEEDED" and len(job["batches"]) == 2
+    first, second = (user_text(c) for c in w.llm.calls[-2:])
+    assert "已经写好的小传" in first + second and "这一页的主人：P" in first
+    # Only what the owner said stands under a word.
+    owner = re.search(r"主人：(P\d+)", first)
+    assert owner and set(re.findall(r"^    (P\d+)：", first, re.M)) == {owner.group(1)}
+
+    data = w.notes("page")[alice]["data"]
+    offered = {
+        f"{c['card_id']}/{b['id']}": {x["key"] for x in b["candidates"]}
+        for c in w.ok("GET", f"/api/plans/{pid}/choices", params={"member_key": ALICE})["cards"]
+        for b in c["blocks"]
+    }
+    assert data["picks"] and all(set(v) <= offered[k] for k, v in data["picks"].items())
+    assert data["quips"]["personal-overview"] and data["remarks"] and data["epilogue"]
+    # Nothing is in the report before the user takes it.
+    usual = {p["displayName"]: p for p in w.bundle(plan)["personalBundles"]}
+    assert usual["爱丽丝"]["epilogue"].startswith("谢谢爱丽丝")
+
+    words = {
+        "quips": {**data["quips"], "personal-rhythm": "鲍勃一来你就在。"},
+        "remarks": data["remarks"],
+        "epilogue": data["epilogue"],
+    }
+    award = {
+        "section_id": "a1",
+        "kind": "award",
+        "title": "接棒奖",
+        "text": "接得住",
+        "subject_member_key": ALICE,
+    }
+    changes = {
+        "personal": {"picks": {ALICE: data["picks"]}, "words": {ALICE: words}},
+        "ai_content": {"sections": [award]},
+    }
+    w.ok("PUT", w.plan_url(plan), json=changes)
+    pages = {p["displayName"]: p for p in w.bundle(plan)["personalBundles"]}
+    mine = {c["id"]: c for c in pages["爱丽丝"]["cards"]}
+    assert mine["personal-overview"]["aiCopy"] == "你又来了。"
+    assert mine["personal-vocab"]["rankings"][0]["note"] == "说了就当做了"
+    assert pages["爱丽丝"]["epilogue"] == "剧本先欠着，人别走。"
+    assert [s["title"] for s in pages["爱丽丝"]["aiSections"]] == ["接棒奖"]
+    others = pages["鲍勃"]
+    assert others["aiSections"] == [] and not any(c.get("aiCopy") for c in others["cards"])
+    assert ALICE not in json.dumps(w.bundle(plan))
+
+    # Names in these words follow the privacy settings like everything else.
+    w.ok("PATCH", f"/api/groups/{w.group_id}/members/{BOB}", json={"hide_in_share": True})
+    bundle = w.bundle(plan)
+    assert "鲍勃" not in json.dumps(bundle["personalBundles"], ensure_ascii=False)
+    body = {"kind": "page", "targets": [bob]}
+    assert w.client.post(w.generate_url, json=body).status_code >= 400
+    w.ok("POST", f"/api/datasets/{w.dataset_id}/plans/{pid}/freeze")
+    assert w.error("POST", w.generate_url, json={**body, "targets": [alice]}) == (
+        "FROZEN_PLAN_IMMUTABLE"
+    )
+
+
+def test_letters_come_from_the_ai_or_not_at_all(world: World) -> None:
+    w = world
+    w.enable()
+    plan = w.plan()
+
+    def letters() -> Any:
+        people = {p["displayName"]: p for p in w.bundle(plan)["personalBundles"]}
+        alice = {c["id"]: c for c in people["爱丽丝"]["cards"]}
+        return alice.get("personal-behavior-card"), people["爱丽丝"]["mbtiCode"]
+
+    assert letters() == (None, None)
+    w.generate("mbti", ALICE)
+    note = w.notes("mbti")[ALICE]
+    assert note["title"] == "ENFP" and [a["letter"] for a in note["data"]["axes"]] == list("ENFP")
+    shown, code = letters()
+    assert code == "ENFP" and shown["mbti"]["quip"] and len(shown["mbti"]["axes"]) == 4
+    assert "仅供娱乐" in shown["mbti"]["disclaimer"]
+
+    # The reason for a letter does not outlive the letter.
+    w.change("mbti", ALICE, title="INFP")
+    shown, code = letters()
+    assert code == "INFP" and [a["letter"] for a in shown["mbti"]["axes"]] == list("NFP")
+    off = {"cards": {"personal-behavior-card": {"blocks": {"letters": {"enabled": False}}}}}
+    w.ok("PUT", w.plan_url(plan), json={"personal": off})
+    shown, _code = letters()
+    assert shown["mbti"]["text"] and shown["mbti"]["axes"] == []
+
+    # Three letters are not a type.
+    def _three(phase: str, body: dict[str, Any]) -> Any:
+        answer = default(phase, body)
+        return {**answer, "axes": answer["axes"][:3]}
+
+    w.llm.override = _three
+    job = w.generate("mbti", BOB)
+    assert job["batches"][0]["error_code"] == "UNUSABLE_ANSWER"
+    w.change("mbti", ALICE, hidden=True)
+    assert letters() == (None, None)
+
+
+def test_a_bad_comment_on_a_page_costs_only_itself(world: World) -> None:
+    w = world
+    w.enable()
+
+    def _one_wrong(phase: str, body: dict[str, Any]) -> Any:
+        answer = default(phase, body)
+        first = next(iter(answer["remarks"]))
+        answer["remarks"][first] = "说了 98765 遍"
+        return answer
+
+    w.llm.override = _one_wrong
+    target = f"{w.plan()['plan_id']}|{ALICE}"
+    assert w.generate("page", target)["status"] == "SUCCEEDED"
+    data = w.notes("page")[target]["data"]
+    assert data["quips"] and "98765" not in json.dumps(data)
 
 
 def test_invented_lines_never_repeat_real_speech(world: World) -> None:

@@ -219,6 +219,7 @@ class ShareRedactorImpl:
             page_members=page_members,
             config=plan.personal,
             embedded_assets=embedded_assets,
+            review_flags=ai_review_flags,
         )
 
         attach_personal_ai(plan.ai_content, ai_all, personal_bundles, mk_to_pid)

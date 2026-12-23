@@ -113,24 +113,12 @@ export interface SceneStory {
   quotes: SceneQuoteItem[];
 }
 
-export interface BehaviorAxisItem {
-  axis: string;
-  title: string;
-  letter: string;
-  value: number;
-  median: number;
-  isBoundaryTie: boolean;
-  leftLabel: string;
-  rightLabel: string;
-  formula: string;
-}
-
-export interface BehaviorCardData {
-  availability: AvailabilityStatus;
-  evidenceTier: EvidenceTier;
+/** Four letters the AI gave a member, each with a reason from what they wrote. */
+export interface MbtiData {
   code: string;
-  hasBoundaryTie: boolean;
-  axes: BehaviorAxisItem[];
+  text: string;
+  quip: string;
+  axes: { letter: string; name: string; text: string }[];
   disclaimer: string;
 }
 
@@ -182,7 +170,7 @@ export interface SceneCard {
   stickers?: StickerWallItem[];
   highlights?: SceneHighlightItem[];
   trajectory?: PersonalTrajectoryData | null;
-  behaviorCard?: BehaviorCardData | null;
+  mbti?: MbtiData | null;
   disclaimer?: string | null;
   /** Parts whose content the editor chose, so they are no longer "the most" of anything. */
   picked?: string[];
@@ -199,8 +187,7 @@ export interface PersonalSceneBundle {
   longestStreakDays: number;
   peakHour: number;
   nightSharePct: number;
-  behaviorCode?: string | null;
-  behaviorCard?: BehaviorCardData | null;
+  mbtiCode?: string | null;
   periodLabel: string;
   periodBadge: string;
   epilogue: string;

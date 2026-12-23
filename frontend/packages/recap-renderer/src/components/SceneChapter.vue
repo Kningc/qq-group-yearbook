@@ -5,9 +5,9 @@ import { crossesYears, dayText, listStyle } from "../text";
 import AiMark from "./AiMark.vue";
 import AiSectionList from "./AiSectionList.vue";
 import BarChart from "./BarChart.vue";
-import BehaviorLetterCard from "./BehaviorLetterCard.vue";
 import DailySparkChart from "./DailySparkChart.vue";
 import HeatmapGrid from "./HeatmapGrid.vue";
+import MbtiCard from "./MbtiCard.vue";
 import RankList from "./RankList.vue";
 import StoryText from "./StoryText.vue";
 import StickerWall from "./StickerWall.vue";
@@ -18,7 +18,7 @@ const props = defineProps<{ card: SceneCard }>();
 const list = computed(() => listStyle(props.card.id, props.card.picked));
 /** Words the AI had something to say about. */
 const remarks = computed(() =>
-  list.value.as === "words" ? (props.card.rankings ?? []).filter((r) => r.note).slice(0, 8) : [],
+  list.value.as === "words" ? (props.card.rankings ?? []).filter((r) => r.note).slice(0, 10) : [],
 );
 const isClosing = computed(() => props.card.kind === "epilogue");
 const guessed = computed(() => props.card.evidenceTier === "algorithmic_inference");
@@ -117,7 +117,7 @@ const segmentYears = computed(() => {
         </ol>
       </section>
 
-      <BehaviorLetterCard v-if="card.behaviorCard" :card="card.behaviorCard" />
+      <MbtiCard v-if="card.mbti" :mbti="card.mbti" />
 
       <ul v-if="card.highlights?.length" class="moments">
         <li v-for="(hl, idx) in card.highlights" :key="idx">

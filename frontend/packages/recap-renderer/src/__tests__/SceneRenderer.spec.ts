@@ -69,56 +69,23 @@ function makeBundle(overrides: Partial<SceneBundle> = {}): SceneBundle {
         longestStreakDays: 12,
         peakHour: 22,
         nightSharePct: 18.5,
-        behaviorCode: "ENFJ",
-        behaviorCard: {
-          availability: "OK",
-          evidenceTier: "algorithmic_inference",
-          code: "ENFJ",
-          hasBoundaryTie: false,
-          disclaimer: "仅基于群内相对分位的趣味偏好标签，绝非心理人格测评。",
-          axes: [
-            {
-              axis: "EI",
-              title: "活跃密度",
-              letter: "E",
-              value: 7.1,
-              median: 4.0,
-              isBoundaryTie: false,
-              leftLabel: "E 高频输出",
-              rightLabel: "I 沉稳克制",
-              formula: "valid / active_days",
-            },
-          ],
-        },
+        mbtiCode: "ENFJ",
         periodLabel: "2026-01-01 至 2026-04-10",
         periodBadge: "阶段回顾",
         epilogue: "感谢鲍勃。",
         cards: [
           {
             id: "personal-behavior-card",
-            title: "群聊行为四字母卡",
+            title: "群聊 MBTI",
             availability: "OK",
-            evidenceTier: "algorithmic_inference",
-            summaryText: "组合为 ENFJ",
-            behaviorCard: {
-              availability: "OK",
-              evidenceTier: "algorithmic_inference",
+            evidenceTier: "ai_interpretation",
+            summaryText: "",
+            mbti: {
               code: "ENFJ",
-              hasBoundaryTie: false,
-              disclaimer: "绝非心理人格测评。",
-              axes: [
-                {
-                  axis: "EI",
-                  title: "活跃密度",
-                  letter: "E",
-                  value: 7.1,
-                  median: 4.0,
-                  isBoundaryTie: false,
-                  leftLabel: "E 高频输出",
-                  rightLabel: "I 沉稳克制",
-                  formula: "valid / active_days",
-                },
-              ],
+              text: "谁冷场谁接话的那种人。",
+              quip: "一个人就是一支气氛组。",
+              axes: [{ letter: "E", name: "外向", text: "什么话题都第一个接。" }],
+              disclaimer: "仅供娱乐，不是心理测评。",
             },
           },
         ],
@@ -188,7 +155,7 @@ describe("SceneRenderer", () => {
     expect(wrapper.text()).toContain("个人阶段回顾");
     expect(wrapper.text()).toContain("群头衔「复读宗师」");
     expect(wrapper.text()).toContain("ENFJ");
-    expect(wrapper.text()).toContain("绝非心理人格测评");
+    expect(wrapper.text()).toContain("不是心理测评");
   });
 
 });
@@ -272,6 +239,26 @@ describe("AI copy zones", () => {
     expect(group.text()).not.toContain("下次见。");
     const personal = mount(SceneRenderer, { props: { bundle, viewMode: "personal" } });
     expect(personal.find(".ai-zone").text()).toContain("下次见。");
+  });
+
+  it("shows the four letters with their reasons and marks them as the AI's", () => {
+    const personal = mount(SceneRenderer, { props: { bundle: makeBundle(), viewMode: "personal" } });
+    const letters = personal.get(".mbti");
+    expect(letters.get(".code").text()).toBe("ENFJAI");
+    expect(letters.text()).toContain("什么话题都第一个接。");
+    expect(letters.text()).toContain("不是心理测评");
+    expect(personal.get(".recap-footer").text()).toContain("由人工智能依据聊天记录生成");
+  });
+
+  it("shows a member's award on their page, apart from what was read about them", () => {
+    const bundle = makeBundle();
+    bundle.personalBundles![0].aiSections = [
+      ai({ kind: "award", tier: "ai_creative", title: "接棒奖", text: "接得住。" }),
+    ];
+    const personal = mount(SceneRenderer, { props: { bundle, viewMode: "personal" } });
+    expect(personal.get("#zone-creative").text()).toContain("接棒奖");
+    expect(personal.find("aside.ai-zone").exists()).toBe(false);
+    expect(mount(SceneRenderer, { props: { bundle } }).text()).not.toContain("接棒奖");
   });
 
   it("shows stories, portraits, and remarks in place and says once that AI wrote them", () => {

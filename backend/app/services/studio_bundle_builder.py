@@ -98,7 +98,7 @@ class StudioBundleBuilder:
                     person_id=pid,
                     display_name=str(p["displayName"]),
                     valid_message_count=int(p["validMessageCount"]),
-                    behavior_code=str(p["behaviorCode"]) if p.get("behaviorCode") else None,
+                    mbti_code=str(p["mbtiCode"]) if p.get("mbtiCode") else None,
                 )
             )
         options.sort(key=lambda o: (-o.valid_message_count, o.person_id))

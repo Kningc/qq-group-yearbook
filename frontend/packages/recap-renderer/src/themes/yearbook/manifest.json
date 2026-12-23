@@ -22,8 +22,7 @@
     "meme.overview",
     "emote.overview",
     "media.overview",
-    "person.profiles",
-    "play.behavior_card"
+    "person.profiles"
   ],
   "ai_slots": [
     "cover_blurb",

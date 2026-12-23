@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
+from app.domain.mbti import MBTI_DISCLAIMER
 from app.domain.recap_models import RecapPlan
 from app.recap.privacy_guard import (
     LivePrivacyContext,
@@ -56,6 +57,28 @@ def words_for(
             for q in note.get("quotes") or []
             if quotes and q.get("member_key") and str(q["member_key"]) not in ctx.hidden_keys
         ],
+    }
+
+
+def mbti_of(
+    payload: Mapping[str, Any], ctx: LivePrivacyContext, member_key: str, *, reasons: bool
+) -> dict[str, Any] | None:
+    """Four letters the AI gave a member. A reason goes with its letter: change one, lose both."""
+    note = _raw(payload, "mbti", member_key)
+    if note is None:
+        return None
+    code = safe(note.get("title"), ctx).strip().upper()
+    axes = (note.get("data") or {}).get("axes") or []
+    return {
+        "code": code,
+        "text": safe(note.get("text"), ctx),
+        "quip": safe(note.get("quip"), ctx),
+        "axes": [
+            {"letter": str(a["letter"]), "name": str(a["name"]), "text": safe(a.get("text"), ctx)}
+            for letter, a in zip(code, axes, strict=False)
+            if reasons and letter == a.get("letter")
+        ],
+        "disclaimer": MBTI_DISCLAIMER,
     }
 
 

@@ -93,7 +93,7 @@ PERSONAL_BLOCKS: dict[str, tuple[BlockSpec, ...]] = {
         BlockSpec("emojis", "emoji", "pick", 6, 18),
     ),
     "personal-partners": (_LEAD, BlockSpec("partners", "互动最多的群友", "top", 6, 10)),
-    "personal-behavior-card": (_LEAD, BlockSpec("letters", "四个字母的说明")),
+    "personal-behavior-card": (BlockSpec("letters", "每个字母的理由"),),
 }
 
 PERSONAL_TITLES: dict[str, str] = {
@@ -102,7 +102,7 @@ PERSONAL_TITLES: dict[str, str] = {
     "personal-vocab": "常挂在嘴边的词",
     "personal-emotes": "常用的表情",
     "personal-partners": "和谁聊得最多",
-    "personal-behavior-card": "聊天习惯四字母",
+    "personal-behavior-card": "群聊 MBTI",
 }
 
 
@@ -196,7 +196,7 @@ _CONTENT_FIELDS = (
     "stickers",
     "highlights",
     "trajectory",
-    "behaviorCard",
+    "mbti",
 )
 
 

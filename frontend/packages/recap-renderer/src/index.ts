@@ -1,15 +1,13 @@
 export { default as AiMark } from "./components/AiMark.vue";
 export { default as AiSectionList } from "./components/AiSectionList.vue";
-export { default as BehaviorLetterCard } from "./components/BehaviorLetterCard.vue";
 export { default as DailySparkChart } from "./components/DailySparkChart.vue";
 export { default as HeatmapGrid } from "./components/HeatmapGrid.vue";
 export { default as StickerWall } from "./components/StickerWall.vue";
 export type {
   AiSceneSection,
   AvailabilityStatus,
-  BehaviorAxisItem,
-  BehaviorCardData,
   EvidenceTier,
+  MbtiData,
   PersonalSceneBundle,
   PersonalTrajectoryData,
   SceneBundle,

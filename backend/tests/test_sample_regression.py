@@ -301,7 +301,7 @@ def test_external_real_sample_readonly_baseline(tmp_path: Path) -> None:
         (21, False),
     ]
 
-    # events, timelines, highlights, segmentation, behavior 4-letter card, real sticker thumb
+    # events, timelines, highlights, segmentation, real sticker thumb
     events_rep = container.events_media_service.get_events(ds_id)
     assert events_rep.availability == AvailabilityStatus.OK
     assert len(events_rep.events) >= 1
@@ -317,9 +317,6 @@ def test_external_real_sample_readonly_baseline(tmp_path: Path) -> None:
         ds_id, metric_ids=["time.segmentation"]
     )
     assert ev_seg["time.segmentation"].result.availability == AvailabilityStatus.OK
-
-    ev_play, _ = container.workbench_service.evaluate_metrics(ds_id, domain="play")
-    assert ev_play["play.behavior_card"].result.availability == AvailabilityStatus.OK
 
     # Real Top-10 sticker local thumbnail rendering (10/10 hit in real sample!)
     top_stickers = ev_after_bot["emote.overview"].result.data["pack"]["top_stickers"][:10]

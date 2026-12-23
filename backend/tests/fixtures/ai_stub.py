@@ -211,10 +211,12 @@ def phase_of(body: dict[str, Any]) -> str:
         ("写成一个“名场面”", "moment"),
         ("两个人的若干段来往", "pair"),
         ("写一张人物卡", "member"),
+        ("判一个 MBTI", "mbti"),
         ("两段时间里的聊天片段", "compare"),
         ("写一篇很短的群史", "overview"),
         ("逐条判断并解释", "term"),
         ("编一份群聊回顾", "report"),
+        ("群聊回顾里的个人页", "page"),
         ("表情包和图片写说明", "image"),
     ):
         if marker in system:
@@ -254,6 +256,30 @@ def default(phase: str, body: dict[str, Any]) -> dict[str, Any]:
                 }
                 for i, term in ids
             ]
+        }
+    if phase == "mbti":
+        return {
+            "axes": [
+                {"letter": "E", "text": "什么话题都第一个接"},
+                {"letter": "N", "text": "剧本还没写就想好了续集"},
+                {"letter": "F", "text": "先陪着骂完再讲道理"},
+                {"letter": "P", "text": "说好的复盘从来没复过"},
+            ],
+            "text": "谁冷场谁接话，接完就忘了要干什么。",
+            "quip": "一个人就是一支气氛组。",
+        }
+    if phase == "page":
+        offered: dict[str, list[str]] = {}
+        for line in sent.split("\n"):
+            if head := re.match(r"  块 (\S+?)（", line):
+                offered[head.group(1)] = []
+            elif item := re.match(r"  (\d+-\d+) ", line):
+                offered[list(offered)[-1]].append(item.group(1))
+        return {
+            "picks": {b: ids[:2] for b, ids in offered.items()},
+            "quips": {c: "你又来了。" for c in re.findall(r"^章 (\S+?)「", sent, re.M)},
+            "remarks": {i: "说了就当做了" for i in offered.get("personal-vocab/words", [])},
+            "epilogue": "剧本先欠着，人别走。",
         }
     if phase == "report":
         blocks = re.findall(r"块 (\S+?)（.*?\n((?:  \d+-\d+ .*\n?)+)", sent)

@@ -11,11 +11,13 @@ export const KIND_NAMES: Record<string, string> = {
   moment: "名场面",
   pair: "两人关系",
   member: "人物小传",
+  mbti: "MBTI",
   compare: "两期变化",
   overview: "群史",
   term: "热词和梗",
   image: "图片说明",
   report: "报告选材",
+  page: "个人页",
   // Runs of earlier versions, still listed with what they cost.
   mapreduce: "深度叙事（旧版）",
   ondemand: "按需解读（旧版）",

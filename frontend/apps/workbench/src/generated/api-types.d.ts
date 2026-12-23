@@ -75,7 +75,7 @@ export interface components {
       spent_tokens: number;
       status: components["schemas"]["ComputeStatus"];
     };
-    AiKind: "moment" | "pair" | "member" | "compare" | "overview" | "term" | "image" | "report";
+    AiKind: "moment" | "pair" | "member" | "mbti" | "compare" | "overview" | "term" | "image" | "report" | "page";
     AiNoteDto: {
       can_undo: boolean;
       data: Record<string, unknown>;
@@ -1065,6 +1065,12 @@ export interface components {
       cards?: Record<string, components["schemas"]["RecapPersonalCardDto"]>;
       picks?: Record<string, Record<string, string[]>>;
       show_contents?: boolean;
+      words?: Record<string, components["schemas"]["RecapPersonalWordsDto"]>;
+    };
+    RecapPersonalWordsDto: {
+      epilogue?: string;
+      quips?: Record<string, string>;
+      remarks?: Record<string, string>;
     };
     RecapPlanCreateRequest: {
       epilogue?: string | null;
@@ -1157,8 +1163,8 @@ export interface components {
     };
     SourceType: "chunked_jsonl" | "single_json";
     StudioMemberOptionDto: {
-      behavior_code?: string | null;
       display_name: string;
+      mbti_code?: string | null;
       member_key: string;
       person_id: string;
       valid_message_count: number;

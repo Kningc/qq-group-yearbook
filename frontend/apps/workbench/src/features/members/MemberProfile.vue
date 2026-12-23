@@ -6,14 +6,11 @@ import PageSection from "../../shared/components/PageSection.vue";
 import { useMembers } from "../../shared/composables/useMembers";
 import { formatNumber, formatPercent } from "../../shared/labels";
 import { useWorkbenchStore } from "../../stores/workbench";
-import type { AxisKey, BehaviorCard, PersonRow, WordHabit } from "./types";
+import type { PersonRow, WordHabit } from "./types";
 
 const props = defineProps<{
   person: PersonRow;
   habit: WordHabit | null;
-  card: BehaviorCard | null;
-  cardNote: string;
-  cardMissing: string | null;
   loading: boolean;
 }>();
 
@@ -33,15 +30,6 @@ const facts = computed(() => {
     ["图片和贴纸", `${formatNumber(p.image_count)} 张图片，${formatNumber(p.sticker_count)} 张贴纸`],
   ];
 });
-
-/** What each letter means here: always relative to the middle of this group. */
-const AXES: { key: AxisKey; name: string; high: string; low: string }[] = [
-  { key: "EI", name: "活跃日的发言量", high: "说得多", low: "说得少" },
-  { key: "NS", name: "用词的丰富程度", high: "用词杂", low: "用词专" },
-  { key: "FT", name: "和人互动的比例", high: "爱互动", low: "爱自说自话" },
-  { key: "JP", name: "出勤和作息", high: "很规律", low: "较随性" },
-];
-const isHigh = (a: { value: number; median: number }) => a.value >= a.median;
 
 function openMessages(): void {
   void store.openWindowDrilldown(`${who.value.display_name}的发言`, {
@@ -81,35 +69,25 @@ function openMessages(): void {
       <p v-else class="note">{{ loading ? "正在统计…" : (habit?.reason ?? "文字消息太少，看不出用词特点。") }}</p>
     </div>
 
-    <div class="stack part">
-      <h3 class="subhead">聊天习惯<strong v-if="card" class="code">{{ card.code }}</strong></h3>
-      <template v-if="card">
-        <dl class="axes">
-          <div v-for="a in AXES" :key="a.key">
-            <dt>{{ a.name }}</dt>
-            <dd>
-              <strong>{{ card.axes[a.key].letter }}</strong>
-              {{ isHigh(card.axes[a.key]) ? a.high : a.low }}
-              <span class="note">{{ card.axes[a.key].is_boundary_tie ? "正好居中" : isHigh(card.axes[a.key]) ? "高于群里一半的人" : "低于群里一半的人" }}</span>
-            </dd>
-          </div>
-        </dl>
-        <p class="note">{{ cardNote }}</p>
-      </template>
-      <p v-else class="note">
-        {{ loading ? "正在统计…" : (cardMissing ?? "群里至少 5 人发言、本人至少 30 条，才能得出这一项。") }}
-      </p>
+    <div v-if="!who.is_bot_confirmed" class="stack part">
+      <h3 class="subhead">群聊 MBTI</h3>
+      <AiNoteCard
+        v-if="person.valid_message_count >= 30"
+        kind="mbti"
+        :target="person.member_key"
+        ask="让 AI 测一测"
+        hint="只看群里说过的话，仅供娱乐。约 1 万 token"
+      />
+      <p v-else class="note">本人至少说过 30 条才测得出来。</p>
     </div>
   </PageSection>
 </template>
 
 <style scoped>
-.facts,
-.axes {
+.facts {
   margin: 0;
 }
-.facts div,
-.axes div {
+.facts div {
   display: grid;
   grid-template-columns: 8.5em minmax(0, 1fr);
   gap: 8px;
@@ -129,17 +107,5 @@ dd {
   margin-left: 6px;
   color: var(--ink-3);
   font-variant-numeric: tabular-nums;
-}
-.code {
-  margin-left: 10px;
-  font-size: 18px;
-  letter-spacing: 0.06em;
-}
-.axes strong {
-  display: inline-block;
-  width: 1.4em;
-}
-.axes .note {
-  margin-left: 6px;
 }
 </style>

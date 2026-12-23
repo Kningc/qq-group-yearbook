@@ -222,6 +222,27 @@ test("AI words on the pages, in the report, and in offline exports", async ({ pa
   await btn("开始", panel).click();
   await canvas.getByText("以下台词全部虚构").waitFor({ timeout: 15000 });
   await shot("6-studio");
+
+  // The same help for one person's page, and nothing is lost by looking at another tab meanwhile.
+  const bar = page.locator(".preview-bar");
+  await bar.locator(".el-segmented__item", { hasText: "个人" }).click();
+  await tab("AI");
+  const own = page.getByTestId("personal-ai");
+  check("the group panel makes room for the personal one", !(await panel.isVisible()));
+  const owner = (await canvas.locator("h1").innerText()).trim();
+  await btn(`编${owner}的`, own).click();
+  await tab("章节");
+  await canvas.getByText("剧本先欠着，人别走。").waitFor({ timeout: 15000 });
+  check("a word has its comment", (await canvas.locator("#chapter-personal-vocab").innerText()).includes("说了就当做了"));
+  check("chapters have their opening line", (await canvas.innerText()).includes("你又来了。"));
+  await tab("AI");
+  await own.getByText("编好了 1 个人的个人页").waitFor();
+  await shot("6b-personal");
+  await btn(/^还没编的 \d+ 个人都编/, own).click();
+  await own.getByText(/编好了 [2-9] 个人的个人页/).waitFor({ timeout: 20000 });
+  await btn("撤销这次改动", own).click();
+  check("undo leaves the page written before", (await canvas.innerText()).includes("剧本先欠着"));
+  await bar.locator(".el-segmented__item", { hasText: "整个群" }).click();
   await btn("冻结").click();
   await confirmBox(page, "冻结");
   await page.getByText("报告已冻结，统计不会再变").waitFor();

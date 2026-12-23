@@ -169,7 +169,7 @@ function makePreview(status: "editing" | "frozen" = "editing"): StudioPreviewRes
           longestStreakDays: 14,
           peakHour: 22,
           nightSharePct: 12.5,
-          behaviorCode: "ENTJ",
+          mbtiCode: "ENTJ",
           periodLabel: "2026-01-01 至 2026-04-10",
           periodBadge: "阶段回顾",
           epilogue: "感谢鲍勃。",
@@ -197,7 +197,7 @@ function makePreview(status: "editing" | "frozen" = "editing"): StudioPreviewRes
         person_id: "p01",
         display_name: "鲍勃",
         valid_message_count: 520,
-        behavior_code: "ENTJ",
+        mbti_code: "ENTJ",
       },
     ],
   };

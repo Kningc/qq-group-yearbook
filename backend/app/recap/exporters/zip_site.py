@@ -53,7 +53,7 @@ def _render_members_directory_html(bundle: ShareSafeBundle) -> str:
         name = html.escape(str(p.get("displayName", pid)))
         cnt = int(p.get("validMessageCount", 0))
         days = int(p.get("activeDays", 0))
-        code = html.escape(str(p.get("behaviorCode") or ""))
+        code = html.escape(str(p.get("mbtiCode") or ""))
         badge = f' <span class="badge">{code}</span>' if code else ""
         items.append(
             f'<li><a href="./{html.escape(pid, quote=True)}.html">'

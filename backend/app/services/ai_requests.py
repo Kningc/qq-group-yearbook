@@ -33,6 +33,8 @@ from app.services.network_service import NetworkEvolutionService
 
 MAX_TARGETS = 80
 TERMS_PER_REQUEST = 30
+#: Four letters need fewer lines than a portrait.
+LETTERS_ROOM = 10_000
 _NO_EXCERPT = Excerpt("", {}, ())
 
 
@@ -104,10 +106,12 @@ class AiRequestBuilder:
             AiKind.MOMENT: self._moments,
             AiKind.PAIR: self._pairs,
             AiKind.MEMBER: self._members,
+            AiKind.MBTI: self._letters,
             AiKind.COMPARE: self._comparisons,
             AiKind.OVERVIEW: self._overview,
             AiKind.TERM: self._terms,
             AiKind.REPORT: self._reports,
+            AiKind.PAGE: self._pages,
         }.get(kind)
         if make is None:
             raise DomainError("这种内容不能这样生成")
@@ -167,6 +171,15 @@ class AiRequestBuilder:
         return f"写 {len(drafts)} 对搭档", drafts
 
     def _members(self, w: _Writer, targets: list[str]) -> tuple[str, list[Draft]]:
+        drafts = self._people(w, targets, w.room(400))
+        return f"写 {len(drafts)} 个人的小传", drafts
+
+    def _letters(self, w: _Writer, targets: list[str]) -> tuple[str, list[Draft]]:
+        drafts = self._people(w, targets, min(w.room(400), LETTERS_ROOM))
+        return f"测 {len(drafts)} 个人的 MBTI", drafts
+
+    def _people(self, w: _Writer, targets: list[str], room: int) -> list[Draft]:
+        """What each of them said, with a little of what was said around it."""
         drafts: list[Draft] = []
         own: dict[str, list[int]] = {t: [] for t in targets}
         for i, m in enumerate(w.material.messages):
@@ -180,7 +193,7 @@ class AiRequestBuilder:
             # Longer messages say more than "哈哈"; they are read first, spread over the record.
             telling = [i for i in mine if len(w.material.messages[i].clean_text) >= 8] or mine
             chosen = picker.pick(
-                w.material.messages, telling, w.material.cost, room=w.room(400), before=2, after=3
+                w.material.messages, telling, w.material.cost, room=room, before=2, after=3
             )
             drafts.append(
                 w.draft(
@@ -190,7 +203,7 @@ class AiRequestBuilder:
                     excerpt=w.material.excerpt(chosen),
                 )
             )
-        return f"写 {len(drafts)} 个人的小传", drafts
+        return drafts
 
     def _comparisons(self, w: _Writer, targets: list[str]) -> tuple[str, list[Draft]]:
         drafts: list[Draft] = []
@@ -290,6 +303,28 @@ class AiRequestBuilder:
         sheet = self._report.build(targets[0], w.dataset_id, w.material.pseudo)
         draft = w.draft("这份报告", targets[0], facts=sheet.text, info=sheet.info)
         return "选材和写短评", [draft]
+
+    def _pages(self, w: _Writer, targets: list[str]) -> tuple[str, list[Draft]]:
+        """Personal pages of one report; a target is the report and the member."""
+        parts = [t.partition("|") for t in targets]
+        plan_id, members = parts[0][0], [mk for _plan, _bar, mk in parts]
+        if any(plan != plan_id or not mk for plan, _bar, mk in parts):
+            raise DomainError("一次只能编同一份报告的个人页")
+        said: dict[str, list[int]] = {mk: [] for mk in members}
+        for i, m in enumerate(w.material.messages):
+            if str(m.member_key) in said:
+                said[str(m.member_key)].append(i)
+
+        def examples(member_key: str, term: str) -> list[str]:
+            hits = [i for i in said[member_key] if w.mentions(i, [term])]
+            return [w.short(hits[k]) for k in sorted(islice(picker.spread_order(len(hits)), 2))]
+
+        sheets = self._report.pages(plan_id, w.dataset_id, members, w.material.pseudo, examples)
+        drafts = [
+            w.draft(f"{member_token(mk)} 的个人页", target, facts=sheet.text, info=sheet.info)
+            for target, mk, sheet in zip(targets, members, sheets, strict=True)
+        ]
+        return f"编 {len(drafts)} 个人的个人页", drafts
 
 
 class _Writer:

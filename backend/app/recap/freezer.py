@@ -54,7 +54,6 @@ SNAPSHOT_METRIC_IDS: tuple[str, ...] = (
     "emote.overview",
     "media.overview",
     "person.profiles",
-    "play.behavior_card",
 )
 
 

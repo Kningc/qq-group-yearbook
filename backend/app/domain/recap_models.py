@@ -49,6 +49,19 @@ class RecapPersonalCard(BaseModel):
     blocks: dict[str, RecapBlockConfig] = Field(default_factory=dict)
 
 
+class RecapPersonalWords(BaseModel):
+    """Words written for one member's page, by the AI or by hand."""
+
+    model_config = ConfigDict(frozen=True)
+
+    #: Chapter id -> opening line.
+    quips: dict[str, str] = Field(default_factory=dict)
+    #: Word -> comment on how this member uses it.
+    remarks: dict[str, str] = Field(default_factory=dict)
+    #: Last words of the page; empty for the usual thanks.
+    epilogue: str = ""
+
+
 class RecapPersonalConfig(BaseModel):
     """Layout shared by all personal pages, plus what each page shows of its own member."""
 
@@ -57,6 +70,8 @@ class RecapPersonalConfig(BaseModel):
     cards: dict[str, RecapPersonalCard] = Field(default_factory=dict)
     #: member_key -> "card/block" -> chosen candidate keys. Never copied into a shared bundle.
     picks: dict[str, dict[str, tuple[str, ...]]] = Field(default_factory=dict)
+    #: member_key -> words on their page.
+    words: dict[str, RecapPersonalWords] = Field(default_factory=dict)
     show_contents: bool = True
 
 

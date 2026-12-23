@@ -42,6 +42,23 @@ export function withPersonalPicks(
   return { ...config, cards: config.cards ?? {}, picks: all };
 }
 
+export type PersonalWords = NonNullable<RecapPersonalConfigDto["words"]>[string];
+
+/** Words on one member's page. Empty ones are left out, so clearing a field leaves nothing to save. */
+export function withPersonalWords(
+  config: RecapPersonalConfigDto,
+  memberKey: string,
+  change: PersonalWords,
+): RecapPersonalConfigDto {
+  const filled = (texts: Record<string, string> = {}) =>
+    Object.fromEntries(Object.entries(texts).filter(([, text]) => text.trim()));
+  const next = { ...config.words?.[memberKey], ...change };
+  const words = { quips: filled(next.quips), remarks: filled(next.remarks), epilogue: next.epilogue ?? "" };
+  const all = Object.fromEntries(Object.entries(config.words ?? {}).filter(([key]) => key !== memberKey));
+  if (Object.keys(words.quips).length || Object.keys(words.remarks).length || words.epilogue.trim()) all[memberKey] = words;
+  return { ...config, words: all };
+}
+
 /** What the report shows: the user's choice, or the first few of the ranking. */
 export function selectedCandidates(
   block: BlockChoicesDto,

@@ -21,16 +21,18 @@ class AiSlot(StrEnum):
 
 
 class AiKind(StrEnum):
-    """What the AI writes. Everything but images and reports becomes a note on a page."""
+    """What the AI writes. All but images, reports, and personal pages becomes a note on a page."""
 
     MOMENT = "moment"
     PAIR = "pair"
     MEMBER = "member"
+    MBTI = "mbti"
     COMPARE = "compare"
     OVERVIEW = "overview"
     TERM = "term"
     IMAGE = "image"
     REPORT = "report"
+    PAGE = "page"
 
 
 class AiTone(StrEnum):
@@ -168,7 +170,7 @@ def note_scope(kind: AiKind, window: tuple[int | None, int | None]) -> str:
     A moment is the same conversation in every dataset that contains it, and a report belongs to
     one dataset anyway. Everything else reads differently for another period.
     """
-    if kind in {AiKind.MOMENT, AiKind.REPORT} or window == (None, None):
+    if kind in {AiKind.MOMENT, AiKind.REPORT, AiKind.PAGE} or window == (None, None):
         return ""
     return "~".join("" if ts is None else str(ts) for ts in window)
 

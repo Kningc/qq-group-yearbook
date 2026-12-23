@@ -99,13 +99,13 @@ def attach_personal_ai(
     personal_bundles: Sequence[dict[str, Any]],
     member_to_person: Mapping[str, str],
 ) -> None:
-    """Put personal copy on its owner's page only."""
+    """Put personal copy on its owner's page only, and an award on the page of who got it."""
     subjects = {s.section_id: s.subject_member_key for s in content.sections}
     by_person = {str(p["personId"]): p for p in personal_bundles}
     for person in personal_bundles:
         person["aiSections"] = []
     for row in rows:
-        if row["slot"] != "personal":
+        if row["slot"] != "personal" and row["kind"] != SectionKind.AWARD.value:
             continue
         owner = by_person.get(member_to_person.get(subjects.get(row["id"]) or "", ""))
         if owner is not None:

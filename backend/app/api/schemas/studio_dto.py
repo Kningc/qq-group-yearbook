@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -63,9 +63,16 @@ class RecapPersonalCardDto(BaseModel):
     blocks: dict[str, RecapBlockConfigDto] = Field(default_factory=dict)
 
 
+class RecapPersonalWordsDto(BaseModel):
+    quips: dict[str, Annotated[str, Field(max_length=1000)]] = Field(default_factory=dict)
+    remarks: dict[str, Annotated[str, Field(max_length=300)]] = Field(default_factory=dict)
+    epilogue: str = Field(default="", max_length=2000)
+
+
 class RecapPersonalConfigDto(BaseModel):
     cards: dict[str, RecapPersonalCardDto] = Field(default_factory=dict)
     picks: dict[str, dict[str, list[str]]] = Field(default_factory=dict)
+    words: dict[str, RecapPersonalWordsDto] = Field(default_factory=dict)
     show_contents: bool = True
 
 
@@ -169,7 +176,7 @@ class StudioMemberOptionDto(BaseModel):
     person_id: str
     display_name: str
     valid_message_count: int
-    behavior_code: str | None = None
+    mbti_code: str | None = None
 
 
 class StudioSceneBundleDto(BaseModel):

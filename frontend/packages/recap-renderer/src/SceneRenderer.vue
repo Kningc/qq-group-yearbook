@@ -133,20 +133,20 @@ function setTheme(tid: string): void {
 
 /** Awards and the scene stand apart from the chapters, and so does copy of older versions. */
 const narrative = computed(() =>
-  effectiveView.value === "group" ? (props.bundle.aiSections ?? []) : [],
+  effectiveView.value === "group" ? (props.bundle.aiSections ?? []) : (activePerson.value?.aiSections ?? []),
 );
-const interpretation = computed(() => narrative.value.filter((s) => s.tier !== "ai_creative"));
+const readings = computed(() => narrative.value.filter((s) => s.tier !== "ai_creative"));
+/** On a personal page they stand at the top instead, next to the portrait. */
+const interpretation = computed(() => (effectiveView.value === "group" ? readings.value : []));
 const creative = computed(() => narrative.value.filter((s) => s.tier === "ai_creative"));
-const personalAi = computed(() =>
-  effectiveView.value === "personal" ? (activePerson.value?.aiSections ?? []) : [],
-);
+const personalAi = computed(() => (effectiveView.value === "personal" ? readings.value : []));
 const intro = computed(() => (effectiveView.value === "personal" ? activePerson.value?.intro : null) ?? null);
 /** The notes explain the mark once, if it appears anywhere. */
 const hasAiWords = computed(
   () =>
-    Boolean(intro.value || narrative.value.length || personalAi.value.length) ||
+    Boolean(intro.value || narrative.value.length) ||
     displayedCards.value.some(
-      (c) => c.story || c.aiSections?.length || c.highlights?.some((h) => h.ai) || c.rankings?.some((r) => r.note),
+      (c) => c.story || c.mbti || c.aiSections?.length || c.highlights?.some((h) => h.ai) || c.rankings?.some((r) => r.note),
     ),
 );
 

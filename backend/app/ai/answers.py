@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 from app.ai.pseudonymizer import CODE_RE, Pseudonymizer
 from app.domain.ai_models import AiKind, AiNoteVersion, AiQuote
 from app.domain.errors import AiDispatchError
+from app.domain.mbti import MBTI_AXES, MBTI_NAMES
 from app.domain.placeholders import (
     ANY_PLACEHOLDER_RE,
     MEMBER_PLACEHOLDER_RE,
@@ -69,6 +70,17 @@ class _Terms(_Loose):
     terms: list[_Term] = Field(default_factory=list)
 
 
+class _Letter(_Loose):
+    letter: str = ""
+    text: str = ""
+
+
+class _Mbti(_Loose):
+    axes: list[_Letter] = Field(default_factory=list)
+    text: str = ""
+    quip: str = ""
+
+
 class _Award(_Loose):
     title: str = ""
     member: str = ""
@@ -92,6 +104,13 @@ class _Report(_Loose):
     epilogue: str = ""
     awards: list[_Award] = Field(default_factory=list)
     theatre: _Theatre | None = None
+
+
+class _Page(_Loose):
+    picks: dict[str, list[str]] = Field(default_factory=dict)
+    quips: dict[str, str] = Field(default_factory=dict)
+    remarks: dict[str, str] = Field(default_factory=dict)
+    epilogue: str = ""
 
 
 class _Image(_Loose):
@@ -239,6 +258,29 @@ class Reader:
         self._settle()
         return version
 
+    def mbti(self, raw: str) -> AiNoteVersion:
+        """Four letters in their fixed order, each with a reason."""
+        out = parse_json(raw, _Mbti)
+        axes: list[dict[str, str]] = []
+        for pair in MBTI_AXES:
+            row = next((a for a in out.axes if a.letter.strip().upper() in pair), None)
+            if row is None or not row.text.strip():
+                self._note(f"axes 里缺少 {' 或 '.join(pair)}，或者没有写理由")
+                continue
+            letter = row.letter.strip().upper()
+            text = self._text(row.text, f"axes.{letter}", MAX_QUIP)
+            axes.append({"letter": letter, "name": MBTI_NAMES[letter], "text": text})
+        version = AiNoteVersion(
+            title="".join(a["letter"] for a in axes),
+            text=self._text(out.text, "text", MAX_TEXT),
+            quip=self._text(out.quip, "quip", MAX_QUIP),
+            data={"axes": axes},
+        )
+        if not version.text:
+            self._note("text 是空的")
+        self._settle()
+        return version
+
     def terms(self, raw: str, terms: Mapping[str, str]) -> dict[str, AiNoteVersion]:
         """`{term: version}`. One bad sentence costs that sentence, not the whole answer."""
         found: dict[str, AiNoteVersion] = {}
@@ -272,19 +314,8 @@ class Reader:
         that may get an award to their members.
         """
         out = parse_json(raw, _Report)
-        picks: dict[str, list[str]] = {}
-        for block, wanted in out.picks.items():
-            if block not in blocks:
-                continue
-            candidates, most = blocks[block]
-            keys = [candidates[i] for i in dict.fromkeys(wanted) if i in candidates]
-            if keys:
-                picks[block] = keys[:most]
-        quips = {
-            c: self._text(out.quips[c], f"quips.{c}", MAX_QUIP)
-            for c in chapters
-            if out.quips.get(c, "").strip()
-        }
+        picks = _chosen(out.picks, blocks)
+        quips = self._openers(out.quips, chapters)
         epilogue = self._text(out.epilogue, "epilogue", 200)
         if not picks and not quips:
             self._note("picks 和 quips 都是空的")
@@ -313,6 +344,38 @@ class Reader:
             "theatre": theatre,
         }
 
+    def page(
+        self,
+        raw: str,
+        *,
+        blocks: Mapping[str, tuple[Mapping[str, str], int]],
+        chapters: Sequence[str],
+        words: str,
+    ) -> dict[str, Any]:
+        """One member's page. `words` is the block whose candidates may get a comment."""
+        out = parse_json(raw, _Page)
+        picks = _chosen(out.picks, blocks)
+        quips = self._openers(out.quips, chapters)
+        epilogue = self._text(out.epilogue, "epilogue", 200)
+        if not picks and not quips:
+            self._note("picks 和 quips 都是空的")
+        self._settle()
+        remarks: dict[str, str] = {}
+        for key, term in blocks.get(words, ({}, 0))[0].items():
+            text = self._text(out.remarks.get(key, ""), term, MAX_QUIP)
+            if self._problems:  # costs this comment, not the page
+                self._problems = []
+            elif text:
+                remarks[term] = text
+        return {"picks": picks, "quips": quips, "remarks": remarks, "epilogue": epilogue}
+
+    def _openers(self, quips: Mapping[str, str], chapters: Sequence[str]) -> dict[str, str]:
+        return {
+            c: self._text(quips[c], f"quips.{c}", MAX_QUIP)
+            for c in chapters
+            if quips.get(c, "").strip()
+        }
+
     def _scene(self, t: _Theatre, real_texts: Sequence[str]) -> dict[str, Any]:
         scene = {
             "title": self._text(t.title, "theatre.title", MAX_TITLE),
@@ -331,6 +394,21 @@ class Reader:
         if copied:
             self._note(f"台词“{copied}”和真实发言一样，换成新编的")
         return scene
+
+
+def _chosen(
+    wanted: Mapping[str, Sequence[str]], blocks: Mapping[str, tuple[Mapping[str, str], int]]
+) -> dict[str, list[str]]:
+    """Candidate keys of every known block, in the order of the model, up to what fits."""
+    picks: dict[str, list[str]] = {}
+    for block, ids in wanted.items():
+        if block not in blocks:
+            continue
+        candidates, most = blocks[block]
+        keys = [candidates[i] for i in dict.fromkeys(ids) if i in candidates]
+        if keys:
+            picks[block] = keys[:most]
+    return picks
 
 
 def _shingles(text: str) -> set[str]:

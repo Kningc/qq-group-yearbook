@@ -398,7 +398,7 @@ export function usePlanEditor() {
   /** Words written or changed meanwhile belong in the preview without any edit of the draft. */
   const words = useAiNotes("moment").everything;
   watch(
-    () => words.value && JSON.stringify(words.value.filter((n) => n.kind !== "report")),
+    () => words.value && JSON.stringify(words.value.filter((n) => n.kind !== "report" && n.kind !== "page")),
     (now, before) => {
       if (!before || now === before) return;
       previewed = "";

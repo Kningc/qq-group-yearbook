@@ -387,16 +387,18 @@
         "type": "object"
       },
       "AiKind": {
-        "description": "What the AI writes. Everything but images and reports becomes a note on a page.",
+        "description": "What the AI writes. All but images, reports, and personal pages becomes a note on a page.",
         "enum": [
           "moment",
           "pair",
           "member",
+          "mbti",
           "compare",
           "overview",
           "term",
           "image",
-          "report"
+          "report",
+          "page"
         ],
         "title": "AiKind",
         "type": "string"
@@ -6520,9 +6522,44 @@
             "default": true,
             "title": "Show Contents",
             "type": "boolean"
+          },
+          "words": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/RecapPersonalWordsDto"
+            },
+            "title": "Words",
+            "type": "object"
           }
         },
         "title": "RecapPersonalConfigDto",
+        "type": "object"
+      },
+      "RecapPersonalWordsDto": {
+        "properties": {
+          "epilogue": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Epilogue",
+            "type": "string"
+          },
+          "quips": {
+            "additionalProperties": {
+              "maxLength": 1000,
+              "type": "string"
+            },
+            "title": "Quips",
+            "type": "object"
+          },
+          "remarks": {
+            "additionalProperties": {
+              "maxLength": 300,
+              "type": "string"
+            },
+            "title": "Remarks",
+            "type": "object"
+          }
+        },
+        "title": "RecapPersonalWordsDto",
         "type": "object"
       },
       "RecapPlanCreateRequest": {
@@ -7116,7 +7153,11 @@
       },
       "StudioMemberOptionDto": {
         "properties": {
-          "behavior_code": {
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "mbti_code": {
             "anyOf": [
               {
                 "type": "string"
@@ -7125,11 +7166,7 @@
                 "type": "null"
               }
             ],
-            "title": "Behavior Code"
-          },
-          "display_name": {
-            "title": "Display Name",
-            "type": "string"
+            "title": "Mbti Code"
           },
           "member_key": {
             "title": "Member Key",

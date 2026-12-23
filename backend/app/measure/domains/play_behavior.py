@@ -1,11 +1,10 @@
-"""L2 de-psychometric behavior 4-letter card, behavioral twins, & cross crowd metrics."""
+"""L2 behavioral twins and cross crowd metrics."""
 
 from __future__ import annotations
 
 import math
 import statistics
 from collections import Counter, defaultdict
-from datetime import date
 from typing import Any
 
 from app.domain.enums import (
@@ -20,28 +19,8 @@ from app.measure.context import FactMeasureContext
 from app.measure.registry import register_metric
 
 _ALG_VER = "2.3.0"
-_LEXICON_ALG_VER = "2.6.0"  # for the two metrics that count words
-CARD_MIN_SPEAKERS = 5
-CARD_MIN_MEMBER_MSGS = 30
+_LEXICON_ALG_VER = "2.6.0"  # for the metric that counts words
 TWIN_MIN_MEMBER_MSGS = 15
-
-_CARD_DISCLAIMER = (
-    "群聊行为四字母卡仅依据当前数据集内达标成员的相对中位数分位生成（E/I 活跃密度、"
-    "N/S 话题广度、F/T 互动倾向、J/P 出勤与作息规律），属于趣味互动偏好标签，绝非心理人格测评。"
-)
-
-
-def _hour_regularity(hours: list[int]) -> float:
-    tot = sum(hours)
-    if tot <= 0:
-        return 0.0
-    ent = 0.0
-    for c in hours:
-        if c > 0:
-            p = c / tot
-            ent -= p * math.log2(p)
-    max_ent = math.log2(24.0)
-    return max(0.0, min(1.0, 1.0 - (ent / max_ent)))
 
 
 def _cosine_counter(a: Counter[str], b: Counter[str]) -> float:
@@ -62,166 +41,6 @@ def _cosine_vec(a: list[float], b: list[float]) -> float:
     if na <= 0.0 or nb <= 0.0:
         return 0.0
     return sum(x * y for x, y in zip(a, b, strict=True)) / (na * nb)
-
-
-@register_metric(
-    metric_id="play.behavior_card",
-    domain="play",
-    layer=MetricLayer.L2,
-    metric_class=MetricClass.FACT,
-    depends_on_bot_roster=True,
-    depends_on_lexicon=True,
-    min_sample=30,
-    evidence_tier=EvidenceTier.ALGORITHMIC_INFERENCE,
-    supports_personal=True,
-    algorithm_version=_LEXICON_ALG_VER,
-)
-def compute_play_behavior_card(ctx: FactMeasureContext) -> MetricResult[dict[str, Any]]:
-    """De-psychometric 4-letter group chat behavior card with explicit thresholds & tie flags."""
-    valid = ctx.valid_messages()
-    time_parts = ctx.valid_time_parts()
-    tokens_per_msg = ctx.analyzed_tokens()
-    if not valid:
-        return MetricResult(
-            metric_id="play.behavior_card",
-            availability=AvailabilityStatus.NOT_APPLICABLE,
-            diagnostic_reason="无有效发言记录",
-        )
-
-    confirmed_bots = {str(m.member_key) for m in ctx.members() if m.is_bot_confirmed}
-    group_days: set[date] = set()
-    msg_cnt: Counter[str] = Counter()
-    member_days: dict[str, set[date]] = defaultdict(set)
-    member_hours: dict[str, list[int]] = defaultdict(lambda: [0] * 24)
-    member_unique_toks: dict[str, set[str]] = defaultdict(set)
-    member_total_toks: Counter[str] = Counter()
-
-    for m, (m_date, _wd, hr, _ym), toks in zip(valid, time_parts, tokens_per_msg, strict=True):
-        mk = str(m.member_key)
-        if mk in confirmed_bots:
-            continue
-        group_days.add(m_date)
-        msg_cnt[mk] += 1
-        member_days[mk].add(m_date)
-        member_hours[mk][hr] += 1
-        if toks:
-            member_total_toks[mk] += len(toks)
-            member_unique_toks[mk].update(toks)
-
-    total_speakers = len(msg_cnt)
-    edges = ctx.interactions()
-    ix_cnt: Counter[str] = Counter()
-    for e in edges:
-        ix_cnt[str(e.from_member)] += 1
-        ix_cnt[str(e.to_member)] += 1
-
-    group_active_days = max(1, len(group_days))
-    eligible_mks = sorted(mk for mk, c in msg_cnt.items() if c >= CARD_MIN_MEMBER_MSGS)
-
-    if total_speakers < CARD_MIN_SPEAKERS or len(eligible_mks) == 0:
-        return MetricResult(
-            metric_id="play.behavior_card",
-            availability=AvailabilityStatus.INSUFFICIENT_SAMPLE,
-            data={
-                "disclaimer": _CARD_DISCLAIMER,
-                "min_speakers": CARD_MIN_SPEAKERS,
-                "min_member_msgs": CARD_MIN_MEMBER_MSGS,
-                "eligible_member_count": len(eligible_mks),
-                "thresholds": None,
-                "cards": [],
-            },
-            diagnostic_reason=(
-                f"发言成员 {total_speakers} 人、达标成员 {len(eligible_mks)} 人，低于门槛"
-                f"（需全群发言人 ≥{CARD_MIN_SPEAKERS} 且至少 1 人有效发言"
-                f" ≥{CARD_MIN_MEMBER_MSGS} 条）"
-            ),
-        )
-
-    raw_axes: dict[str, dict[str, float]] = {}
-    for mk in eligible_mks:
-        cnt = msg_cnt[mk]
-        act_d = max(1, len(member_days[mk]))
-        ei = cnt / act_d
-        tot_t = max(1, member_total_toks[mk])
-        ns = len(member_unique_toks[mk]) / math.sqrt(tot_t)
-        ft = ix_cnt[mk] / cnt
-        jp = 0.5 * (act_d / group_active_days) + 0.5 * _hour_regularity(member_hours[mk])
-        raw_axes[mk] = {"ei": ei, "ns": ns, "ft": ft, "jp": jp}
-
-    med_ei = float(statistics.median(v["ei"] for v in raw_axes.values()))
-    med_ns = float(statistics.median(v["ns"] for v in raw_axes.values()))
-    med_ft = float(statistics.median(v["ft"] for v in raw_axes.values()))
-    med_jp = float(statistics.median(v["jp"] for v in raw_axes.values()))
-
-    def _assign(val: float, med: float, left: str, right: str) -> tuple[str, bool]:
-        is_tie = abs(val - med) <= 1e-9
-        return (left if val >= med - 1e-9 else right), is_tie
-
-    cards: list[dict[str, Any]] = []
-    for mk in eligible_mks:
-        ax = raw_axes[mk]
-        l_ei, t_ei = _assign(ax["ei"], med_ei, "E", "I")
-        l_ns, t_ns = _assign(ax["ns"], med_ns, "N", "S")
-        l_ft, t_ft = _assign(ax["ft"], med_ft, "F", "T")
-        l_jp, t_jp = _assign(ax["jp"], med_jp, "J", "P")
-        code = f"{l_ei}{l_ns}{l_ft}{l_jp}"
-        cards.append(
-            {
-                "member_key": mk,
-                "code": code,
-                "valid_message_count": msg_cnt[mk],
-                "has_boundary_tie": any((t_ei, t_ns, t_ft, t_jp)),
-                "axes": {
-                    "EI": {
-                        "letter": l_ei,
-                        "value": round(ax["ei"], 3),
-                        "median": round(med_ei, 3),
-                        "is_boundary_tie": t_ei,
-                        "formula": "valid_message_count / active_days",
-                    },
-                    "NS": {
-                        "letter": l_ns,
-                        "value": round(ax["ns"], 3),
-                        "median": round(med_ns, 3),
-                        "is_boundary_tie": t_ns,
-                        "formula": "unique_tokens / sqrt(total_tokens)",
-                    },
-                    "FT": {
-                        "letter": l_ft,
-                        "value": round(ax["ft"], 3),
-                        "median": round(med_ft, 3),
-                        "is_boundary_tie": t_ft,
-                        "formula": "(interactions_sent + interactions_recv) / valid_message_count",
-                    },
-                    "JP": {
-                        "letter": l_jp,
-                        "value": round(ax["jp"], 3),
-                        "median": round(med_jp, 3),
-                        "is_boundary_tie": t_jp,
-                        "formula": "0.5*(active/group_days)+0.5*(1-H_hour/log2(24))",
-                    },
-                },
-            }
-        )
-
-    return MetricResult(
-        metric_id="play.behavior_card",
-        availability=AvailabilityStatus.OK,
-        data={
-            "disclaimer": _CARD_DISCLAIMER,
-            "min_speakers": CARD_MIN_SPEAKERS,
-            "min_member_msgs": CARD_MIN_MEMBER_MSGS,
-            "eligible_member_count": len(cards),
-            "thresholds": {
-                "EI_median": round(med_ei, 3),
-                "NS_median": round(med_ns, 3),
-                "FT_median": round(med_ft, 3),
-                "JP_median": round(med_jp, 3),
-            },
-            "cards": cards,
-        },
-        denominators={"speaker_count": total_speakers, "eligible_member_count": len(cards)},
-    )
 
 
 @register_metric(

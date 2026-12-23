@@ -24,6 +24,11 @@ const store = useWorkbenchStore();
 const notes = useAiNotes(props.kind);
 const any = computed(() => notes.any(props.target));
 const note = computed(() => notes.note(props.target));
+/** MBTI: a reason goes with its letter, so a letter changed by hand has none. */
+const letters = computed(() => {
+  const axes = (note.value?.data as { axes?: { letter: string; name: string; text: string }[] } | undefined)?.axes ?? [];
+  return axes.filter((a, i) => note.value?.title[i] === a.letter);
+});
 const writing = computed(() => ai.isWriting(props.kind, props.target));
 const editing = ref(false);
 const draft = reactive({ title: "", text: "", quip: "" });
@@ -55,6 +60,12 @@ watch(
       <h3 v-if="note.title && !untitled" class="title">{{ note.title }}</h3>
       <p v-for="(p, i) in note.text.split(/\n+/).filter(Boolean)" :key="i" class="text">{{ p }}</p>
       <p v-if="note.quip" class="quip">{{ note.quip }}</p>
+      <dl v-if="letters.length" class="letters">
+        <div v-for="a in letters" :key="a.letter">
+          <dt>{{ a.letter }}<small>{{ a.name }}</small></dt>
+          <dd>{{ a.text }}</dd>
+        </div>
+      </dl>
       <ul v-if="note.quotes.length" class="quotes">
         <li v-for="q in note.quotes" :key="q.msg_id + q.text">
           <button type="button" title="看前后文" @click="store.openMessageContext(q.msg_id, 'AI 引用的原话')">
@@ -121,6 +132,29 @@ watch(
   margin: 0;
   color: var(--ink-2);
   font-size: 15px;
+}
+.letters {
+  display: grid;
+  gap: 8px;
+  max-width: 68ch;
+  margin: 0;
+}
+.letters div {
+  display: grid;
+  grid-template-columns: 4.5em minmax(0, 1fr);
+  gap: 8px;
+}
+.letters dt {
+  font-weight: 650;
+}
+.letters small {
+  margin-left: 6px;
+  color: var(--ink-3);
+  font-size: 12px;
+  font-weight: 400;
+}
+.letters dd {
+  margin: 0;
 }
 .quotes {
   display: grid;

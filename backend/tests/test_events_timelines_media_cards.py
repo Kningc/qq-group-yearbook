@@ -276,8 +276,8 @@ def test_events_overrides_timelines_highlights_and_zero_remark(tmp_path: Path) -
     assert hl_after["candidates"][0]["is_pinned"] is True
 
 
-def test_rhythm_segmentation_and_behavior_four_letter_card_gates_and_ties(tmp_path: Path) -> None:
-    """Verify segmentation (<30d gated, >=30d splits quiet/burst) & 4-letter card gates + ties."""
+def test_rhythm_segmentation_trajectories_and_twins(tmp_path: Path) -> None:
+    """Verify segmentation (<30d gated, >=30d splits quiet/burst), trajectories, and twins."""
     # 1. Segmentation < 30 days -> INSUFFICIENT_SAMPLE
     short_cal = [{"date": f"2026-01-{d:02d}", "count": 20} for d in range(1, 20)]
     seg_short = detect_rhythm_segments(short_cal)
@@ -296,15 +296,13 @@ def test_rhythm_segmentation_and_behavior_four_letter_card_gates_and_ties(tmp_pa
     assert "quiet" in labels
     assert "revival" in labels or "burst" in labels
 
-    # 3. Behavior 4-letter card: 5 members with >=30 msgs each, with exact median tie!
+    # 3. Five members with 30 messages each
     senders = [make_sender(f"u{i}", uin=str(500 + i), group_card=f"成员{i}") for i in range(5)]
     t0 = 1767225600000
     msgs = []
     seq = 1
-    # Identical daily density for members 1 & 2 to force exact median tie on EI axis
-    day_counts_per_member = [30, 30, 30, 30, 30]
     for m_idx, sender in enumerate(senders):
-        for j in range(day_counts_per_member[m_idx]):
+        for j in range(30):
             day_off = (j % (m_idx + 1)) * 86_400_000
             msgs.append(
                 make_message(
@@ -324,16 +322,7 @@ def test_rhythm_segmentation_and_behavior_four_letter_card_gates_and_ties(tmp_pa
     c = app.state.container
     ds_id = c.import_service.import_source(str(exp)).dataset.dataset_id
 
-    ev_play, _ = c.workbench_service.evaluate_metrics(ds_id, domain="play")
-    card_res = ev_play["play.behavior_card"].result
-    assert card_res.availability == AvailabilityStatus.OK
-    assert card_res.data is not None
-    assert "绝非心理人格测评" in card_res.data["disclaimer"]
-    assert len(card_res.data["cards"]) == 5
-    # With 5 members, the median member MUST have is_boundary_tie=True on EI axis!
-    assert any(card["axes"]["EI"]["is_boundary_tie"] for card in card_res.data["cards"])
-
-    # Also verify member trajectory swimlanes & person.twin & cross.crowds
+    # Member trajectory swimlanes & person.twin
     ev_life, _ = c.workbench_service.evaluate_metrics(ds_id, domain="life")
     assert ev_life["life.trajectory"].result.availability == AvailabilityStatus.OK
     assert len(ev_life["life.trajectory"].result.data["lanes"]) == 5

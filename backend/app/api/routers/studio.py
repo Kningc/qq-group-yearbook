@@ -368,7 +368,7 @@ def _preview_response(res: StudioPreviewResult) -> StudioPreviewResponse:
                 person_id=o.person_id,
                 display_name=o.display_name,
                 valid_message_count=o.valid_message_count,
-                behavior_code=o.behavior_code,
+                mbti_code=o.mbti_code,
             )
             for o in res.member_options
         ],

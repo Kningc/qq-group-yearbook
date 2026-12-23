@@ -32,7 +32,17 @@ from app.storage.repos.ai_notes import SqliteAiNoteRepository
 from app.storage.repos.members import SqliteMemberRepository
 
 #: Kinds a report takes over from the pages.
-REPORT_KINDS = (AiKind.MOMENT, AiKind.MEMBER, AiKind.PAIR, AiKind.TERM, AiKind.OVERVIEW)
+#: The block of a personal page whose words get a comment each.
+PERSONAL_WORDS = "personal-vocab/words"
+
+REPORT_KINDS = (
+    AiKind.MOMENT,
+    AiKind.MEMBER,
+    AiKind.MBTI,
+    AiKind.PAIR,
+    AiKind.TERM,
+    AiKind.OVERVIEW,
+)
 
 
 @dataclass(frozen=True)
@@ -138,7 +148,7 @@ class AiNoteService:
         out: dict[str, dict[str, Any]] = {}
         for n in self._repo.list_notes(str(ds.group_id), REPORT_KINDS):
             if fits(n, ds) and not n.hidden:
-                words = n.current.model_dump(mode="json", exclude={"data", "edited"})
+                words = n.current.model_dump(mode="json", exclude={"edited"})
                 out.setdefault(n.kind.value, {})[n.target_id] = words
         return out
 
@@ -160,6 +170,16 @@ class AiNoteService:
                 chapters=batch.info["chapters"],
                 people=batch.info["people"],
                 real_texts=lambda: self._all_texts(run.dataset_id),
+            )
+            versions = {str(batch.info["target"]): AiNoteVersion(data=data)}
+        elif kind == AiKind.MBTI:
+            versions = {str(batch.info["target"]): reader.mbti(raw)}
+        elif kind == AiKind.PAGE:
+            data = reader.page(
+                raw,
+                blocks={k: (b["ids"], int(b["most"])) for k, b in batch.info["blocks"].items()},
+                chapters=batch.info["chapters"],
+                words=PERSONAL_WORDS,
             )
             versions = {str(batch.info["target"]): AiNoteVersion(data=data)}
         else:

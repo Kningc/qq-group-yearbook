@@ -25,12 +25,6 @@ export interface WordHabit {
   reason: string | null;
   terms: { term: string; member_tf: number }[];
 }
-export type AxisKey = "EI" | "NS" | "FT" | "JP";
-export interface BehaviorCard {
-  member_key: string;
-  code: string;
-  axes: Record<AxisKey, { letter: string; value: number; median: number; is_boundary_tie: boolean }>;
-}
 export interface TimelineLane {
   member_key: string;
   status_zh: string;

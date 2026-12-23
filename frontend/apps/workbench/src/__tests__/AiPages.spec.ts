@@ -6,6 +6,7 @@ import AiUsagePanel from "../features/ai/AiUsagePanel.vue";
 import { BUDGET, NUMBER_FIELDS } from "../features/ai/slotFields";
 import DeleteGroupDialog from "../features/imports/DeleteGroupDialog.vue";
 import BlockPicker from "../features/studio/BlockPicker.vue";
+import PersonalAiPanel from "../features/studio/PersonalAiPanel.vue";
 import StudioAiPanel from "../features/studio/StudioAiPanel.vue";
 import openapi from "../generated/openapi.json";
 import AiDock from "../shared/ai/AiDock.vue";
@@ -378,6 +379,50 @@ describe("AI help with a report", () => {
     await button(w, "让 AI 补写").trigger("click");
     await flushPromises();
     expect(generate).toHaveBeenCalledWith("ds1", expect.objectContaining({ kind: "term", targets: ["剧本"] }));
+  });
+
+  it("writes the portrait and the letters first, then the page of the member, and takes it back in one click", async () => {
+    const person = (key: string, n = 200) => ({ member_key: key, person_id: key, display_name: key, valid_message_count: n, mbti_code: null });
+    const page = { picks: { "personal-vocab/words": ["剧本"] }, quips: { "personal-overview": "你又来了。" }, remarks: { 剧本: "说了就当做了" }, epilogue: "人别走。" };
+    const { list } = setUp();
+    list.mockResolvedValue([note({ kind: "page", target_id: "p1|uid:a", data: page })]);
+    const ran = (kind: "member" | "mbti" | "page", target: string) =>
+      job({ kind, batches: [{ ...job().batches[0], target, status: "succeeded" }] });
+    const generate = vi
+      .spyOn(api, "generateAi")
+      .mockResolvedValueOnce(ran("member", "uid:a"))
+      .mockResolvedValueOnce(ran("mbti", "uid:a"))
+      .mockResolvedValueOnce(ran("page", "p1|uid:a"));
+    const personal = { cards: {}, picks: { "uid:b": { "personal-vocab/words": ["接龙"] } } };
+    const w = mount(PersonalAiPanel, {
+      props: {
+        plan: { plan_id: "p1", dataset_id: "ds1" } as RecapPlanDto,
+        member: person("uid:a"),
+        members: [person("uid:a"), person("uid:b"), person("uid:c")],
+        frozen: false,
+        ensureSaved: vi.fn(async () => "saved" as const),
+        personal,
+        "onUpdate:personal": (v: object) => w.setProps({ personal: v }),
+        content: { sections: [], show_page_words: true, show_awards: true, show_theatre: true },
+      },
+    });
+    await flushPromises();
+    expect(w.text()).toContain("还没编的 3 个人都编");
+    await button(w, "编uid:a的").trigger("click");
+    await flushPromises();
+    expect(generate.mock.calls.map((c) => [c[1].kind, c[1].targets])).toEqual([
+      ["member", ["uid:a"]],
+      ["mbti", ["uid:a"]],
+      ["page", ["p1|uid:a"]],
+    ]);
+    const after = w.props("personal");
+    expect(after.picks).toEqual({ ...personal.picks, "uid:a": { "personal-vocab/words": ["剧本"] } });
+    expect(after.words?.["uid:a"]).toEqual({ quips: page.quips, remarks: page.remarks, epilogue: "人别走。" });
+    expect(w.text()).toContain("编好了 1 个人的个人页");
+    expect(w.text()).toContain("还没编的 2 个人都编");
+
+    await button(w, "撤销这次改动").trigger("click");
+    expect(w.props("personal")).toEqual(personal);
   });
 
   it("puts a proposal into the draft and takes all of it back with one click", async () => {

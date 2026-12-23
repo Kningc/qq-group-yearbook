@@ -12,23 +12,24 @@ import { formatNumber } from "../../shared/labels";
 import { useWorkbenchStore } from "../../stores/workbench";
 import MemberProfile from "./MemberProfile.vue";
 import ParticipationTimeline from "./ParticipationTimeline.vue";
-import type { BehaviorCard, PersonRow, TimelineLane, TitleSnapshot, WordHabit } from "./types";
+import type { PersonRow, TimelineLane, TitleSnapshot, WordHabit } from "./types";
 
 const store = useWorkbenchStore();
 const member = useMembers();
 const words = useMetrics("word");
-const play = useMetrics("play");
 const life = useMetrics("life");
 
 const ai = useAiStore();
 const portraits = useAiNotes("member");
+const mbti = useAiNotes("mbti");
 /** People who talk enough to say something about, most active first, and have no text yet. */
-const unwritten = computed(() =>
+const without = (notes: ReturnType<typeof useAiNotes>) =>
   profiles.value
-    .filter((p) => p.valid_message_count >= 30 && !member(p.member_key).is_bot_confirmed && !portraits.any(p.member_key))
+    .filter((p) => p.valid_message_count >= 30 && !member(p.member_key).is_bot_confirmed && !notes.any(p.member_key))
     .slice(0, 20)
-    .map((p) => p.member_key),
-);
+    .map((p) => p.member_key);
+const unwritten = computed(() => without(portraits));
+const untested = computed(() => without(mbti));
 const selectedKey = ref<string | null>(null);
 const people = computed(
   () =>
@@ -45,8 +46,6 @@ const selected = computed(
 const byMember = <T extends { member_key: string }>(list: unknown): T | null =>
   ((list ?? []) as T[]).find((x) => x.member_key === selected.value?.member_key) ?? null;
 const habit = computed(() => byMember<WordHabit>(words.envelope("word.habit")?.data?.members));
-const cards = computed(() => play.envelope("play.behavior_card"));
-const card = computed(() => byMember<BehaviorCard>(cards.value?.data?.cards));
 const timeline = computed(() => life.envelope("life.trajectory"));
 const lanes = computed(() => (timeline.value?.data?.lanes ?? []) as TimelineLane[]);
 const weeks = computed(() => (timeline.value?.data?.week_labels ?? []) as string[]);
@@ -57,8 +56,16 @@ const weeks = computed(() => (timeline.value?.data?.week_labels ?? []) as string
   <div v-else class="page-stack">
     <div class="master-detail">
       <PageSection :title="`发言榜（${profiles.length} 人）`" note="点一行看这个人的详情，点表头可以换排序。">
-        <template v-if="unwritten.length > 1" #actions>
+        <template v-if="unwritten.length > 1 || untested.length > 1" #actions>
           <el-button
+            v-if="untested.length > 1"
+            :loading="ai.starting || ai.isWriting('mbti')"
+            @click="ai.generate({ kind: 'mbti', targets: untested })"
+          >
+            让 AI 测 {{ untested.length }} 个人的 MBTI（约 {{ tokenText(guessTokens(untested.map(() => 400))) }}）
+          </el-button>
+          <el-button
+            v-if="unwritten.length > 1"
             :loading="ai.starting || ai.isWriting('member')"
             @click="ai.generate({ kind: 'member', targets: unwritten })"
           >
@@ -80,6 +87,7 @@ const weeks = computed(() => (timeline.value?.data?.week_labels ?? []) as string
               <button type="button" class="person" @click="selectedKey = row.member_key">
                 <MemberName :member="member(row.member_key)" />
               </button>
+              <span v-if="mbti.note(row.member_key)?.title" class="note mbti">{{ mbti.note(row.member_key)?.title }}</span>
               <span v-if="portraits.note(row.member_key)?.title" class="note epithet">{{ portraits.note(row.member_key)?.title }}</span>
             </template>
           </el-table-column>
@@ -97,10 +105,7 @@ const weeks = computed(() => (timeline.value?.data?.week_labels ?? []) as string
         class="detail"
         :person="selected"
         :habit="habit"
-        :card="card"
-        :card-note="String(cards?.data?.disclaimer ?? '')"
-        :card-missing="cards?.diagnostic_reason ?? null"
-        :loading="words.busy.value || play.busy.value"
+        :loading="words.busy.value"
       />
     </div>
 
@@ -155,6 +160,10 @@ const weeks = computed(() => (timeline.value?.data?.week_labels ?? []) as string
   font: inherit;
   text-align: left;
   cursor: pointer;
+}
+.mbti {
+  margin-left: 8px;
+  letter-spacing: 0.06em;
 }
 .epithet {
   display: block;

@@ -12,10 +12,11 @@ import type {
 } from "../../shared/api/client";
 import ErrorNotice from "../../shared/components/ErrorNotice.vue";
 import { useWorkbenchStore } from "../../stores/workbench";
-import { withBlock, withPersonalPicks } from "./blockConfig";
+import { withBlock, withPersonalPicks, withPersonalWords } from "./blockConfig";
 import BlockPicker from "./BlockPicker.vue";
 import ChapterList from "./ChapterList.vue";
 import PersonalChapterList from "./PersonalChapterList.vue";
+import PersonalAiPanel from "./PersonalAiPanel.vue";
 import StudioAiPanel from "./StudioAiPanel.vue";
 import { useBlockChoices } from "./useBlockChoices";
 import type { DraftSaveResult } from "./usePlanEditor";
@@ -28,6 +29,8 @@ const props = defineProps<{
   frozen: boolean;
   /** The member whose page is being edited; null while editing the group report. */
   member: StudioMemberOptionDto | null;
+  /** Everybody with a page of their own. */
+  members: StudioMemberOptionDto[];
   ensureSaved: () => Promise<DraftSaveResult>;
 }>();
 const emit = defineEmits<{
@@ -50,6 +53,14 @@ const tab = ref<"chapters" | "cover" | "pins" | "ai">("chapters");
 const open = ref<string | null>(null);
 const picking = ref<{ card: string; block: string } | null>(null);
 
+/** The last member looked at, so that their panel survives a look at the group report. */
+const aiMember = ref(props.member);
+watch(
+  () => props.member,
+  (next) => {
+    if (next) aiMember.value = next;
+  },
+);
 const memberKey = computed(() => props.member?.member_key ?? null);
 const { cards, outdated, loading, error } = useBlockChoices(
   () => props.plan,
@@ -128,7 +139,9 @@ function startPicking(card: string, block: string): void {
           换成最新的统计后，热词更准，可以挑的内容也可能更多。你改过的内容会保留。
           <div><el-button size="small" class="sync" @click="$emit('sync')">换成最新的统计</el-button></div>
         </el-alert>
-        <el-button v-if="!frozen && !member" class="helper" @click="tab = 'ai'">让 AI 先挑一遍、写好短评</el-button>
+        <el-button v-if="!frozen" class="helper" @click="tab = 'ai'">
+          {{ member ? `让 AI 编${member.display_name}的个人页` : "让 AI 先挑一遍、写好短评" }}
+        </el-button>
         <el-skeleton v-if="loading && member" animated :rows="6" />
         <PersonalChapterList
           v-else-if="member"
@@ -153,6 +166,19 @@ function startPicking(card: string, block: string): void {
         />
       </template>
 
+      <el-form v-else-if="tab === 'cover' && member" label-position="top" :disabled="frozen" @submit.prevent>
+        <p class="note">封面用{{ member.display_name }}的名字，报告的标题在“整个群”里改。</p>
+        <el-form-item label="写给 TA 的结语">
+          <el-input
+            :model-value="personal.words?.[member.member_key]?.epilogue ?? ''"
+            type="textarea"
+            maxlength="2000"
+            :autosize="{ minRows: 3, maxRows: 10 }"
+            :placeholder="`谢谢${member.display_name}这段时间在群里说过的每一句话。`"
+            @update:model-value="personal = withPersonalWords(personal, member.member_key, { epilogue: $event })"
+          />
+        </el-form-item>
+      </el-form>
       <el-form v-else-if="tab === 'cover'" label-position="top" :disabled="frozen">
         <el-form-item label="主标题"><el-input v-model="title" /></el-form-item>
         <el-form-item label="副标题"><el-input v-model="subtitle" /></el-form-item>
@@ -174,9 +200,22 @@ function startPicking(card: string, block: string): void {
           </li>
         </ul>
       </template>
-
+    </template>
+    <!-- Kept while other tabs are open: what the AI is writing goes into the draft when it is done. -->
+    <div v-show="tab === 'ai' && !picking">
+      <PersonalAiPanel
+        v-if="aiMember"
+        v-show="member"
+        v-model:personal="personal"
+        v-model:content="aiContent"
+        :plan="plan"
+        :member="aiMember"
+        :members="members"
+        :frozen="frozen"
+        :ensure-saved="ensureSaved"
+      />
       <StudioAiPanel
-        v-else
+        v-show="!member"
         v-model:modules="modules"
         v-model:epilogue="epilogue"
         v-model:content="aiContent"
@@ -184,7 +223,7 @@ function startPicking(card: string, block: string): void {
         :frozen="frozen"
         :ensure-saved="ensureSaved"
       />
-    </template>
+    </div>
   </aside>
 </template>
 

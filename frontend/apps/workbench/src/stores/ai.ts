@@ -55,6 +55,8 @@ export const useAiStore = defineStore("ai", () => {
       : [...jobs.value, job];
     // Finished parts show up on the page while the rest is still being written.
     if (doneCount(job) !== (before ? doneCount(before) : 0)) refreshAiWords();
+    // A run that broke off has finished parts worth using; retrying the rest reports again.
+    if (job.status === "FAILED" && doneCount(job)) watchers.get(job.job_id)?.(job);
     if (isOver(job)) {
       if (job.status === "SUCCEEDED") watchers.get(job.job_id)?.(job);
       watchers.delete(job.job_id);
@@ -78,7 +80,10 @@ export const useAiStore = defineStore("ai", () => {
     jobs.value = jobs.value.filter((j) => j.job_id !== jobId);
   };
 
-  /** Write something. Without permission it opens the dialog that asks for it. */
+  /**
+   * Write something. Without permission it opens the dialog that asks for it. `onDone` hears about
+   * a run that finished, and about the finished part of one that did not.
+   */
   async function generate(
     request: AiGenerateRequest,
     onDone?: (job: AiJobResponse) => void,
@@ -86,6 +91,7 @@ export const useAiStore = defineStore("ai", () => {
     const dataset = workbench.activeDatasetId;
     if (!dataset || starting.value) return;
     starting.value = true;
+    let job: AiJobResponse;
     try {
       await loadConfig();
       if (!isReady(request.kind)) {
@@ -93,14 +99,16 @@ export const useAiStore = defineStore("ai", () => {
         waiting = onDone;
         return;
       }
-      const job = await api.generateAi(dataset, request);
-      if (onDone) watchers.set(job.job_id, onDone);
-      track(job);
+      job = await api.generateAi(dataset, request);
     } catch (err) {
       ElMessage.error({ message: errorText(err), duration: 6_000, showClose: true });
+      return;
     } finally {
       starting.value = false;
     }
+    // Only now, because what follows a finished run may ask for the next one.
+    if (onDone) watchers.set(job.job_id, onDone);
+    track(job);
   }
   let waiting: ((job: AiJobResponse) => void) | undefined;
 

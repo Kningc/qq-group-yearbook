@@ -36,7 +36,7 @@ class StudioMemberOption:
     person_id: str
     display_name: str
     valid_message_count: int
-    behavior_code: str | None
+    mbti_code: str | None
 
 
 @dataclass(frozen=True)
