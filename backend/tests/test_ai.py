@@ -568,6 +568,20 @@ def test_answers_are_checked_against_what_was_sent(world: World) -> None:
     assert "回我从来没有说过这句话。" in note["text"]
 
 
+def test_quotes_leave_out_the_mark_of_a_reply(world: World) -> None:
+    w = world
+    w.enable()
+
+    def _reply(phase: str, body: dict[str, Any]) -> Any:
+        alias, _who, said = next(r for r in chat_lines(body) if r[2].startswith("[回复 "))
+        return {**default(phase, body), "quotes": [{"id": alias, "text": said}]}
+
+    w.llm.override = _reply
+    w.generate("pair", "|".join(sorted((ALICE, BOB))))
+    [quote] = next(iter(w.notes("pair").values()))["quotes"]
+    assert quote["text"] == "@鲍勃 你看看这个"
+
+
 def test_numbers_and_dates_from_the_chat_are_fine(world: World) -> None:
     w = world
     w.enable()

@@ -29,6 +29,7 @@ MAX_TITLE, MAX_QUIP, MAX_TEXT = 40, 90, 1_600
 
 _NUMBER_RE = re.compile(r"\d+(?:\.\d+)?")
 _ID_RE = re.compile(r"[（(\[【]?(?<![A-Za-z0-9])m\d{4}(?!\d)(?:[、,，\s]+m\d{4}(?!\d))*[）)\]】]?")
+_REPLY_RE = re.compile(r"^\[回复 [^\]]*\]\s*")
 _QUOTED_RE = re.compile(r"[「『“\"]([^「」『』“”\"]{1,400})[」』”\"]")
 _EDGE_PUNCT = "，。！？；：、…,.!?;:~～ \"'“”‘’「」『』"
 
@@ -208,7 +209,8 @@ class Reader:
         out: list[AiQuote] = []
         for q in rows:
             msg_id = self._src.evidence.get(q.id.strip().strip("[]"), "")
-            text = self._src.pseudo.inbound(q.text.strip())
+            # The mark of a reply was added by this program; nobody said it.
+            text = _REPLY_RE.sub("", self._src.pseudo.inbound(q.text.strip()))
             if not self._src.says(msg_id, text) or any(o.text == text for o in out):
                 continue
             if "[已脱敏" in text:
