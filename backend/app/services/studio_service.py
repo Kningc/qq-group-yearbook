@@ -5,7 +5,7 @@ from __future__ import annotations
 import time
 import uuid
 from collections.abc import Sequence
-from typing import Any
+from typing import Any, Unpack
 
 from app.domain.ai_models import AI_TASK_VERSION
 from app.domain.contracts import ShareSafeBundle
@@ -14,16 +14,18 @@ from app.domain.enums import ImportStatus, SnapshotStatus
 from app.domain.errors import AiContentError, DomainError, FrozenPlanError, NotFoundError
 from app.domain.ids import DatasetId, GroupId, PlanId, SnapshotId
 from app.domain.recap_models import (
+    PlanChanges,
     RecapAiContent,
-    RecapModuleConfig,
     RecapPlan,
     RecapPrivacyOptions,
     ThemeManifest,
 )
+from app.recap.choices import PlanChoices
 from app.recap.exporters.html import render_offline_html
 from app.recap.exporters.poster import render_poster_png
 from app.recap.exporters.zip_site import build_static_site_zip
 from app.recap.freezer import (
+    RECAP_ALGORITHM_VERSION,
     build_version_pins,
     compute_ai_artifact_version,
     freeze_plan_and_snapshot,
@@ -36,19 +38,19 @@ from app.recap.planner import (
     create_default_plan,
     merge_synced_modules,
 )
-from app.recap.redactor import ShareRedactorImpl
 from app.recap.theme_registry import DEFAULT_THEME_REGISTRY
 from app.recap.wording import refresh_default_copy
 from app.services.events_media_service import EventsMediaService
 from app.services.network_service import NetworkEvolutionService
+from app.services.studio_bundle_builder import StudioBundleBuilder
 from app.services.studio_snapshot_builder import (
-    StudioMemberOption,
     StudioPreviewResult,
     build_fresh_snapshot_payload,
     editing_snapshot,
     plan_matches_dataset_scope,
     plan_needs_new_pins,
     refresh_snapshot_pins,
+    snapshot_with_fresh_pins,
 )
 from app.services.workbench_service import WorkbenchService
 from app.storage.repos.assets import SqliteAssetRepository
@@ -80,15 +82,15 @@ class StudioService:
         events_media_service: EventsMediaService,
     ) -> None:
         self._group_repo = group_repo
-        self._member_repo = member_repo
         self._dataset_repo = dataset_repo
-        self._asset_repo = asset_repo
         self._pin_repo = pin_repo
         self._recap_repo = recap_repo
         self._workbench = workbench_service
         self._network = network_service
         self._events = events_media_service
-        self._redactor = ShareRedactorImpl()
+        self._bundles = StudioBundleBuilder(
+            member_repo=member_repo, asset_repo=asset_repo, recap_repo=recap_repo
+        )
 
     def list_themes(self) -> list[ThemeManifest]:
         return DEFAULT_THEME_REGISTRY.list_themes()
@@ -187,26 +189,10 @@ class StudioService:
         plan_id: PlanId,
         *,
         dataset_id: DatasetId | None = None,
-        title: str | None = None,
-        subtitle: str | None = None,
-        epilogue: str | None = None,
-        theme_id: str | None = None,
-        modules: Sequence[RecapModuleConfig] | None = None,
-        pinned_ids: Sequence[str] | None = None,
-        privacy_options: RecapPrivacyOptions | None = None,
+        **changes: Unpack[PlanChanges],
     ) -> RecapPlan:
         plan = self.get_plan(plan_id, dataset_id=dataset_id)
-        updated = apply_plan_updates(
-            plan,
-            now_ms=_now_ms(),
-            title=title,
-            subtitle=subtitle,
-            epilogue=epilogue,
-            theme_id=theme_id,
-            modules=modules,
-            pinned_ids=pinned_ids,
-            privacy_options=privacy_options,
-        )
+        updated = apply_plan_updates(plan, now_ms=_now_ms(), **changes)
         ai_ver = compute_ai_artifact_version(updated.modules, updated.ai_content)
         updated = updated.model_copy(
             update={
@@ -346,42 +332,40 @@ class StudioService:
         theme_id: str | None = None,
     ) -> StudioPreviewResult:
         """Build live-privacy-redacted SceneBundle for Studio preview or verification."""
-        plan, bundle, mk_to_pid = self._build_redacted_bundle(plan_id, theme_id=theme_id)
-        person_by_id = {str(p["personId"]): p for p in bundle.personal_bundles}
-        options: list[StudioMemberOption] = []
-        for mk, pid in mk_to_pid.items():
-            p = person_by_id.get(pid)
-            if p is None:
-                continue
-            options.append(
-                StudioMemberOption(
-                    member_key=mk,
-                    person_id=pid,
-                    display_name=str(p["displayName"]),
-                    valid_message_count=int(p["validMessageCount"]),
-                    behavior_code=str(p["behaviorCode"]) if p.get("behaviorCode") else None,
-                )
+        return self._bundles.preview(self.get_plan(plan_id), theme_id=theme_id)
+
+    def preview_plan_changes(
+        self, plan_id: PlanId, **changes: Unpack[PlanChanges]
+    ) -> StudioPreviewResult:
+        """Preview edits that are not saved yet. Nothing is stored."""
+        draft = apply_plan_updates(self.get_plan(plan_id), now_ms=_now_ms(), **changes)
+        snapshot = None
+        ds = self._dataset_repo.get_dataset(draft.dataset_id) if draft.dataset_id else None
+        if ds is not None and plan_needs_new_pins(draft, self._recap_repo):
+            snapshot = snapshot_with_fresh_pins(
+                plan=draft,
+                snapshot=self._bundles.snapshot_of(draft),
+                ds=ds,
+                dataset_repo=self._dataset_repo,
+                pin_repo=self._pin_repo,
             )
-        options.sort(key=lambda o: (-o.valid_message_count, o.person_id))
-        return StudioPreviewResult(plan=plan, bundle=bundle, member_options=options)
+        return self._bundles.preview(draft, snapshot=snapshot)
+
+    def get_plan_choices(self, plan_id: PlanId, *, member_key: str | None = None) -> PlanChoices:
+        """Parts of every chapter with the candidates the editor offers."""
+        plan = self.get_plan(plan_id)
+        return PlanChoices(
+            cards=tuple(self._bundles.choices(plan, member_key)),
+            outdated=(
+                plan.status != SnapshotStatus.FROZEN
+                and plan.dataset_id is not None
+                and plan.version_pins.algorithm_version != RECAP_ALGORITHM_VERSION
+            ),
+        )
 
     def get_plan_network(self, plan_id: PlanId, *, layer: str = "merged") -> dict[str, Any]:
         """Return frozen/snapshot interaction network redacted with live privacy overrides."""
-        plan = self.get_plan(plan_id)
-        if plan.snapshot_id is None:
-            raise NotFoundError(f"Plan {plan_id} has no persisted snapshot")
-        snap = self._recap_repo.get_snapshot(plan.snapshot_id)
-        if snap is None:
-            raise NotFoundError(f"Snapshot not found: {plan.snapshot_id}")
-        live_members = self._member_repo.list_members(plan.group_id)
-        overrides = self._member_repo.list_privacy_overrides(plan.group_id)
-        return self._redactor.redact_frozen_network(
-            plan=plan,
-            snapshot=snap,
-            live_members=live_members,
-            persisted_overrides=overrides,
-            layer=layer,
-        )
+        return self._bundles.network(self.get_plan(plan_id), layer=layer)
 
     def export_plan_html(
         self,
@@ -459,30 +443,7 @@ class StudioService:
         return plan.model_copy(update={"source_imports_removed": removed})
 
     def _build_redacted_bundle(
-        self,
-        plan_id: PlanId,
-        *,
-        theme_id: str | None = None,
+        self, plan_id: PlanId, *, theme_id: str | None = None
     ) -> tuple[RecapPlan, ShareSafeBundle, dict[str, str]]:
         plan = self.get_plan(plan_id)
-        if theme_id is not None:
-            DEFAULT_THEME_REGISTRY.get_theme(theme_id)
-        if plan.snapshot_id is None:
-            raise NotFoundError(f"Plan {plan_id} has no persisted snapshot")
-        snap = self._recap_repo.get_snapshot(plan.snapshot_id)
-        if snap is None:
-            raise NotFoundError(f"Snapshot not found: {plan.snapshot_id}")
-
-        live_members = self._member_repo.list_members(plan.group_id)
-        overrides = self._member_repo.list_privacy_overrides(plan.group_id)
-
-        bundle, mk_to_pid = self._redactor.build_studio_bundle(
-            plan=plan,
-            snapshot=snap,
-            live_members=live_members,
-            persisted_overrides=overrides,
-            asset_resolver=lambda md5: self._asset_repo.resolve_local_path(plan.group_id, md5),
-            theme_id_override=theme_id,
-            source_imports_removed=plan.source_imports_removed,
-        )
-        return plan, bundle, mk_to_pid
+        return plan, *self._bundles.build(plan, theme_id=theme_id)

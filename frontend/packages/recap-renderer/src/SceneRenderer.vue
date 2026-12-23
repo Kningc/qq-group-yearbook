@@ -153,6 +153,11 @@ const contents = computed(() => [
   ...(creative.value.length ? [{ id: "zone-creative", title: "AI 创作" }] : []),
 ]);
 
+const showContents = computed(() => {
+  const wanted = effectiveView.value === "personal" ? props.bundle.showPersonalContents : props.bundle.showContents;
+  return wanted !== false && contents.value.length > 2;
+});
+
 const badge = computed(() => props.bundle.periodBadge ?? "");
 const eyebrow = computed(() => {
   if (effectiveView.value === "personal") return `个人${badge.value || "回顾"}`;
@@ -254,7 +259,7 @@ function goTo(id: string): void {
         <li v-for="note in editorNotes" :key="note">{{ note }}</li>
       </ul>
 
-      <nav v-if="contents.length > 2" class="contents no-print" aria-label="目录">
+      <nav v-if="showContents" class="contents no-print" aria-label="目录">
         <button v-for="c in contents" :key="c.id" type="button" @click="goTo(c.id)">{{ c.title }}</button>
       </nav>
 

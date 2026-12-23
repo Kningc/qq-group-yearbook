@@ -237,6 +237,8 @@ describe("RecapStudioView", () => {
     setActivePinia(createPinia());
     vi.restoreAllMocks();
     vi.spyOn(api, "listAiArtifacts").mockResolvedValue([]);
+    vi.spyOn(api, "getPlanChoices").mockResolvedValue({ cards: [] });
+    vi.spyOn(api, "previewPlanChanges").mockResolvedValue(makePreview("editing"));
   });
 
   it("loads plan, shows auto-omitted module & privacy warning, switches theme/view, freezes, and opens export wizard", async () => {

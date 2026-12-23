@@ -77,6 +77,8 @@ def bundle_to_camel_payload(
         "aiReviewFlags": bundle.ai_review_flags,
         "aiSections": bundle.ai_sections,
         "posterSummary": bundle.poster_summary,
+        "showContents": bundle.show_contents,
+        "showPersonalContents": bundle.show_personal_contents,
         "initialView": initial_view,
     }
     if initial_person_id is not None:

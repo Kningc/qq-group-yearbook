@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { SceneRenderer } from "@qq-group-yearbook/recap-renderer";
 import { ElMessageBox } from "element-plus";
-import { computed, ref } from "vue";
+import { computed, nextTick, ref } from "vue";
 import type { InteractionScope } from "../../shared/api/client";
 import ErrorNotice from "../../shared/components/ErrorNotice.vue";
 import ModalDialog from "../../shared/components/ModalDialog.vue";
@@ -24,8 +24,8 @@ const editor = usePlanEditor();
 const {
   themes, plans, pins, selectedPlanId, activePlan, previewBundle, memberOptions,
   previewThemeId, previewViewMode, previewPersonId,
-  draftTitle, draftSubtitle, draftEpilogue, draftModules, draftPinnedIds, draftPrivacy,
-  loading, busy, statusNotice, localError, isFrozen, hasUnsavedChanges,
+  draftTitle, draftSubtitle, draftEpilogue, draftModules, draftPersonal, draftShowContents, draftPinnedIds, draftPrivacy,
+  loading, busy, refreshing, statusNotice, localError, isFrozen, hasUnsavedChanges,
 } = editor;
 
 const exporting = ref(false);
@@ -59,6 +59,19 @@ const basis = computed(() => {
     ["主题版本", pin.theme_plan_version],
   ];
 });
+
+const editedMember = computed(() =>
+  previewViewMode.value === "personal"
+    ? (memberOptions.value.find((m) => m.person_id === previewPersonId.value) ?? null)
+    : null,
+);
+
+/** Follow the editor in the preview, but only while the two are side by side. */
+async function showChapter(cardId: string): Promise<void> {
+  if (window.matchMedia("(max-width: 1180px)").matches) return;
+  await nextTick();
+  document.getElementById(`chapter-${cardId}`)?.scrollIntoView({ block: "start", behavior: "smooth" });
+}
 
 function startCreate(): void {
   newScope.value = store.filters.interactionScope;
@@ -160,17 +173,22 @@ async function onMore(command: string): Promise<void> {
           v-model:subtitle="draftSubtitle"
           v-model:epilogue="draftEpilogue"
           v-model:modules="draftModules"
+          v-model:personal="draftPersonal"
+          v-model:show-contents="draftShowContents"
           :plan="activePlan"
           :bundle="previewBundle"
           :pins="pins"
           :pinned-ids="draftPinnedIds"
           :frozen="isFrozen"
+          :member="editedMember"
           :ensure-saved="editor.ensureDraftSaved"
           @toggle-pin="editor.togglePinId"
           @changed="editor.selectPlan($event)"
+          @sync="editor.sync()"
+          @show="showChapter"
         />
         <section class="stack preview" aria-label="预览">
-          <div class="cluster">
+          <div class="cluster preview-bar">
             <el-segmented v-model="previewViewMode" :options="views" aria-label="预览谁的回顾" />
             <el-select
               v-if="previewViewMode === 'personal'"
@@ -188,7 +206,11 @@ async function onMore(command: string): Promise<void> {
               aria-label="主题"
               @update:model-value="editor.setTheme(String($event))"
             />
-            <span v-if="hasUnsavedChanges" class="note">保存后预览会更新文字和章节</span>
+            <span v-if="refreshing" class="note" role="status">正在更新预览…</span>
+            <template v-else-if="hasUnsavedChanges">
+              <span class="note">预览已经是改后的样子，还没保存</span>
+              <el-button size="small" type="primary" plain :disabled="busy" @click="editor.save()">保存改动</el-button>
+            </template>
           </div>
           <SceneRenderer
             v-loading="busy"
@@ -271,6 +293,17 @@ async function onMore(command: string): Promise<void> {
   grid-template-columns: 340px minmax(0, 1fr);
   gap: 32px;
   align-items: start;
+}
+/* Stays in reach while scrolling: switching members is part of choosing their content. */
+.preview-bar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  padding: 10px 0;
+  background: var(--page);
+}
+.preview-canvas :deep(.chapter) {
+  scroll-margin-top: 96px;
 }
 @media (max-width: 1180px) {
   .workspace {

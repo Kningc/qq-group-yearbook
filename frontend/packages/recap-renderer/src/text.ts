@@ -44,23 +44,27 @@ export interface ListStyle {
   unit: string;
   /** `words` flows short labels in a paragraph; `ranks` is a numbered list with bars. */
   as: "ranks" | "words";
+  /** Heading once the editor chose the entries of the block with this id. */
+  picked?: { block: string; heading: string };
 }
 
 const LISTS: Record<string, ListStyle> = {
   "group-overview": { heading: "说话最多的群友", unit: "条", as: "ranks" },
   "member-ranking": { heading: "说话最多的群友", unit: "条", as: "ranks" },
   "topics-words": { heading: "有多少条消息提到它", unit: "条", as: "words" },
-  "memes-repeats": { heading: "说得最多的短句", unit: "次", as: "ranks" },
-  "emotes-stickers": { heading: "发得最多的 emoji", unit: "次", as: "words" },
+  "memes-repeats": { heading: "说得最多的短句", unit: "次", as: "ranks", picked: { block: "phrases", heading: "大家常说的短句" } },
+  "emotes-stickers": { heading: "发得最多的 emoji", unit: "次", as: "words", picked: { block: "emojis", heading: "常发的 emoji" } },
   "emote-summary": { heading: "发得最多的 emoji", unit: "次", as: "words" },
   "social-network": { heading: "互动最多的两个人", unit: "次", as: "ranks" },
   "social-summary": { heading: "互动最多的两个人", unit: "次", as: "ranks" },
   "group-records": { heading: "最会打破沉默的人（安静 6 小时后先开口）", unit: "次", as: "ranks" },
   "personal-vocab": { heading: "说过多少次", unit: "次", as: "words" },
-  "personal-emotes": { heading: "发得最多的 emoji", unit: "次", as: "words" },
+  "personal-emotes": { heading: "发得最多的 emoji", unit: "次", as: "words", picked: { block: "emojis", heading: "常发的 emoji" } },
   "personal-partners": { heading: "互动最多的群友", unit: "次", as: "ranks" },
 };
 
-export function listStyle(cardId: string): ListStyle {
-  return LISTS[cardId] ?? { heading: "", unit: "", as: "ranks" };
+export function listStyle(cardId: string, pickedBlocks: string[] = []): ListStyle {
+  const style = LISTS[cardId] ?? { heading: "", unit: "", as: "ranks" };
+  const chosen = style.picked && pickedBlocks.includes(style.picked.block);
+  return chosen ? { ...style, heading: style.picked!.heading } : style;
 }

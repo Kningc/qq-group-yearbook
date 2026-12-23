@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from datetime import date
 from typing import Any
 
@@ -21,6 +21,12 @@ MODULE_COPY: dict[str, tuple[str, str]] = {
     "group-records": ("群纪录", "这段时间里的各种之最"),
     "annual-comparison": ("这一年的起伏", "每个月发了多少消息"),
     "epilogue": ("写在最后", ""),
+}
+
+#: Default subtitles that stop being true once the user chooses the content.
+PICKED_SUBTITLES: dict[str, str] = {
+    "topics-words": "群里常说的词",
+    "emotes-stickers": "群里常用的表情包和 emoji",
 }
 
 #: Label and `emote.overview` field of each kind of sticker or emoji.
@@ -81,6 +87,12 @@ def number_text(value: Any) -> str:
     """One decimal for small averages, none once the decimal stops meaning anything."""
     num = float(value or 0)
     return f"{num:,.0f}" if num >= 100 or num == int(num) else f"{num:,.1f}"
+
+
+def quoted_terms(terms: Iterable[str]) -> str:
+    """`「甲」「乙」和「丙」`."""
+    quoted = [f"「{t}」" for t in terms]
+    return "和".join(["".join(quoted[:-1]), quoted[-1]]) if len(quoted) > 1 else "".join(quoted)
 
 
 def period_text(first: Any, last: Any, span_days: int, active_days: int) -> str:

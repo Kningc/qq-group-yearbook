@@ -48,6 +48,8 @@ def test_migrations_are_idempotent_and_tracked(tmp_path: Path) -> None:
         "0013_m4_history_and_export_time",
         "0014_m4_pin_scope_evidence",
         "0015_m5_ai_and_vlm",
+        "0016_recap_personal_config",
+        "0017_recap_show_contents",
     ]
     assert first == expected
     assert second == []

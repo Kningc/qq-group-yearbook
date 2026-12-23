@@ -497,7 +497,7 @@ def test_upgrade_0007_invalidates_stale_habit_and_same_second_preserves_order(
     assert first_after["group.overview"].cache_hit is True
     assert first_after["social.network"].cache_hit is True
     assert first_after["word.habit"].cache_hit is False
-    assert first_after["word.habit"].spec.algorithm_version == "2.4.0"
+    assert first_after["word.habit"].spec.algorithm_version == "2.5.0"
 
     # Second read hits cache and matches fresh (use_cache=False) exactly
     second_after, _ = c.workbench_service.evaluate_metrics(ds_id, metric_ids=["word.habit"])

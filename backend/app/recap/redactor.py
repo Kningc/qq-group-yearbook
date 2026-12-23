@@ -12,21 +12,29 @@ from app.domain.metrics import MetricResult
 from app.domain.privacy import PrivacyPolicy
 from app.domain.recap_models import RecapPlan, StoredSnapshotRecord
 from app.recap.ai_sections import attach_personal_ai, poster_ai_lines, redact_ai_sections
+from app.recap.blocks import group_blocks, is_blank, personal_blocks
+from app.recap.choices import removed_content_flags
 from app.recap.group_cards import build_group_card
 from app.recap.media_embedder import embed_controlled_stickers
 from app.recap.personal_builder import build_personal_bundles
 from app.recap.planner import classify_period_adaptation
+from app.recap.pools import (
+    group_stickers,
+    personal_page_members,
+    personal_stickers,
+    pictures_on_show,
+)
+from app.recap.poster_summary import build_poster_summary
 from app.recap.privacy_guard import (
     LivePrivacyContext,
     build_live_privacy_context,
-    contains_sensitive_share_term,
     resolve_member_placeholders,
     resolve_safe_share_name,
     sanitize_share_text,
     scan_manual_copy_privacy,
 )
 from app.recap.quick_preview import build_quick_preview_bundle as _build_quick_preview
-from app.recap.wording import period_text
+from app.recap.wording import MODULE_COPY, PICKED_SUBTITLES, period_text
 
 
 class ShareRedactorImpl:
@@ -82,9 +90,21 @@ class ShareRedactorImpl:
         adaptation = classify_period_adaptation(span_days, complete_months)
         period_label = period_text(first_date, last_date, span_days, active_days)
 
-        candidate_md5s = self._collect_top_sticker_md5s(payload)
+        page_members = personal_page_members(
+            payload, privacy_ctx, enabled=priv_opts.enable_personal_views
+        )
         embedded_assets, embedded_bytes = embed_controlled_stickers(
-            candidate_md5s,
+            pictures_on_show(
+                group_blocks(plan.modules, "emotes-stickers").chosen(
+                    "stickers", group_stickers(payload)
+                ),
+                [
+                    personal_blocks(plan.personal, "personal-emotes", mk).chosen(
+                        "stickers", personal_stickers(payload, mk)
+                    )
+                    for mk in page_members
+                ],
+            ),
             asset_resolver=asset_resolver,
             enabled=priv_opts.embed_stickers,
             max_px=priv_opts.sticker_max_px,
@@ -134,11 +154,15 @@ class ShareRedactorImpl:
         for mod in plan.modules:
             if not mod.enabled or mod.auto_omitted:
                 continue
+            blocks = group_blocks(plan.modules, mod.id)
+            subtitle = mod.subtitle
+            if blocks.picked_ids() and subtitle == MODULE_COPY.get(mod.id, ("", ""))[1]:
+                subtitle = PICKED_SUBTITLES.get(mod.id, subtitle)
             r_title, ft = resolve_member_placeholders(
                 mod.title, privacy_ctx, field_label=f"模块标题({mod.id})"
             )
             r_sub, fs = resolve_member_placeholders(
-                mod.subtitle, privacy_ctx, field_label=f"模块副标题({mod.id})"
+                subtitle, privacy_ctx, field_label=f"模块副标题({mod.id})"
             )
             r_note, fn = resolve_member_placeholders(
                 mod.note, privacy_ctx, field_label=f"模块注释({mod.id})"
@@ -157,6 +181,7 @@ class ShareRedactorImpl:
 
             card = build_group_card(
                 mod=mod,
+                blocks=blocks,
                 title=sanitize_share_text(r_title, privacy_ctx),
                 subtitle=sanitize_share_text(r_sub, privacy_ctx),
                 note=sanitize_share_text(r_note, privacy_ctx),
@@ -180,6 +205,7 @@ class ShareRedactorImpl:
         )
         for card in cards:
             card["aiSections"] = [s for s in ai_all if s["slot"] == card["id"]]
+        cards = [card for card in cards if not is_blank(card)]
 
         manual_warnings = scan_manual_copy_privacy(manual_copy_fields, privacy_ctx)
 
@@ -188,11 +214,15 @@ class ShareRedactorImpl:
             privacy_ctx=privacy_ctx,
             period_label=period_label,
             period_badge=adaptation.period_badge,
-            enable_personal_views=priv_opts.enable_personal_views,
+            page_members=page_members,
+            config=plan.personal,
             embedded_assets=embedded_assets,
         )
 
         attach_personal_ai(plan.ai_content, ai_all, personal_bundles, mk_to_pid)
+        ai_review_flags.extend(
+            removed_content_flags(plan, payload, privacy_ctx, ai_all, personal_bundles, mk_to_pid)
+        )
 
         privacy_warnings: list[str] = []
         if privacy_ctx.hidden_keys:
@@ -212,6 +242,7 @@ class ShareRedactorImpl:
 
         poster_summary = build_poster_summary(
             payload=payload,
+            modules=plan.modules,
             privacy_ctx=privacy_ctx,
             embedded_assets=embedded_assets,
             selected_pins=selected_pins,
@@ -244,6 +275,8 @@ class ShareRedactorImpl:
             ai_review_flags=list(dict.fromkeys(ai_review_flags)),
             ai_sections=[s for s in ai_all if s["slot"] == "narrative"],
             poster_summary=poster_summary,
+            show_contents=plan.show_contents,
+            show_personal_contents=plan.personal.show_contents,
         )
         return bundle, mk_to_pid
 
@@ -301,18 +334,6 @@ class ShareRedactorImpl:
             "view_edges": visible_edges,
             "members": members_map,
         }
-
-    def _collect_top_sticker_md5s(self, payload: Mapping[str, Any]) -> list[str]:
-        md5s: list[str] = []
-        em = ((payload.get("metrics") or {}).get("emote.overview") or {}).get("data") or {}
-        for st in (em.get("pack") or {}).get("top_stickers") or []:
-            if st.get("md5"):
-                md5s.append(str(st["md5"]).lower())
-        for raw in (payload.get("personal_raw") or {}).values():
-            for st in (raw.get("top_stickers") or [])[:4]:
-                if st.get("md5"):
-                    md5s.append(str(st["md5"]).lower())
-        return list(dict.fromkeys(md5s))[:24]
 
     def _redact_selected_pins(
         self,
@@ -387,68 +408,3 @@ class ShareRedactorImpl:
             frozen=snapshot.status.value == "frozen",
             cards=list(plan.get("cards", [])),
         )
-
-
-def build_poster_summary(
-    *,
-    payload: Mapping[str, Any],
-    privacy_ctx: LivePrivacyContext,
-    embedded_assets: Mapping[str, str],
-    selected_pins: list[dict[str, Any]],
-    period_badge: str,
-) -> dict[str, Any]:
-    """Assemble compact privacy-safe poster summary data reused by group posters & previews."""
-    metrics = payload.get("metrics") or {}
-    ov = (metrics.get("group.overview") or {}).get("data") or {}
-    funnel = ov.get("funnel") or {}
-    rh = (metrics.get("time.rhythm") or {}).get("data") or {}
-    wd = (metrics.get("word.overview") or {}).get("data") or {}
-    em = (metrics.get("emote.overview") or {}).get("data") or {}
-    sc = (metrics.get("social.interactions") or {}).get("data") or {}
-    pr = (metrics.get("person.profiles") or {}).get("data") or {}
-
-    def _vis(mk: str) -> bool:
-        return bool(mk) and mk not in privacy_ctx.hidden_keys
-
-    def _name(mk: str) -> str:
-        return resolve_safe_share_name(privacy_ctx, mk)
-
-    top_speakers = [
-        {"name": _name(str(p["member_key"])), "count": int(p["valid_message_count"])}
-        for p in (pr.get("profiles") or [])
-        if _vis(str(p.get("member_key", "")))
-    ][:5]
-    top_pairs = [
-        {
-            "label": f"{_name(str(p['member_a']))} × {_name(str(p['member_b']))}",
-            "count": int(p["total"]),
-        }
-        for p in (sc.get("top_mutual_pairs") or [])
-        if _vis(str(p.get("member_a", ""))) and _vis(str(p.get("member_b", "")))
-    ][:4]
-    top_words = [
-        str(w["term"])
-        for w in (wd.get("cloud") or [])
-        if not contains_sensitive_share_term(str(w.get("term", "")), privacy_ctx)
-    ][:8]
-    top_stickers = [
-        {
-            "md5": str(st["md5"]).lower(),
-            "count": int(st["count"]),
-            "dataUri": embedded_assets.get(str(st["md5"]).lower()),
-        }
-        for st in ((em.get("pack") or {}).get("top_stickers") or [])[:6]
-    ]
-    return {
-        "periodBadge": period_badge,
-        "validMessages": int(funnel.get("valid_message_count", 0)),
-        "speakerCount": int(ov.get("speaker_count", 0)),
-        "activeDays": int(ov.get("active_days", 0)),
-        "spanCalendarDays": int(ov.get("span_calendar_days", 0)),
-        "peakHour": int(rh.get("peak_hour", 0)),
-        "topSpeakers": top_speakers,
-        "topPairs": top_pairs,
-        "topWords": top_words,
-        "topStickers": top_stickers,
-        "highlightTitles": [p["title"] for p in selected_pins[:3]],
-    }

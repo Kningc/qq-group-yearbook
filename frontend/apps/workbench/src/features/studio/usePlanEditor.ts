@@ -1,12 +1,14 @@
 import type { SceneBundle } from "@qq-group-yearbook/recap-renderer";
 import { ElMessage } from "element-plus";
-import { computed, ref, watch } from "vue";
+import { computed, onScopeDispose, ref, watch } from "vue";
 import {
   api,
   type InteractionScope,
   type PinHighlightDto,
   type RecapModuleDto,
+  type RecapPersonalConfigDto,
   type RecapPlanDto,
+  type RecapPlanUpdateRequest,
   type RecapPrivacyOptionsDto,
   type StudioMemberOptionDto,
   type ThemeManifestDto,
@@ -24,6 +26,12 @@ export type DraftSaveResult =
 
 const REBUILT_NOTICE =
   "数据集的导入或时间范围在草稿创建后改过。为了让收藏的片段和统计来自同一范围，草稿已按当前数据集重新统计。";
+
+/** Long enough to finish a word, short enough to feel immediate. */
+const PREVIEW_DELAY_MS = 350;
+
+const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
+const personalOf = (plan: RecapPlanDto): RecapPersonalConfigDto => plan.personal ?? { cards: {}, picks: {} };
 
 /** Plans of the current group, the draft being edited, and its preview. */
 export function usePlanEditor() {
@@ -46,6 +54,8 @@ export function usePlanEditor() {
   const draftSubtitle = ref("");
   const draftEpilogue = ref("");
   const draftModules = ref<RecapModuleDto[]>([]);
+  const draftPersonal = ref<RecapPersonalConfigDto>({ cards: {}, picks: {} });
+  const draftShowContents = ref(true);
   const draftPinnedIds = ref<string[]>([]);
   const draftPrivacy = ref<RecapPrivacyOptionsDto>({
     anonymous_mode: false,
@@ -58,11 +68,16 @@ export function usePlanEditor() {
   });
   const loading = ref(false);
   const busy = ref(false);
+  /** The preview is catching up with unsaved edits. */
+  const refreshing = ref(false);
   const statusNotice = ref<string | null>(null);
   const localError = ref<string | null>(null);
 
   let loadSeq = 0;
   let previewSeq = 0;
+  /** The edits the preview shows, as JSON. */
+  let previewed = "";
+  let previewTimer: ReturnType<typeof setTimeout> | undefined;
 
   const isFrozen = computed(() => activePlan.value?.status === "frozen");
 
@@ -76,17 +91,71 @@ export function usePlanEditor() {
     if (JSON.stringify(draftPinnedIds.value) !== JSON.stringify(plan.pinned_ids)) return true;
     if (JSON.stringify(draftPrivacy.value) !== JSON.stringify(plan.privacy_options)) return true;
     if (JSON.stringify(draftModules.value) !== JSON.stringify(plan.modules)) return true;
+    if (draftShowContents.value !== (plan.show_contents ?? true)) return true;
+    if (JSON.stringify(draftPersonal.value) !== JSON.stringify(personalOf(plan))) return true;
     return false;
   });
+
+  /** Everything a save sends. Copied, so later edits cannot change what is being compared. */
+  function draftChanges(): RecapPlanUpdateRequest {
+    return JSON.parse(
+      JSON.stringify({
+        title: draftTitle.value,
+        subtitle: draftSubtitle.value,
+        epilogue: draftEpilogue.value,
+        modules: draftModules.value,
+        personal: draftPersonal.value,
+        show_contents: draftShowContents.value,
+        pinned_ids: draftPinnedIds.value,
+        privacy_options: draftPrivacy.value,
+      }),
+    ) as RecapPlanUpdateRequest;
+  }
 
   function hydrateDraft(plan: RecapPlanDto): void {
     draftTitle.value = plan.title;
     draftSubtitle.value = plan.subtitle;
     draftEpilogue.value = plan.epilogue;
-    draftModules.value = plan.modules.map((m) => ({ ...m }));
+    draftModules.value = copy(plan.modules);
+    draftPersonal.value = copy(personalOf(plan));
+    draftShowContents.value = plan.show_contents ?? true;
     draftPinnedIds.value = [...plan.pinned_ids];
     draftPrivacy.value = { ...plan.privacy_options };
     previewThemeId.value = plan.theme_id;
+    previewed = JSON.stringify(draftChanges());
+  }
+
+  function showMembers(opts: StudioMemberOptionDto[]): void {
+    memberOptions.value = opts;
+    if (!opts.length) {
+      previewPersonId.value = null;
+      previewViewMode.value = "group";
+    } else if (!opts.some((m) => m.person_id === previewPersonId.value)) {
+      previewPersonId.value = opts[0].person_id;
+    }
+  }
+
+  /** Show unsaved edits in the preview. The theme needs no request: the page restyles itself. */
+  async function refreshPreview(): Promise<void> {
+    const plan = activePlan.value;
+    if (!plan || plan.status === "frozen" || busy.value) return;
+    const changes = draftChanges();
+    const key = JSON.stringify(changes);
+    if (key === previewed) return;
+    const current = ++previewSeq;
+    refreshing.value = true;
+    try {
+      const res = await api.previewPlanChanges(plan.plan_id, changes);
+      if (current !== previewSeq) return;
+      previewed = key;
+      previewBundle.value = res.bundle as unknown as SceneBundle;
+      showMembers(res.member_options ?? []);
+      localError.value = null;
+    } catch (err) {
+      if (current === previewSeq) localError.value = errorText(err);
+    } finally {
+      if (current === previewSeq) refreshing.value = false;
+    }
   }
 
   async function loadStudioList(): Promise<void> {
@@ -136,27 +205,16 @@ export function usePlanEditor() {
     const current = ++previewSeq;
     selectedPlanId.value = planId;
     busy.value = true;
+    refreshing.value = false;
     localError.value = null;
     try {
       const res = await api.getPlanPreview(planId, overrideTheme ?? null);
       if (current !== previewSeq) return;
       activePlan.value = res.plan;
       previewBundle.value = res.bundle as unknown as SceneBundle;
-      const opts = res.member_options ?? [];
-      memberOptions.value = opts;
       hydrateDraft(res.plan);
       if (overrideTheme) previewThemeId.value = overrideTheme;
-      if (opts.length > 0) {
-        if (
-          !previewPersonId.value ||
-          !opts.some((m) => m.person_id === previewPersonId.value)
-        ) {
-          previewPersonId.value = opts[0].person_id;
-        }
-      } else {
-        previewPersonId.value = null;
-        previewViewMode.value = "group";
-      }
+      showMembers(res.member_options ?? []);
     } catch (err) {
       if (current === previewSeq) localError.value = errorText(err);
     } finally {
@@ -205,13 +263,8 @@ export function usePlanEditor() {
     if (!quiet) statusNotice.value = null;
     try {
       const updated = await api.updatePlan(plan.dataset_id, plan.plan_id, {
-        title: draftTitle.value,
-        subtitle: draftSubtitle.value,
-        epilogue: draftEpilogue.value,
+        ...draftChanges(),
         theme_id: previewThemeId.value,
-        modules: draftModules.value,
-        pinned_ids: draftPinnedIds.value,
-        privacy_options: draftPrivacy.value,
       });
       plans.value = plans.value.map((p) => (p.plan_id === updated.plan_id ? updated : p));
       const rebuilt = wasRebuilt(plan, updated);
@@ -236,6 +289,7 @@ export function usePlanEditor() {
   }
 
   async function sync(): Promise<void> {
+    if ((await ensureDraftSaved()) === "failed") return;
     const plan = activePlan.value;
     if (!plan || plan.status === "frozen" || !plan.dataset_id) return;
     busy.value = true;
@@ -319,6 +373,16 @@ export function usePlanEditor() {
   }
 
   watch(
+    [draftTitle, draftSubtitle, draftEpilogue, draftModules, draftPersonal, draftShowContents, draftPinnedIds, draftPrivacy, busy],
+    () => {
+      clearTimeout(previewTimer);
+      previewTimer = setTimeout(() => void refreshPreview(), PREVIEW_DELAY_MS);
+    },
+    { deep: true },
+  );
+  onScopeDispose(() => clearTimeout(previewTimer));
+
+  watch(
     () => [store.activeGroupId, store.activeDatasetId],
     () => {
       void loadStudioList();
@@ -341,10 +405,13 @@ export function usePlanEditor() {
     draftSubtitle,
     draftEpilogue,
     draftModules,
+    draftPersonal,
+    draftShowContents,
     draftPinnedIds,
     draftPrivacy,
     loading,
     busy,
+    refreshing,
     statusNotice,
     localError,
     isFrozen,

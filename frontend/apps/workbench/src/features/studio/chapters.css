@@ -1,0 +1,61 @@
+/* Rows of the chapter lists for the group report and for the personal pages. */
+.chapters {
+  gap: 8px;
+}
+.chapter {
+  border-bottom: 1px solid var(--line);
+  background: var(--page);
+}
+.chapter__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+}
+.chapter__title {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+button.chapter__title:enabled:hover {
+  color: var(--accent);
+}
+.chapter__title:disabled {
+  cursor: default;
+}
+.chapter__title .note {
+  display: block;
+  font-weight: 400;
+}
+.chapter--off .chapter__title {
+  color: var(--ink-3);
+}
+.chapter__body {
+  padding-bottom: 6px;
+}
+.chapter__body .el-collapse {
+  --el-collapse-header-height: 38px;
+  --el-collapse-header-font-size: 14px;
+  border: 0;
+}
+.chapter__body :deep(.el-collapse-item__header),
+.chapter__body :deep(.el-collapse-item__wrap) {
+  border-bottom: 0;
+  background: none;
+  color: var(--ink-2);
+  font-weight: 400;
+}
+.chapter__body :deep(.el-collapse-item__content) {
+  padding-bottom: 0;
+}

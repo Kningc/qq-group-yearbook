@@ -562,7 +562,11 @@ def test_upgrade_from_0014_keeps_existing_reports(
             """ '{"dataset_scope_hash":"h","ai_artifact_version":"ai-old"}', 1, 1)"""
         )
     monkeypatch.setattr(runner, "_discover_migrations", discover)
-    assert runner.run_migrations(db) == ["0015_m5_ai_and_vlm"]
+    assert runner.run_migrations(db) == [
+        "0015_m5_ai_and_vlm",
+        "0016_recap_personal_config",
+        "0017_recap_show_contents",
+    ]
     plan = SqliteRecapRepository(db).list_plans_for_group(G)[0]
     assert plan.ai_content.sections == () and plan.version_pins.ai_artifact_version == "ai-old"
     assert plan.version_pins.algorithm_version == "3.0.0"

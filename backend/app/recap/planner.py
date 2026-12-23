@@ -5,12 +5,13 @@ from __future__ import annotations
 import uuid
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Unpack
 
 from app.domain.enums import AvailabilityStatus, SnapshotStatus
 from app.domain.errors import DomainError, FrozenPlanError
 from app.domain.ids import DatasetId, GroupId, PlanId, SnapshotId
 from app.domain.recap_models import (
+    PlanChanges,
     RecapModuleConfig,
     RecapPlan,
     RecapPrivacyOptions,
@@ -237,18 +238,16 @@ def create_default_plan(
 
 
 def apply_plan_updates(
-    plan: RecapPlan,
-    *,
-    now_ms: int,
-    title: str | None = None,
-    subtitle: str | None = None,
-    epilogue: str | None = None,
-    theme_id: str | None = None,
-    modules: Sequence[RecapModuleConfig] | None = None,
-    pinned_ids: Sequence[str] | None = None,
-    privacy_options: RecapPrivacyOptions | None = None,
+    plan: RecapPlan, *, now_ms: int, **changes: Unpack[PlanChanges]
 ) -> RecapPlan:
     """Apply user edits to an `editing` plan; reject structural edits on `frozen` plans."""
+    title = changes.get("title")
+    subtitle = changes.get("subtitle")
+    epilogue = changes.get("epilogue")
+    theme_id = changes.get("theme_id")
+    modules = changes.get("modules")
+    pinned_ids = changes.get("pinned_ids")
+    show_contents = changes.get("show_contents")
     if plan.status == SnapshotStatus.FROZEN:
         raise FrozenPlanError(
             "已冻结报告不可修改统计结构或编排，请直接重导（将实时应用最新隐私规则）或新建编辑中报告"
@@ -329,9 +328,9 @@ def apply_plan_updates(
             "theme_id": next_theme,
             "modules": next_modules,
             "pinned_ids": next_pinned_ids,
-            "privacy_options": (
-                privacy_options if privacy_options is not None else plan.privacy_options
-            ),
+            "personal": changes.get("personal") or plan.personal,
+            "show_contents": plan.show_contents if show_contents is None else show_contents,
+            "privacy_options": changes.get("privacy_options") or plan.privacy_options,
             "version_pins": next_pins,
             "plan_version": next_version,
             "updated_at_ms": now_ms,

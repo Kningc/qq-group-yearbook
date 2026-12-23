@@ -1544,6 +1544,85 @@
         "title": "AvailabilityStatus",
         "type": "string"
       },
+      "BlockCandidateDto": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "extra": {
+            "default": "",
+            "title": "Extra",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "md5": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Md5"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "count"
+        ],
+        "title": "BlockCandidateDto",
+        "type": "object"
+      },
+      "BlockChoicesDto": {
+        "properties": {
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/BlockCandidateDto"
+            },
+            "title": "Candidates",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "switch",
+              "pick",
+              "top"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "shown": {
+            "title": "Shown",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "kind",
+          "shown"
+        ],
+        "title": "BlockChoicesDto",
+        "type": "object"
+      },
       "BotConfirmItemDto": {
         "properties": {
           "is_bot_confirmed": {
@@ -1737,6 +1816,32 @@
           "delta"
         ],
         "title": "BucketDeltaDto",
+        "type": "object"
+      },
+      "CardChoicesDto": {
+        "properties": {
+          "blocks": {
+            "items": {
+              "$ref": "#/components/schemas/BlockChoicesDto"
+            },
+            "title": "Blocks",
+            "type": "array"
+          },
+          "card_id": {
+            "title": "Card Id",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "card_id",
+          "title",
+          "blocks"
+        ],
+        "title": "CardChoicesDto",
         "type": "object"
       },
       "ChangeExplanationDto": {
@@ -6486,6 +6591,27 @@
         "title": "PlanAiSkippedDto",
         "type": "object"
       },
+      "PlanChoicesResponse": {
+        "properties": {
+          "cards": {
+            "items": {
+              "$ref": "#/components/schemas/CardChoicesDto"
+            },
+            "title": "Cards",
+            "type": "array"
+          },
+          "outdated": {
+            "default": false,
+            "title": "Outdated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "cards"
+        ],
+        "title": "PlanChoicesResponse",
+        "type": "object"
+      },
       "PlanExportHtmlRequest": {
         "properties": {
           "theme_id": {
@@ -6855,6 +6981,45 @@
         "title": "PreviewSceneBundleDto",
         "type": "object"
       },
+      "RecapBlockConfigDto": {
+        "properties": {
+          "enabled": {
+            "default": true,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "limit": {
+            "anyOf": [
+              {
+                "maximum": 50.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit"
+          },
+          "picks": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 100,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Picks"
+          }
+        },
+        "title": "RecapBlockConfigDto",
+        "type": "object"
+      },
       "RecapModuleDto": {
         "properties": {
           "ai_copy": {
@@ -6870,6 +7035,13 @@
           "availability": {
             "$ref": "#/components/schemas/AvailabilityStatus",
             "default": "OK"
+          },
+          "blocks": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/RecapBlockConfigDto"
+            },
+            "title": "Blocks",
+            "type": "object"
           },
           "enabled": {
             "default": true,
@@ -6911,6 +7083,55 @@
           "title"
         ],
         "title": "RecapModuleDto",
+        "type": "object"
+      },
+      "RecapPersonalCardDto": {
+        "properties": {
+          "blocks": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/RecapBlockConfigDto"
+            },
+            "title": "Blocks",
+            "type": "object"
+          },
+          "enabled": {
+            "default": true,
+            "title": "Enabled",
+            "type": "boolean"
+          }
+        },
+        "title": "RecapPersonalCardDto",
+        "type": "object"
+      },
+      "RecapPersonalConfigDto": {
+        "properties": {
+          "cards": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/RecapPersonalCardDto"
+            },
+            "title": "Cards",
+            "type": "object"
+          },
+          "picks": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "type": "object"
+            },
+            "title": "Picks",
+            "type": "object"
+          },
+          "show_contents": {
+            "default": true,
+            "title": "Show Contents",
+            "type": "boolean"
+          }
+        },
+        "title": "RecapPersonalConfigDto",
         "type": "object"
       },
       "RecapPlanCreateRequest": {
@@ -7042,6 +7263,9 @@
             "title": "Period Mode",
             "type": "string"
           },
+          "personal": {
+            "$ref": "#/components/schemas/RecapPersonalConfigDto"
+          },
           "pinned_ids": {
             "items": {
               "type": "string"
@@ -7059,6 +7283,11 @@
           },
           "privacy_options": {
             "$ref": "#/components/schemas/RecapPrivacyOptionsDto"
+          },
+          "show_contents": {
+            "default": true,
+            "title": "Show Contents",
+            "type": "boolean"
           },
           "snapshot_id": {
             "anyOf": [
@@ -7146,6 +7375,16 @@
             ],
             "title": "Modules"
           },
+          "personal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecapPersonalConfigDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "pinned_ids": {
             "anyOf": [
               {
@@ -7169,6 +7408,17 @@
                 "type": "null"
               }
             ]
+          },
+          "show_contents": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Show Contents"
           },
           "subtitle": {
             "anyOf": [
@@ -7658,6 +7908,16 @@
           "schemaVersion": {
             "title": "Schemaversion",
             "type": "string"
+          },
+          "showContents": {
+            "default": true,
+            "title": "Showcontents",
+            "type": "boolean"
+          },
+          "showPersonalContents": {
+            "default": true,
+            "title": "Showpersonalcontents",
+            "type": "boolean"
           },
           "sourceImportsRemoved": {
             "title": "Sourceimportsremoved",
@@ -13374,6 +13634,65 @@
         ]
       }
     },
+    "/api/plans/{plan_id}/choices": {
+      "get": {
+        "description": "Parts of every chapter with their candidates, for the group or for one member's page.",
+        "operationId": "get_plan_choices_api_plans__plan_id__choices_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_id",
+            "required": true,
+            "schema": {
+              "title": "Plan Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "member_key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Member Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanChoicesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Plan Choices",
+        "tags": [
+          "studio"
+        ]
+      }
+    },
     "/api/plans/{plan_id}/export/html": {
       "post": {
         "operationId": "export_plan_html_api_plans__plan_id__export_html_post",
@@ -13652,6 +13971,57 @@
           }
         },
         "summary": "Get Plan Preview",
+        "tags": [
+          "studio"
+        ]
+      },
+      "post": {
+        "description": "Preview edits before they are saved; nothing is stored.",
+        "operationId": "preview_plan_changes_api_plans__plan_id__preview_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_id",
+            "required": true,
+            "schema": {
+              "title": "Plan Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecapPlanUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioPreviewResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview Plan Changes",
         "tags": [
           "studio"
         ]

@@ -180,6 +180,8 @@ export interface SceneCard {
   trajectory?: PersonalTrajectoryData | null;
   behaviorCard?: BehaviorCardData | null;
   disclaimer?: string | null;
+  /** Parts whose content the editor chose, so they are no longer "the most" of anything. */
+  picked?: string[];
 }
 
 export interface PersonalSceneBundle {
@@ -217,6 +219,7 @@ export interface PosterSummaryData {
   topPairs?: { label: string; count: number }[];
   topWords?: string[];
   topStickers?: StickerWallItem[];
+  stickersPicked?: boolean;
   highlightTitles?: string[];
   aiLines?: string[];
 }
@@ -246,6 +249,9 @@ export interface SceneBundle {
   aiReviewFlags?: string[];
   aiSections?: AiSceneSection[];
   posterSummary?: PosterSummaryData;
+  /** Table of contents of the group report and of the personal pages; shown unless false. */
+  showContents?: boolean;
+  showPersonalContents?: boolean;
   initialView?: "group" | "personal";
   initialPersonId?: string | null;
 }

@@ -13,7 +13,7 @@ import WordFlow from "./WordFlow.vue";
 
 const props = defineProps<{ card: SceneCard }>();
 
-const list = computed(() => listStyle(props.card.id));
+const list = computed(() => listStyle(props.card.id, props.card.picked));
 const isClosing = computed(() => props.card.kind === "epilogue");
 const guessed = computed(() => props.card.evidenceTier === "algorithmic_inference");
 const segmentYears = computed(() => {
@@ -38,7 +38,7 @@ const segmentYears = computed(() => {
     </header>
 
     <div class="body">
-      <p class="lead">{{ card.summaryText }}</p>
+      <p v-if="card.summaryText" class="lead">{{ card.summaryText }}</p>
 
       <blockquote v-if="card.aiCopy" class="aside">
         <small>手写短评</small>
@@ -99,7 +99,7 @@ const segmentYears = computed(() => {
       </section>
 
       <section v-if="card.repeatChains?.length">
-        <h3>接得最长的几回</h3>
+        <h3>{{ card.picked?.includes("chains") ? "难忘的几回接龙" : "接得最长的几回" }}</h3>
         <ol class="lines">
           <li v-for="(ch, idx) in card.repeatChains" :key="idx">
             <strong>{{ ch.text }}</strong>

@@ -169,7 +169,7 @@ const OPTIONS = [
   { key: "anonymous_mode", name: "全员匿名", hint: "所有名字换成“成员#01”这样的代号。" },
   { key: "enable_personal_views", name: "允许看每个人的个人回顾", hint: "设为隐藏的成员不会生成。" },
   { key: "embed_stickers", name: "放入热门贴纸的缩略图", hint: "普通照片不会放进去。" },
-  { key: "allow_selected_quotes", name: "放入收藏片段里的原话", hint: "关掉后只显示标题和摘要。" },
+  { key: "allow_selected_quotes", name: "放入收藏片段里的原话", hint: "关掉后只显示标题和摘要，复读接龙也不放。" },
 ] as const;
 const LAYERS: { value: SharedNetworkLayer; label: string }[] = [
   { value: "merged", label: "@ 和引用合计" },

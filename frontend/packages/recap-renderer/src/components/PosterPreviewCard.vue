@@ -101,7 +101,7 @@ const ps = computed(() => props.bundle.posterSummary ?? {});
         </div>
 
         <div v-if="(ps.topSpeakers && ps.topSpeakers.length) || (ps.topPairs && ps.topPairs.length)" class="poster-cols">
-          <div class="poster-col">
+          <div v-if="ps.topSpeakers?.length" class="poster-col">
             <h4>说话最多的群友</h4>
             <ol class="poster-rank-list">
               <li v-for="(sp, idx) in (ps.topSpeakers ?? []).slice(0, 4)" :key="`sp-${idx}`">
@@ -110,7 +110,7 @@ const ps = computed(() => props.bundle.posterSummary ?? {});
               </li>
             </ol>
           </div>
-          <div class="poster-col">
+          <div v-if="ps.topPairs?.length" class="poster-col">
             <h4>聊得最多的两个人</h4>
             <ol class="poster-rank-list">
               <li v-for="(pr, idx) in (ps.topPairs ?? []).slice(0, 4)" :key="`pr-${idx}`">
@@ -255,7 +255,8 @@ const ps = computed(() => props.bundle.posterSummary ?? {});
 }
 .poster-cols {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   gap: 8px;
 }
 .poster-col {

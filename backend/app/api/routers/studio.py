@@ -9,14 +9,19 @@ from fastapi.responses import HTMLResponse
 
 from app.api.deps import get_studio_service
 from app.api.schemas.studio_dto import (
+    BlockCandidateDto,
+    BlockChoicesDto,
+    CardChoicesDto,
     PlanAiContentDto,
     PlanAiSectionDto,
+    PlanChoicesResponse,
     PlanExportHtmlRequest,
     PlanExportPosterRequest,
     PlanExportZipRequest,
     PlanNetworkMemberDto,
     PlanNetworkResponse,
     RecapModuleDto,
+    RecapPersonalConfigDto,
     RecapPlanCreateRequest,
     RecapPlanDto,
     RecapPlanUpdateRequest,
@@ -31,12 +36,15 @@ from app.api.schemas.studio_dto import (
 )
 from app.domain.ids import DatasetId, GroupId, PlanId
 from app.domain.recap_models import (
+    PlanChanges,
     RecapModuleConfig,
+    RecapPersonalConfig,
     RecapPlan,
     RecapPrivacyOptions,
     ThemeManifest,
 )
 from app.services.studio_service import StudioService
+from app.services.studio_snapshot_builder import StudioPreviewResult
 
 router = APIRouter(prefix="/api", tags=["studio"])
 
@@ -98,6 +106,8 @@ def plan_dto(p: RecapPlan) -> RecapPlanDto:
             show_awards=p.ai_content.show_awards,
             show_theatre=p.ai_content.show_theatre,
         ),
+        personal=RecapPersonalConfigDto(**p.personal.model_dump()),
+        show_contents=p.show_contents,
         privacy_options=RecapPrivacyOptionsDto(**p.privacy_options.model_dump()),
         version_pins=RecapVersionPinsDto(
             dataset_scope_hash=p.version_pins.dataset_scope_hash,
@@ -115,6 +125,30 @@ def plan_dto(p: RecapPlan) -> RecapPlanDto:
         created_at_ms=p.created_at_ms,
         updated_at_ms=p.updated_at_ms,
         frozen_at_ms=p.frozen_at_ms,
+    )
+
+
+def _plan_changes(body: RecapPlanUpdateRequest) -> PlanChanges:
+    return PlanChanges(
+        title=body.title,
+        subtitle=body.subtitle,
+        epilogue=body.epilogue,
+        theme_id=body.theme_id,
+        modules=(
+            [RecapModuleConfig(**m.model_dump()) for m in body.modules]
+            if body.modules is not None
+            else None
+        ),
+        personal=(
+            RecapPersonalConfig(**body.personal.model_dump()) if body.personal is not None else None
+        ),
+        show_contents=body.show_contents,
+        pinned_ids=body.pinned_ids,
+        privacy_options=(
+            RecapPrivacyOptions(**body.privacy_options.model_dump())
+            if body.privacy_options is not None
+            else None
+        ),
     )
 
 
@@ -181,26 +215,8 @@ def update_dataset_plan(
     body: RecapPlanUpdateRequest,
     studio: Annotated[StudioService, Depends(get_studio_service)],
 ) -> RecapPlanDto:
-    mods = (
-        [RecapModuleConfig(**m.model_dump()) for m in body.modules]
-        if body.modules is not None
-        else None
-    )
-    priv = (
-        RecapPrivacyOptions(**body.privacy_options.model_dump())
-        if body.privacy_options is not None
-        else None
-    )
     updated = studio.update_plan(
-        PlanId(plan_id),
-        dataset_id=DatasetId(dataset_id),
-        title=body.title,
-        subtitle=body.subtitle,
-        epilogue=body.epilogue,
-        theme_id=body.theme_id,
-        modules=mods,
-        pinned_ids=body.pinned_ids,
-        privacy_options=priv,
+        PlanId(plan_id), dataset_id=DatasetId(dataset_id), **_plan_changes(body)
     )
     return plan_dto(updated)
 
@@ -272,7 +288,55 @@ def get_plan_preview(
     studio: Annotated[StudioService, Depends(get_studio_service)],
     theme_id: Annotated[str | None, Query()] = None,
 ) -> StudioPreviewResponse:
-    res = studio.build_plan_preview(PlanId(plan_id), theme_id=theme_id)
+    return _preview_response(studio.build_plan_preview(PlanId(plan_id), theme_id=theme_id))
+
+
+@router.post("/plans/{plan_id}/preview", response_model=StudioPreviewResponse)
+def preview_plan_changes(
+    plan_id: str,
+    body: RecapPlanUpdateRequest,
+    studio: Annotated[StudioService, Depends(get_studio_service)],
+) -> StudioPreviewResponse:
+    """Preview edits before they are saved; nothing is stored."""
+    return _preview_response(studio.preview_plan_changes(PlanId(plan_id), **_plan_changes(body)))
+
+
+@router.get("/plans/{plan_id}/choices", response_model=PlanChoicesResponse)
+def get_plan_choices(
+    plan_id: str,
+    studio: Annotated[StudioService, Depends(get_studio_service)],
+    member_key: Annotated[str | None, Query()] = None,
+) -> PlanChoicesResponse:
+    """Parts of every chapter with their candidates, for the group or for one member's page."""
+    found = studio.get_plan_choices(PlanId(plan_id), member_key=member_key)
+    return PlanChoicesResponse(
+        outdated=found.outdated,
+        cards=[
+            CardChoicesDto(
+                card_id=card.card_id,
+                title=card.title,
+                blocks=[
+                    BlockChoicesDto(
+                        id=block.spec.id,
+                        label=block.spec.label,
+                        kind=block.spec.kind,
+                        shown=block.spec.shown,
+                        candidates=[
+                            BlockCandidateDto(
+                                key=c.key, label=c.label, count=c.count, extra=c.extra, md5=c.md5
+                            )
+                            for c in block.candidates
+                        ],
+                    )
+                    for block in card.blocks
+                ],
+            )
+            for card in found.cards
+        ],
+    )
+
+
+def _preview_response(res: StudioPreviewResult) -> StudioPreviewResponse:
     b = res.bundle
     return StudioPreviewResponse(
         plan=plan_dto(res.plan),
@@ -301,6 +365,8 @@ def get_plan_preview(
             aiReviewFlags=b.ai_review_flags,
             aiSections=b.ai_sections,
             posterSummary=b.poster_summary,
+            showContents=b.show_contents,
+            showPersonalContents=b.show_personal_contents,
         ),
         member_options=[
             StudioMemberOptionDto(

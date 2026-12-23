@@ -287,4 +287,46 @@ describe("AI copy zones", () => {
     const poster = mount(PosterPreviewCard, { props: { bundle, scope: "group" } });
     expect(poster.find(".poster-ai").text()).toContain("AI 解读，不是统计结果");
   });
+
+  it("stops calling chosen content the most frequent and leaves out an empty first sentence", () => {
+    const card = {
+      id: "memes-repeats",
+      title: "群梗",
+      availability: "OK" as const,
+      evidenceTier: "recorded_fact" as const,
+      summaryText: "",
+      rankings: [{ rank: 1, label: "好耶", value: 9 }],
+    };
+    const auto = mount(SceneRenderer, { props: { bundle: makeBundle({ cards: [card] }) } });
+    expect(auto.text()).toContain("说得最多的短句");
+    expect(auto.find(".lead").exists()).toBe(false);
+    const chosen = mount(SceneRenderer, {
+      props: { bundle: makeBundle({ cards: [{ ...card, picked: ["phrases"] }] }) },
+    });
+    expect(chosen.text()).toContain("大家常说的短句");
+    expect(chosen.text()).not.toContain("最多的短句");
+  });
+
+  it("hides the table of contents of either view on its own", () => {
+    const cards = ["a", "b", "c"].map((id) => ({
+      id,
+      title: `第 ${id} 章`,
+      availability: "OK" as const,
+      evidenceTier: "recorded_fact" as const,
+      summaryText: "内容",
+    }));
+    const person = { ...makeBundle().personalBundles![0], cards };
+    const bundle = makeBundle({ cards, personalBundles: [person], showContents: false });
+    const nav = (viewMode: "group" | "personal") =>
+      mount(SceneRenderer, { props: { bundle, viewMode } }).find(".contents").exists();
+    expect(nav("group")).toBe(false);
+    expect(nav("personal")).toBe(true);
+  });
+
+  it("shows only the poster list that has content", () => {
+    const bundle = makeBundle({ posterSummary: { topSpeakers: [{ name: "鲍勃", count: 5 }], topPairs: [] } });
+    const poster = mount(PosterPreviewCard, { props: { bundle } });
+    expect(poster.findAll(".poster-col")).toHaveLength(1);
+    expect(poster.text()).not.toContain("聊得最多的两个人");
+  });
 });

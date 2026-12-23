@@ -29,7 +29,10 @@ from app.domain.recap_models import (
     StoredSnapshotRecord,
 )
 
-RECAP_ALGORITHM_VERSION = "5.1.0"
+RECAP_ALGORITHM_VERSION = "5.2.0"
+
+# Stickers and emojis kept per member, so that the user has something to choose from.
+PERSONAL_CANDIDATES = 18
 
 # Class-A fact metrics persisted inside AnalysisSnapshot (strictly excludes `qa.*` diagnostics)
 SNAPSHOT_METRIC_IDS: tuple[str, ...] = (
@@ -113,6 +116,10 @@ def build_version_pins(
     )
 
 
+def _most_used(counts: Counter[str], limit: int) -> list[tuple[str, int]]:
+    return sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))[:limit]
+
+
 def _compute_personal_raw_breakdown(
     valid_messages: Sequence[CanonicalMessage],
     timezone: str,
@@ -146,16 +153,17 @@ def _compute_personal_raw_breakdown(
             "hourly": hourly[mk],
             "top_stickers": [
                 {"md5": md5, "count": cnt}
-                for md5, cnt in sorted(stickers[mk].items(), key=lambda kv: (-kv[1], kv[0]))[:8]
+                for md5, cnt in sorted(stickers[mk].items(), key=lambda kv: (-kv[1], kv[0]))[
+                    :PERSONAL_CANDIDATES
+                ]
             ],
             "top_emojis": [
                 {"cluster": cl, "count": cnt}
-                for cl, cnt in sorted(emojis[mk].items(), key=lambda kv: (-kv[1], kv[0]))[:8]
+                for cl, cnt in sorted(emojis[mk].items(), key=lambda kv: (-kv[1], kv[0]))[
+                    :PERSONAL_CANDIDATES
+                ]
             ],
-            "top_faces": [
-                {"face_id": fid, "count": cnt}
-                for fid, cnt in sorted(faces[mk].items(), key=lambda kv: (-kv[1], kv[0]))[:8]
-            ],
+            "top_faces": [{"face_id": fid, "count": cnt} for fid, cnt in _most_used(faces[mk], 8)],
         }
     return out
 

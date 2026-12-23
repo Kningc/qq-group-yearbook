@@ -32,6 +32,13 @@ export type HighlightCandidatesResponse = components["schemas"]["HighlightCandid
 export type ThumbnailCacheClearResponse = components["schemas"]["ThumbnailCacheClearResponse"];
 export type ThemeManifestDto = components["schemas"]["ThemeManifestDto"];
 export type RecapModuleDto = components["schemas"]["RecapModuleDto"];
+export type RecapBlockConfigDto = components["schemas"]["RecapBlockConfigDto"];
+export type RecapPersonalConfigDto = components["schemas"]["RecapPersonalConfigDto"];
+export type RecapPlanUpdateRequest = components["schemas"]["RecapPlanUpdateRequest"];
+export type BlockCandidateDto = components["schemas"]["BlockCandidateDto"];
+export type BlockChoicesDto = components["schemas"]["BlockChoicesDto"];
+export type CardChoicesDto = components["schemas"]["CardChoicesDto"];
+export type PlanChoicesResponse = components["schemas"]["PlanChoicesResponse"];
 export type RecapPrivacyOptionsDto = components["schemas"]["RecapPrivacyOptionsDto"];
 export type RecapVersionPinsDto = components["schemas"]["RecapVersionPinsDto"];
 export type RecapPlanDto = components["schemas"]["RecapPlanDto"];
@@ -552,6 +559,16 @@ export const api = {
       `/api/plans/${encodeURIComponent(planId)}/preview${qs}`,
     );
   },
+  /** Preview edits that are not saved yet. */
+  previewPlanChanges: (planId: string, changes: RecapPlanUpdateRequest) =>
+    requestJson<StudioPreviewResponse>(`/api/plans/${encodeURIComponent(planId)}/preview`, {
+      method: "POST",
+      body: JSON.stringify(changes),
+    }),
+  getPlanChoices: (planId: string, memberKey: string | null = null) =>
+    requestJson<PlanChoicesResponse>(
+      `/api/plans/${encodeURIComponent(planId)}/choices${toQueryString({ member_key: memberKey })}`,
+    ),
   getPlanNetwork: (planId: string, layer = "merged") => {
     const qs = toQueryString({ layer });
     return requestJson<PlanNetworkResponse>(

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -61,6 +61,23 @@ class RecapVersionPinsDto(BaseModel):
     theme_plan_version: str
 
 
+class RecapBlockConfigDto(BaseModel):
+    enabled: bool = True
+    picks: list[str] | None = Field(default=None, max_length=100)
+    limit: int | None = Field(default=None, ge=1, le=50)
+
+
+class RecapPersonalCardDto(BaseModel):
+    enabled: bool = True
+    blocks: dict[str, RecapBlockConfigDto] = Field(default_factory=dict)
+
+
+class RecapPersonalConfigDto(BaseModel):
+    cards: dict[str, RecapPersonalCardDto] = Field(default_factory=dict)
+    picks: dict[str, dict[str, list[str]]] = Field(default_factory=dict)
+    show_contents: bool = True
+
+
 class RecapModuleDto(BaseModel):
     id: str
     enabled: bool = True
@@ -71,6 +88,7 @@ class RecapModuleDto(BaseModel):
     availability: AvailabilityStatus = AvailabilityStatus.OK
     auto_omitted: bool = False
     omit_reason: str | None = None
+    blocks: dict[str, RecapBlockConfigDto] = Field(default_factory=dict)
 
 
 class RecapPrivacyOptionsDto(BaseModel):
@@ -114,6 +132,8 @@ class RecapPlanDto(BaseModel):
     modules: list[RecapModuleDto]
     pinned_ids: list[str]
     ai_content: PlanAiContentDto = Field(default_factory=PlanAiContentDto)
+    personal: RecapPersonalConfigDto = Field(default_factory=RecapPersonalConfigDto)
+    show_contents: bool = True
     privacy_options: RecapPrivacyOptionsDto
     version_pins: RecapVersionPinsDto
     source_imports_removed: bool
@@ -139,6 +159,8 @@ class RecapPlanUpdateRequest(BaseModel):
     epilogue: str | None = None
     theme_id: str | None = None
     modules: list[RecapModuleDto] | None = None
+    personal: RecapPersonalConfigDto | None = None
+    show_contents: bool | None = None
     pinned_ids: list[str] | None = None
     privacy_options: RecapPrivacyOptionsDto | None = None
 
@@ -176,12 +198,42 @@ class StudioSceneBundleDto(BaseModel):
     aiReviewFlags: list[str] = Field(default_factory=list)  # noqa: N815
     aiSections: list[dict[str, Any]] = Field(default_factory=list)  # noqa: N815
     posterSummary: dict[str, Any] = Field(default_factory=dict)  # noqa: N815
+    showContents: bool = True  # noqa: N815
+    showPersonalContents: bool = True  # noqa: N815
 
 
 class StudioPreviewResponse(BaseModel):
     plan: RecapPlanDto
     bundle: StudioSceneBundleDto
     member_options: list[StudioMemberOptionDto] = Field(default_factory=list)
+
+
+class BlockCandidateDto(BaseModel):
+    key: str
+    label: str
+    count: int
+    extra: str = ""
+    md5: str | None = None
+
+
+class BlockChoicesDto(BaseModel):
+    id: str
+    label: str
+    kind: Literal["switch", "pick", "top"]
+    shown: int
+    candidates: list[BlockCandidateDto] = Field(default_factory=list)
+
+
+class CardChoicesDto(BaseModel):
+    card_id: str
+    title: str
+    blocks: list[BlockChoicesDto]
+
+
+class PlanChoicesResponse(BaseModel):
+    cards: list[CardChoicesDto]
+    #: Newer statistics would offer more candidates.
+    outdated: bool = False
 
 
 class PlanExportHtmlRequest(BaseModel):

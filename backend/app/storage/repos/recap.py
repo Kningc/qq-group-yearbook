@@ -12,6 +12,7 @@ from app.domain.ids import DatasetId, GroupId, PlanId, SnapshotId
 from app.domain.recap_models import (
     RecapAiContent,
     RecapModuleConfig,
+    RecapPersonalConfig,
     RecapPlan,
     RecapPrivacyOptions,
     RecapVersionPins,
@@ -78,6 +79,8 @@ def _row_to_plan(row: sqlite3.Row) -> RecapPlan:
         modules=modules,
         pinned_ids=pinned_ids,
         ai_content=RecapAiContent.model_validate_json(str(row["ai_content_json"] or "{}")),
+        show_contents=bool(row["show_contents"]),
+        personal=RecapPersonalConfig.model_validate_json(str(row["personal_json"] or "{}")),
         privacy_options=privacy,
         version_pins=pins,
         source_imports_removed=bool(row["source_imports_removed"]),
@@ -152,8 +155,9 @@ class SqliteRecapRepository:
                     plan_id, group_id, dataset_id, snapshot_id, title, subtitle, epilogue,
                     period_mode, theme_id, status, modules_json, pinned_ids_json,
                     privacy_options_json, version_pins_json, source_imports_removed,
-                    plan_version, created_at_ms, updated_at_ms, frozen_at_ms, ai_content_json
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    plan_version, created_at_ms, updated_at_ms, frozen_at_ms, ai_content_json,
+                    personal_json, show_contents
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(plan_id) DO UPDATE SET
                     dataset_id = excluded.dataset_id,
                     snapshot_id = excluded.snapshot_id,
@@ -171,7 +175,9 @@ class SqliteRecapRepository:
                     plan_version = excluded.plan_version,
                     updated_at_ms = excluded.updated_at_ms,
                     frozen_at_ms = excluded.frozen_at_ms,
-                    ai_content_json = excluded.ai_content_json
+                    ai_content_json = excluded.ai_content_json,
+                    personal_json = excluded.personal_json,
+                    show_contents = excluded.show_contents
                 """,
                 (
                     str(plan.plan_id),
@@ -194,6 +200,8 @@ class SqliteRecapRepository:
                     plan.updated_at_ms,
                     plan.frozen_at_ms,
                     plan.ai_content.model_dump_json(),
+                    plan.personal.model_dump_json(),
+                    int(plan.show_contents),
                 ),
             )
             row = conn.execute(

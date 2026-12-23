@@ -32,7 +32,7 @@ __all__ = [
 ]
 
 _ALG_VER = "2.4.0"
-_HABIT_ALG_VER = "2.4.0"
+_HABIT_ALG_VER = "2.5.0"
 _HABIT_GATE_REASON = "不满足个人词汇指纹最低样本门槛（需全群发言人 >= 3 且成员有效文本 >= 30）"
 
 
@@ -315,7 +315,7 @@ def compute_word_habit(ctx: FactMeasureContext) -> MetricResult[dict[str, Any]]:
             if t not in fmap:
                 fmap[t] = msg.ts_ms
 
-    group_ok, fps = compute_personal_fingerprints(member_msgs, first_ts_by_member)
+    group_ok, fps = compute_personal_fingerprints(member_msgs, first_ts_by_member, top_n=20)
     eligible_cnt = sum(1 for fp in fps if fp.eligible)
     if not group_ok or eligible_cnt == 0:
         return MetricResult(

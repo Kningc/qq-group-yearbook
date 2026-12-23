@@ -1072,3 +1072,62 @@ def test_second_retest_width_variants_single_char_placeholders_unhide_and_zero_r
     with sqlite3.connect(db5) as conn:
         ov5 = conn.execute("SELECT count(*) FROM member_privacy_overrides").fetchone()[0]
     assert ov5 == 0
+
+
+def test_unsaved_choices_preview_then_persist_and_freeze(tmp_path: Path) -> None:
+    """Candidates come from the API; a preview stores nothing; a save keeps every choice."""
+    client = _create_client(tmp_path)
+    exp, _ = _build_synthetic_export(tmp_path / "exp_blocks", span_days=100)
+    ds_id = client.post("/api/imports", json={"source_path": str(exp)}).json()["dataset"][
+        "dataset_id"
+    ]
+    plan = client.post(f"/api/datasets/{ds_id}/plans", json={}).json()
+    pid = plan["plan_id"]
+
+    group = client.get(f"/api/plans/{pid}/choices").json()
+    assert group["outdated"] is False
+    cards = {c["card_id"]: {b["id"]: b for b in c["blocks"]} for c in group["cards"]}
+    stickers = cards["emotes-stickers"]["stickers"]
+    assert stickers["kind"] == "pick" and stickers["candidates"][0]["md5"]
+    keep = stickers["candidates"][-1]["key"]
+
+    modules = plan["modules"]
+    emotes = next(m for m in modules if m["id"] == "emotes-stickers")
+    emotes["blocks"] = {"stickers": {"picks": [keep]}, "lead": {"enabled": False}}
+    member = "uid:u_bob_m3"
+    mine = client.get(f"/api/plans/{pid}/choices", params={"member_key": member}).json()
+    assert next(c["card_id"] for c in mine["cards"]) == "personal-overview"
+    personal = {
+        "cards": {"personal-rhythm": {"enabled": False}},
+        "picks": {member: {"personal-emotes/stickers": []}},
+    }
+    changes = {"modules": modules, "personal": personal, "show_contents": False}
+
+    def check(bundle: dict[str, Any]) -> None:
+        card = next(c for c in bundle["cards"] if c["id"] == "emotes-stickers")
+        assert [s["md5"] for s in card["stickers"]] == [keep] and card["summaryText"] == ""
+        assert [s["md5"] for s in bundle["posterSummary"]["topStickers"]] == [keep]
+        for person in bundle["personalBundles"]:
+            assert "personal-rhythm" not in [c["id"] for c in person["cards"]]
+        assert member not in json.dumps(bundle)
+        assert bundle["showContents"] is False and bundle["showPersonalContents"] is True
+
+    draft = client.post(f"/api/plans/{pid}/preview", json=changes)
+    assert draft.status_code == 200
+    check(draft.json()["bundle"])
+    stored = client.get(f"/api/plans/{pid}").json()
+    assert stored["plan_version"] == plan["plan_version"] and stored["personal"]["cards"] == {}
+
+    saved = client.put(f"/api/datasets/{ds_id}/plans/{pid}", json=changes).json()
+    assert saved["personal"]["picks"] == personal["picks"]
+    synced = client.post(f"/api/datasets/{ds_id}/plans/{pid}/sync").json()
+    assert synced["modules"] == saved["modules"] and synced["personal"] == saved["personal"]
+    assert client.post(f"/api/datasets/{ds_id}/plans/{pid}/freeze").status_code == 200
+    check(client.get(f"/api/plans/{pid}/preview").json()["bundle"])
+    assert client.post(f"/api/plans/{pid}/preview", json=changes).status_code == 409
+    assert client.post(f"/api/plans/{pid}/export/poster", json={}).content[:4] == b"\x89PNG"
+
+    group_id = plan["group_id"]
+    client.patch(f"/api/groups/{group_id}/members/{member}", json={"hide_in_share": True})
+    gone = client.get(f"/api/plans/{pid}/choices", params={"member_key": member})
+    assert gone.status_code == 404

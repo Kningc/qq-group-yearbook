@@ -255,7 +255,7 @@ def build_fresh_snapshot_payload(
                     "unique_speakers": e.unique_speakers,
                     "thread_count": e.parallel_thread_count,
                 }
-                for e in ev_view.events[:8]
+                for e in ev_view.events[:12]
             ],
         },
         "highlights": {
@@ -270,7 +270,7 @@ def build_fresh_snapshot_payload(
                     ),
                     "score": c.score,
                 }
-                for c in hl_view.candidates[:8]
+                for c in hl_view.candidates[:12]
             ],
         },
     }
@@ -331,6 +331,25 @@ def plan_matches_dataset_scope(plan: RecapPlan, ds: Dataset) -> bool:
     )
 
 
+def snapshot_with_fresh_pins(
+    *,
+    plan: RecapPlan,
+    snapshot: StoredSnapshotRecord,
+    ds: Dataset,
+    dataset_repo: SqliteDatasetRepository,
+    pin_repo: SqlitePinRepository,
+) -> StoredSnapshotRecord:
+    """Copy of a snapshot holding the excerpts of all current pins."""
+    fresh_pins = serialize_dataset_pins_with_quotes(
+        ds=ds,
+        timezone=plan.version_pins.timezone,
+        dataset_repo=dataset_repo,
+        pin_repo=pin_repo,
+    )
+    payload = {**snapshot.payload, "pinned_items": fresh_pins}
+    return snapshot.model_copy(update={"payload": payload})
+
+
 def refresh_snapshot_pins(
     *,
     plan: RecapPlan,
@@ -344,14 +363,7 @@ def refresh_snapshot_pins(
     snap = recap_repo.get_snapshot(plan.snapshot_id) if plan.snapshot_id is not None else None
     if snap is None:
         return
-    fresh_pins = serialize_dataset_pins_with_quotes(
-        ds=ds,
-        timezone=plan.version_pins.timezone,
-        dataset_repo=dataset_repo,
-        pin_repo=pin_repo,
+    fresh = snapshot_with_fresh_pins(
+        plan=plan, snapshot=snap, ds=ds, dataset_repo=dataset_repo, pin_repo=pin_repo
     )
-    next_payload = dict(snap.payload)
-    next_payload["pinned_items"] = fresh_pins
-    recap_repo.save_snapshot(
-        snap.model_copy(update={"payload": next_payload, "updated_at_ms": now_ms})
-    )
+    recap_repo.save_snapshot(fresh.model_copy(update={"updated_at_ms": now_ms}))

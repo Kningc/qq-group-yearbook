@@ -174,44 +174,45 @@ def _draw_group_poster(
             cx += pill_w + 12
         y = cy + 62
 
-    # Two-column section: Top Speakers + Core Pairs
-    speakers = list(ps.get("topSpeakers") or [])[:4]
-    pairs = list(ps.get("topPairs") or [])[:4]
-    if speakers or pairs:
-        col_w = (w - gap) // 2
+    # Side by side, or full width when only one of the two is in the report
+    lists = [
+        (heading, rows, color)
+        for heading, rows, color in (
+            (
+                "说话最多的群友",
+                [(str(r["name"]), int(r["count"])) for r in ps.get("topSpeakers") or []][:4],
+                pal.accent,
+            ),
+            (
+                "聊得最多的两个人",
+                [(str(r["label"]), int(r["count"])) for r in ps.get("topPairs") or []][:4],
+                pal.accent_secondary,
+            ),
+        )
+        if rows
+    ]
+    if lists:
+        col_w = (w - gap * (len(lists) - 1)) // len(lists)
         box_h = 248
-        draw.rounded_rectangle(
-            (x, y, x + col_w, y + box_h), radius=18, fill=pal.surface, outline=pal.border, width=2
-        )
-        draw.text((x + 20, y + 18), "说话最多的群友", fill=pal.ink, font=f_sec)
-        sy = y + 60
-        for idx, sp in enumerate(speakers, start=1):
-            label = f"#{idx}  {sp.get('name', '')}"
-            val = f"{int(sp.get('count', 0)):,}"
-            wrapped = wrap_text(draw, label, f_body, col_w - 120, max_lines=1)
-            draw.text((x + 20, sy), wrapped[0] if wrapped else label, fill=pal.ink, font=f_body)
-            vw = int(draw.textlength(val, font=f_body))
-            draw.text((x + col_w - 20 - vw, sy), val, fill=pal.accent, font=f_body)
-            sy += 42
-
-        px = x + col_w + gap
-        draw.rounded_rectangle(
-            (px, y, px + col_w, y + box_h),
-            radius=18,
-            fill=pal.surface,
-            outline=pal.border,
-            width=2,
-        )
-        draw.text((px + 20, y + 18), "聊得最多的两个人", fill=pal.ink, font=f_sec)
-        py = y + 60
-        for idx, pr in enumerate(pairs, start=1):
-            label = f"#{idx}  {pr.get('label', '')}"
-            val = f"{int(pr.get('count', 0))}"
-            wrapped = wrap_text(draw, label, f_body, col_w - 90, max_lines=1)
-            draw.text((px + 20, py), wrapped[0] if wrapped else label, fill=pal.ink, font=f_body)
-            vw = int(draw.textlength(val, font=f_body))
-            draw.text((px + col_w - 20 - vw, py), val, fill=pal.accent_secondary, font=f_body)
-            py += 42
+        for col, (heading, rows, color) in enumerate(lists):
+            bx = x + col * (col_w + gap)
+            draw.rounded_rectangle(
+                (bx, y, bx + col_w, y + box_h),
+                radius=18,
+                fill=pal.surface,
+                outline=pal.border,
+                width=2,
+            )
+            draw.text((bx + 20, y + 18), heading, fill=pal.ink, font=f_sec)
+            for idx, (name, count) in enumerate(rows, start=1):
+                row_y = y + 60 + (idx - 1) * 42
+                label, val = f"#{idx}  {name}", f"{count:,}"
+                wrapped = wrap_text(draw, label, f_body, col_w - 120, max_lines=1)
+                draw.text(
+                    (bx + 20, row_y), wrapped[0] if wrapped else label, fill=pal.ink, font=f_body
+                )
+                vw = int(draw.textlength(val, font=f_body))
+                draw.text((bx + col_w - 20 - vw, row_y), val, fill=color, font=f_body)
         y += box_h + 28
 
     y = draw_ai_card(
@@ -229,7 +230,8 @@ def _draw_group_poster(
     # Embedded top stickers row (real images when enabled, graceful placeholders otherwise)
     stickers = list(ps.get("topStickers") or [])
     if stickers and y + 290 < h - 100:
-        draw.text((x, y), "发得最多的表情包", fill=pal.ink, font=f_sec)
+        heading = "群里常用的表情包" if ps.get("stickersPicked") else "发得最多的表情包"
+        draw.text((x, y), heading, fill=pal.ink, font=f_sec)
         y += 40
         y = draw_sticker_row(canvas, draw, stickers, x=x, y=y, width=w, pal=pal, f_meta=f_meta)
 
@@ -337,16 +339,20 @@ def _draw_personal_poster(
     words = list(person.get("topWords") or [])
     partner = person.get("topPartner")
     if words or partner:
-        box_h = 148
+        box_h = 28 + (74 if words else 0) + (46 if partner else 0)
         draw.rounded_rectangle(
             (x, y, x + w, y + box_h), radius=18, fill=pal.surface, outline=pal.border, width=2
         )
-        word_str = " / ".join(words) if words else "说的话还不够多，看不出特点"
-        draw.text((x + 24, y + 18), "常挂在嘴边的词", fill=pal.muted, font=f_meta)
-        for line in wrap_text(draw, word_str, f_body, w - 48, max_lines=1):
-            draw.text((x + 24, y + 48), line, fill=pal.ink, font=f_body)
-        partner_str = f"聊得最多的是{partner}" if partner else "这段时间没有特别常聊的群友"
-        draw.text((x + 24, y + 96), partner_str, fill=pal.accent_secondary, font=f_body)
+        row_y = y + 18
+        if words:
+            draw.text((x + 24, row_y), "常挂在嘴边的词", fill=pal.muted, font=f_meta)
+            for line in wrap_text(draw, " / ".join(words), f_body, w - 48, max_lines=1):
+                draw.text((x + 24, row_y + 30), line, fill=pal.ink, font=f_body)
+            row_y += 78
+        if partner:
+            draw.text(
+                (x + 24, row_y), f"聊得最多的是{partner}", fill=pal.accent_secondary, font=f_body
+            )
         y += box_h + 24
 
     y = draw_ai_card(

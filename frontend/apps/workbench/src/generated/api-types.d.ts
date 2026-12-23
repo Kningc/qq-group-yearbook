@@ -239,6 +239,20 @@ export interface components {
       sections?: components["schemas"]["AiSectionEditDto"][];
     };
     AvailabilityStatus: "OK" | "VALID_ZERO" | "MISSING_FIELD" | "INSUFFICIENT_SAMPLE" | "NOT_APPLICABLE" | "NOT_COMPUTED";
+    BlockCandidateDto: {
+      count: number;
+      extra?: string;
+      key: string;
+      label: string;
+      md5?: string | null;
+    };
+    BlockChoicesDto: {
+      candidates?: components["schemas"]["BlockCandidateDto"][];
+      id: string;
+      kind: "switch" | "pick" | "top";
+      label: string;
+      shown: number;
+    };
     BotConfirmItemDto: {
       is_bot_confirmed: boolean;
       member_key: string;
@@ -268,6 +282,11 @@ export interface components {
       per_day_b?: number | null;
       share_a?: number | null;
       share_b?: number | null;
+    };
+    CardChoicesDto: {
+      blocks: components["schemas"]["BlockChoicesDto"][];
+      card_id: string;
+      title: string;
     };
     ChangeExplanationDto: {
       availability: components["schemas"]["AvailabilityStatus"];
@@ -1037,6 +1056,10 @@ export interface components {
       reason: string;
       section_id: string;
     };
+    PlanChoicesResponse: {
+      cards: components["schemas"]["CardChoicesDto"][];
+      outdated?: boolean;
+    };
     PlanExportHtmlRequest: {
       theme_id?: string | null;
     };
@@ -1101,16 +1124,31 @@ export interface components {
       schemaVersion: string;
       themeId: string;
     };
+    RecapBlockConfigDto: {
+      enabled?: boolean;
+      limit?: number | null;
+      picks?: string[] | null;
+    };
     RecapModuleDto: {
       ai_copy?: string;
       auto_omitted?: boolean;
       availability?: components["schemas"]["AvailabilityStatus"];
+      blocks?: Record<string, components["schemas"]["RecapBlockConfigDto"]>;
       enabled?: boolean;
       id: string;
       note?: string;
       omit_reason?: string | null;
       subtitle?: string;
       title: string;
+    };
+    RecapPersonalCardDto: {
+      blocks?: Record<string, components["schemas"]["RecapBlockConfigDto"]>;
+      enabled?: boolean;
+    };
+    RecapPersonalConfigDto: {
+      cards?: Record<string, components["schemas"]["RecapPersonalCardDto"]>;
+      picks?: Record<string, Record<string, string[]>>;
+      show_contents?: boolean;
     };
     RecapPlanCreateRequest: {
       epilogue?: string | null;
@@ -1130,10 +1168,12 @@ export interface components {
       group_id: string;
       modules: components["schemas"]["RecapModuleDto"][];
       period_mode: string;
+      personal?: components["schemas"]["RecapPersonalConfigDto"];
       pinned_ids: string[];
       plan_id: string;
       plan_version: number;
       privacy_options: components["schemas"]["RecapPrivacyOptionsDto"];
+      show_contents?: boolean;
       snapshot_id?: string | null;
       source_imports_removed: boolean;
       status: components["schemas"]["SnapshotStatus"];
@@ -1146,8 +1186,10 @@ export interface components {
     RecapPlanUpdateRequest: {
       epilogue?: string | null;
       modules?: components["schemas"]["RecapModuleDto"][] | null;
+      personal?: components["schemas"]["RecapPersonalConfigDto"] | null;
       pinned_ids?: string[] | null;
       privacy_options?: components["schemas"]["RecapPrivacyOptionsDto"] | null;
+      show_contents?: boolean | null;
       subtitle?: string | null;
       theme_id?: string | null;
       title?: string | null;
@@ -1231,6 +1273,8 @@ export interface components {
       privacyOptions?: Record<string, unknown>;
       privacyWarnings?: string[];
       schemaVersion: string;
+      showContents?: boolean;
+      showPersonalContents?: boolean;
       sourceImportsRemoved: boolean;
       status: string;
       subtitle?: string;
